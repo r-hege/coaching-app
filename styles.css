@@ -1136,3 +1136,61 @@ body.viewer .fab{display:none}
 .dvp-bar10 i{flex:1;height:8px;border-radius:2px;background:var(--soft)}
 .dvp-bar10 i.on{background:var(--rc)}
 .dvp-r span:first-child{width:140px}
+
+/* ───── Version 2.3 ───── */
+.seg.sub4 button{font-size:12.5px;padding-left:3px;padding-right:3px}
+.seg.subseg{margin-top:-4px;background:none;border:1px solid var(--line)}
+/* Entwicklung */
+.devteam .dt-avg{font-size:30px;font-weight:900}
+.dt-row{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;font-weight:650}
+.dt-row span:first-child{width:72px}
+.dt-row>b{width:28px;text-align:right}
+.dt-bar{flex:1;position:relative;height:9px;background:var(--soft);border-radius:5px}
+.dt-bar i{display:block;height:100%;border-radius:5px}
+.dt-bar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.6}
+.gl-m{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--mute);font-weight:650}
+.gl-m>b{color:var(--ink);font-size:14px}
+.vsb{display:inline-block;font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 7px;margin-top:3px;white-space:nowrap}
+.vsb.up{background:color-mix(in srgb,#16a34a 15%,var(--card));color:#15803d}
+.vsb.eq{background:var(--soft);color:var(--mute)}
+.vsb.dn{background:color-mix(in srgb,#dc2626 13%,var(--card));color:#b91c1c}
+.devp .vsb{align-self:flex-start}
+.vsline{font-size:13px;font-weight:800;border-radius:10px;padding:7px 10px;margin-bottom:8px}
+.vsline.up{background:color-mix(in srgb,#16a34a 12%,var(--card));color:#15803d}
+.vsline.eq{background:var(--soft)}
+.vsline.dn{background:color-mix(in srgb,#dc2626 11%,var(--card));color:#b91c1c}
+.dv-f.on.orange{filter:none;opacity:1;border-color:#d97706;background:color-mix(in srgb,#d97706 16%,var(--card))}
+.dv-f.on.red{filter:none;opacity:1;border-color:#dc2626;background:color-mix(in srgb,#dc2626 16%,var(--card))}
+span.dv-f{display:inline-flex;align-items:center;justify-content:center;cursor:default}
+i.bz{font-style:normal;font-size:11px;border-radius:5px;padding:0 3px}
+i.bz.red{background:color-mix(in srgb,#dc2626 20%,var(--card))}
+i.bz.orange{background:color-mix(in srgb,#d97706 20%,var(--card))}
+.dvp-tip.red{border-left:4px solid #dc2626}
+.dvp-tip.orange{border-left:4px solid #d97706}
+.dvp-tip b small{font-weight:600;color:var(--mute);margin-left:4px}
+.dvp-top{display:flex;align-items:flex-start;gap:8px;margin-bottom:10px}
+.dvp-top .grow{flex:1}
+.pl>.iconbtn{align-self:center;flex:none}
+/* Tore nach Spielphase */
+.gfb{margin-bottom:14px}
+.gfh{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid var(--line);padding-bottom:4px;margin-bottom:4px}
+.gfh span{font-weight:800;color:#d97706}.gfh span.ok{color:#16a34a}
+.gfr{display:flex;align-items:center;gap:8px;padding:4px 0}
+.gfr .grow{flex:1;font-size:14px}
+.gfr>b{width:22px;text-align:center;font-size:16px}
+.gfr .iconbtn{width:34px;height:34px;border:1.5px solid var(--line);border-radius:10px;font-size:18px;font-weight:800}
+.gfc{display:inline-flex;min-width:30px;height:22px;align-items:center;justify-content:center;border-radius:7px;background:var(--accentSoft);color:var(--accent);font-weight:850;font-size:12px}
+.gs2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gsr{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px}
+.gsr .grow{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gsb{width:42px;height:6px;background:var(--soft);border-radius:3px;overflow:hidden}
+.gsr.for .gsb i{display:block;height:100%;background:#16a34a}
+.gsr.ag .gsb i{display:block;height:100%;background:#dc2626}
+.wsug{display:block;width:100%;margin-top:8px;text-align:left;border:1.5px dashed #d97706;background:color-mix(in srgb,#d97706 8%,var(--card));border-radius:12px;padding:8px 12px;cursor:pointer;font-size:13px}
+.wsug small{display:block;color:var(--mute);font-size:11.5px}
+/* Einsatzzeiten */
+.einsatz .li{align-items:center;gap:10px}
+.esb{position:relative;height:7px;background:var(--soft);border-radius:4px;margin-top:5px}
+.esb i{display:block;height:100%;border-radius:4px}
+.esb b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.55}
+.esp{font-size:15px;min-width:40px;text-align:right}
