@@ -561,7 +561,7 @@ function todoData() {
   const cb = Store.all('club').filter(c => clubStatus(c) === 'pending').length;
   if (cb) { n++; todo += todoRow('tests', `Testspiele: ${cap(cb, 'Verein', 'Vereine')} ohne Rückmeldung`, 'nachhaken in der Testspielplanung', `data-a="testsStatus" data-v="pending"`); }
   { const pk = periodKey(t), ps = players(), dn = ps.filter(p => devCheck(p.id, pk)).length, sg = ps.reduce((x, p) => x + devSuggest(p.id).length, 0);
-    if (ps.length && dn < ps.length) { n++; todo += todoRow('kader', `Entwicklungs-Check ${esc(periodName(pk))}: ${dn}/${ps.length}`, '↑ ↓ oder bleibt – ca. 30 Sekunden pro Spieler', `data-a="devStartGo"`); }
+    if (ps.length && devDue(pk) && dn < ps.length) { n++; todo += todoRow('kader', `Entwicklungs-Check ${esc(periodName(pk))}: ${dn}/${ps.length}`, '↑ ↓ oder bleibt – ca. 30 Sekunden pro Spieler', `data-a="devStartGo"`); }
     if (sg) { n++; todo += todoRow('kader', `${cap(sg, 'Level-Vorschlag', 'Level-Vorschläge')} Spielerentwicklung`, 'bestätigen oder ablehnen', `data-a="todoGo" data-h="#/mehr/ziele/entw"`); } }
   const noNum = players().filter(p => !p.number);
   if (noNum.length) { n++; todo += todoRow('kader', `${cap(noNum.length, 'Spieler', 'Spieler')} ohne Rückennummer`, esc(noNum.map(p => p.short || p.name).join(', ')), `data-a="open" data-h="#/kader/liste"`); }
@@ -2089,6 +2089,9 @@ const DEV_TIPS = {
   anti: ['Stellungsspiel zur Ballposition', 'Steilpässe hinter die Abwehr ablaufen', 'Videoszenen: Wohin geht der Ball?']};
 const devTips = k => ((Store.data('setting:devtips') || {})[k]) || DEV_TIPS[k] || [];
 // Check-Termine: am 1. und am 16. jedes Monats
+// Erster Entwicklungs-Check: 1. Dezember 2026 – alle Termine davor gelten als erledigt (Start-Einstufung Stand 1. Oktober)
+const DEV_FIRST_CHECK = '2026-12-01';
+const devDue = pk => pk >= DEV_FIRST_CHECK;
 const periodKey = (d = D.today()) => d.slice(0, 8) + (+d.slice(8, 10) < 16 ? '01' : '16');
 const periodName = pk => `${+pk.slice(8)}. ${new Date(pk + 'T12:00').toLocaleDateString('de-DE', { month: 'long' })}`;
 const devP = pid => Store.data('devp:' + pid);
@@ -2130,6 +2133,10 @@ function devTeamCard() {
 }
 function devCard() {
   const T = devTeam(), pk = periodKey(), ps = players(), base = ps.filter(p => devP(p.id)).length, done = ps.filter(p => devCheck(p.id, pk)).length, sug = ps.reduce((n, p) => n + devSuggest(p.id).length, 0);
+  if (!devDue(pk)) return `<div class="card devcard"><div class="km-h"><div class="grow"><b>Entwicklungs-Check · nächster am ${esc(periodName(DEV_FIRST_CHECK))}</b><small>frühere Termine gelten als erledigt · jeden 1. und 16. · ↑ ↓ oder bleibt</small></div></div>
+    ${sug ? `<div class="devsug-note">${cap(sug, 'Level-Vorschlag', 'Level-Vorschläge')} offen – Spieler antippen</div>` : ''}
+    <div class="devlist">${ps.map(p => { const f = devFocus(p.id), s = devSuggest(p.id).length;
+      return `<button class="devp" data-a="devPlayer" data-id="${esc(p.id)}"><b>${esc(p.short || p.name)}${s ? ` <em>${s}↕</em>` : ''}</b>${devVsBadge(p.id, T)}<span>${!devP(p.id) ? 'noch keine Einstufung' : f.length ? cap(f.length, 'Baustelle', 'Baustellen') : 'keine Baustelle'}</span></button>`; }).join('')}</div></div>`;
   return `<div class="card devcard"><div class="km-h"><div class="grow"><b>Entwicklungs-Check · ${esc(periodName(pk))}</b><small>${done}/${ps.length} Spieler · jeden 1. und 16. · ↑ ↓ oder bleibt</small></div>
     <button class="btn primary sm" data-a="devStart">${done < ps.length ? (done ? 'Weiter' : 'Starten') : 'Fertig ✓'}</button></div>
     <div class="prog" style="margin-top:10px"><i style="width:${ps.length ? done / ps.length * 100 : 0}%"></i></div>
