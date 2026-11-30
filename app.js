@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '2.0';
+const VERSION = '2.1';
 
 // ───────────────────────── Hilfsfunktionen ─────────────────────────
 const $ = (s, r = document) => r.querySelector(s);
@@ -176,13 +176,22 @@ const crestBtn = on => `<button class="crest ${on ? 'on' : ''}" data-a="open" da
 const icon = (n, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${IC[n] || ''}</svg>`;
 
 // ───────────────────────── Datenspeicher ─────────────────────────
+// Teams: jedes Team hat eigene Daten (in der Datenbank mit Präfix „<team>|“, U14 ohne Präfix)
+const TEAMS = { u14: 'U14', herren: 'Herren' };
+let TEAM = (() => { try { const t = localStorage.getItem('ca_team'); return TEAMS[t] ? t : 'u14'; } catch (_) { return 'u14'; } })();
+const tPre = () => TEAM === 'u14' ? '' : TEAM + '|';
+// Rollen: Eigentümer (alles) oder Zuschauer (nur ansehen; ändern nur Testspiele und Training). Zuschauer = sieht Daten eines anderen Kontos.
+let ROLE = 'owner';
+const VIEW_EDIT = new Set(['slot', 'club', 'week', 'exercise', 'athletic', 'athsession', 'topic']);
+const canEdit = kind => ROLE !== 'viewer' || VIEW_EDIT.has(kind);
 const Store = {
-  items: new Map(), pending: {}, user: null, sb: null, syncing: false, error: '',
-  key() { return 'ca_cache_' + (this.user?.id || 'local'); },
+  items: new Map(), pending: {}, user: null, sb: null, syncing: false, error: '', owner: null,
+  key() { return 'ca_cache_' + (this.user?.id || 'local') + (TEAM === 'u14' ? '' : '_' + TEAM); },
   all(kind) { const o = []; for (const it of this.items.values()) if (it.kind === kind) o.push({ id: it.id, ...it.data }); return o; },
   get(id) { const it = this.items.get(id); return it ? { id, ...it.data } : null; },
   data(id) { return this.items.get(id)?.data; },
   put(id, kind, data, quiet) {
+    if (!canEdit(kind)) { toast('Nur Ansicht – hier kannst du nichts ändern'); return; }
     Undo.record(id, this.items.get(id));
     const clean = { ...data }; delete clean.id;
     this.items.set(id, { id, kind, data: clean });
@@ -190,7 +199,7 @@ const Store = {
     this.persist(); if (!quiet) this.flushSoon();
   },
   patch(id, kind, part) { this.put(id, kind, { ...(this.items.get(id)?.data || {}), ...part }); },
-  remove(id) { Undo.record(id, this.items.get(id)); this.items.delete(id); this.pending[id] = { op: 'del' }; this.persist(); this.flushSoon(); },
+  remove(id) { if (!canEdit(this.items.get(id)?.kind)) { toast('Nur Ansicht – hier kannst du nichts ändern'); return; } Undo.record(id, this.items.get(id)); this.items.delete(id); this.pending[id] = { op: 'del' }; this.persist(); this.flushSoon(); },
   persist() {
     try {
       localStorage.setItem(this.key(), JSON.stringify([...this.items.values()]));
@@ -207,10 +216,14 @@ const Store = {
     if (!REMOTE) return;
     let from = 0, rows = [];
     for (;;) {
-      const { data, error } = await this.sb.from('items').select('id,kind,data').range(from, from + 999);
+      const { data, error } = await this.sb.from('items').select('user_id,id,kind,data').range(from, from + 999);
       if (error) throw error;
       rows = rows.concat(data); if (data.length < 1000) break; from += 1000;
     }
+    const foreign = rows.filter(r => r.user_id && r.user_id !== this.user.id);
+    if (foreign.length) { this.owner = foreign[0].user_id; ROLE = 'viewer'; rows = rows.filter(r => r.user_id === this.owner); }
+    else { this.owner = null; ROLE = (() => { try { return localStorage.getItem('ca_role_test') || 'owner'; } catch (_) { return 'owner'; } })(); }
+    const pre = tPre(); rows = rows.filter(r => pre ? r.id.startsWith(pre) : !r.id.includes('|')).map(r => ({ ...r, id: r.id.slice(pre.length) }));
     const m = new Map(rows.map(r => [r.id, { id: r.id, kind: r.kind, data: r.data }]));
     for (const [id, p] of Object.entries(this.pending)) { if (p.op === 'del') m.delete(id); else m.set(id, { id, kind: p.kind, data: p.data }); }
     this.items = m; this.persist();
@@ -226,8 +239,8 @@ const Store = {
       const ups = [], dels = [];
       for (const id of ids) {
         const p = snap[id];
-        if (p.op === 'del') dels.push(id);
-        else ups.push({ user_id: this.user.id, id, kind: p.kind, data: p.data, updated_at: new Date().toISOString() });
+        if (p.op === 'del') dels.push(tPre() + id);
+        else ups.push({ user_id: this.owner || this.user.id, id: tPre() + id, kind: p.kind, data: p.data, updated_at: new Date().toISOString() });
       }
       for (let i = 0; i < ups.length; i += 400) {
         const { error } = await this.sb.from('items').upsert(ups.slice(i, i + 400), { onConflict: 'user_id,id' });
@@ -296,7 +309,8 @@ function render() {
   catch (e) { console.error(e); out = { title: 'Fehler', html: `<div class="card">Da ist etwas schiefgelaufen: ${esc(e.message)}</div>` }; }
   $('#title').textContent = out.title || 'Coaching';
   $('#back').hidden = !(NAV.stack.length || out.back);
-  $('#topActions').innerHTML = (out.actions || '') + crestBtn(r.tab === 'mehr');
+  $('#topActions').innerHTML = (out.actions || '') + `<button class="teamchip" data-a="teamPick" title="Team wechseln">${esc(TEAMS[TEAM])}<svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>` + (ROLE === 'viewer' ? '' : crestBtn(r.tab === 'mehr'));
+  document.body.classList.toggle('viewer', ROLE === 'viewer');
   const main = !out.back;
   if (main && TABS.some(t => t.k === r.tab)) { LAST[r.tab] = location.hash || '#/' + r.tab; try { localStorage.setItem('ca_last', JSON.stringify(LAST)); } catch (_) { } }
   $('#view').innerHTML = out.html + (!main && out.fab ? `<button class="fab" data-a="${out.fab}" aria-label="Neu">${icon('plus')}</button>` : '');
@@ -468,8 +482,9 @@ function phaseLine(cur, t) {
   const weeks = weeksOf(cur), idx = weeks.findIndex(w => w.key === D.week(t).key);
   return `${MAKRO[cur.makro]} · ${esc(cur.label)} · Woche ${idx + 1}/${weeks.length}`;
 }
+const checkItemsFor = g => Store.all('checkitem').filter(i => !i.only || i.only === g.ha);
 function gamePrep(g) {
-  const items = Store.all('checkitem'), done = items.filter(i => (g.checks || {})[i.id]).length;
+  const items = checkItemsFor(g), done = items.filter(i => (g.checks || {})[i.id]).length;
   const parts = g.allDone ? [1, 1, 1, 1] : [(g.squad || []).length > 0, (g.start11 || []).length === 11, !!items.length && done === items.length, !!(g.prep && Object.values(g.prep).some(Boolean))];
   return { n: parts.filter(Boolean).length, of: parts.length };
 }
@@ -536,7 +551,7 @@ function todoData() {
   for (const x of nr.slice(0, 3)) { n++; todo += todoRow('spiele', `Ergebnis: ${esc(shortOpp(x.opponent))}`, D.long(x.date), `data-a="quickResult" data-id="${esc(x.id)}"`, '<span class="link">Eintragen</span>'); }
   if (nr.length > 3) { n += nr.length - 3; todo += todoRow('spiele', `${nr.length - 3} weitere Ergebnisse fehlen`, 'im Spiele-Tab', `data-a="open" data-h="#/spiele"`); }
   if (g && D.diff(t, g.date) <= 7) {
-    const items = Store.all('checkitem'), open = items.filter(i => !(g.checks || {})[i.id]).length;
+    const items = checkItemsFor(g), open = items.filter(i => !(g.checks || {})[i.id]).length;
     if (open) { n++; todo += todoRow('spiele', `Spieltag ${esc(shortOpp(g.opponent))}: ${open} Punkte offen`, `Checkliste · ${relDay(g.date)}`, `data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}"`); }
   }
   for (const x of Store.all('game').filter(x => !x.cancelled && !x.allDone && x.date >= t && D.diff(t, x.date) <= 8 && !(x.squad || []).length).sort(byDate))
@@ -545,8 +560,9 @@ function todoData() {
   if (os.length) { n++; todo += todoRow('tests', `${cap(os.length, 'offener Testspieltermin', 'offene Testspieltermine')} (???)`, os.slice(0, 4).map(x => D.wd(x.date) + ' ' + D.short(x.date)).join(' · ') + (os.length > 4 ? ' …' : ''), `data-a="open" data-h="#/tests/termine"`); }
   const cb = Store.all('club').filter(c => clubStatus(c) === 'pending').length;
   if (cb) { n++; todo += todoRow('tests', `Testspiele: ${cap(cb, 'Verein', 'Vereine')} ohne Rückmeldung`, 'nachhaken in der Testspielplanung', `data-a="testsStatus" data-v="pending"`); }
-  { const mk = monthKey(t), ps = players(), dn = ps.filter(p => evalOf(p.id, mk)).length;
-    if (ps.length && dn < ps.length) { n++; todo += todoRow('kader', `Entwicklungsbogen ${esc(monthName(mk))}: ${dn}/${ps.length}`, 'ca. 30 Sekunden pro Spieler', `data-a="devStartGo"`); } }
+  { const pk = periodKey(t), ps = players(), dn = ps.filter(p => devCheck(p.id, pk)).length, sg = ps.reduce((x, p) => x + devSuggest(p.id).length, 0);
+    if (ps.length && dn < ps.length) { n++; todo += todoRow('kader', `Entwicklungs-Check ${esc(periodName(pk))}: ${dn}/${ps.length}`, '↑ ↓ oder bleibt – ca. 30 Sekunden pro Spieler', `data-a="devStartGo"`); }
+    if (sg) { n++; todo += todoRow('kader', `${cap(sg, 'Level-Vorschlag', 'Level-Vorschläge')} Spielerentwicklung`, 'bestätigen oder ablehnen', `data-a="todoGo" data-h="#/mehr/ziele/entw"`); } }
   const noNum = players().filter(p => !p.number);
   if (noNum.length) { n++; todo += todoRow('kader', `${cap(noNum.length, 'Spieler', 'Spieler')} ohne Rückennummer`, esc(noNum.map(p => p.short || p.name).join(', ')), `data-a="open" data-h="#/kader/liste"`); }
   if (cur) {
@@ -769,7 +785,7 @@ const OUT = { S: { l: 'Sieg', c: '#16a34a' }, U: { l: 'Unentschieden', c: '#d4a1
 // Offene Punkte eines Spiels: nach dem Spiel Ergebnis + nicht abgehakte Checkliste
 function openItems(g) {
   if (g.cancelled || g.date >= D.today()) return 0;
-  const items = Store.all('checkitem');
+  const items = checkItemsFor(g);
   return (hasRes(g) ? 0 : 1) + items.filter(i => !(g.checks || {})[i.id]).length;
 }
 const gameDone = g => g.cancelled || (g.date < D.today() && hasRes(g));
@@ -822,6 +838,11 @@ function showBubble(i, rectEl) {
   $$('#formcard .hit').forEach(h => h.classList.toggle('on', h === rectEl));
 }
 document.addEventListener('pointerover', e => { const h = e.target.closest && e.target.closest('#formcard .hit'); if (h && e.pointerType === 'mouse') showBubble(+h.dataset.fi, h); });
+// Sprechblase verschwindet, sobald die Maus das Spiel (oder die Blase) verlässt, und beim Scrollen
+const hideBubble = () => { const b = $('#fbubble'); if (b && !b.hidden) { b.hidden = true; $$('#formcard .hit.on').forEach(h => h.classList.remove('on')); } };
+document.addEventListener('pointerout', e => { if (e.pointerType !== 'mouse') return; const from = e.target.closest && e.target.closest('#formcard .hit, #fbubble'), to = e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('#formcard .hit, #fbubble');
+  if (from && !to) hideBubble(); });
+window.addEventListener('scroll', hideBubble, { passive: true });
 document.addEventListener('click', e => {
   const h = e.target.closest && e.target.closest('#formcard .hit');
   if (h) { showBubble(+h.dataset.fi, h); return; }
@@ -964,7 +985,7 @@ function viewSpiele(parts) {
   return { title: 'Spiele', html: h, fab: 'newGame' };
 }
 function prepStatus(g) {
-  const items = Store.all('checkitem'), done = items.filter(i => (g.checks || {})[i.id]).length;
+  const items = checkItemsFor(g), done = items.filter(i => (g.checks || {})[i.id]).length;
   return `Kader ${(g.squad || []).length}/${setting().squadMax || 17} · Checkliste ${done}/${items.length}`;
 }
 const playerName = id => Store.data(id)?.short || Store.data(id)?.name || '?';
@@ -977,7 +998,7 @@ function startWarnings(g) {
 function viewGame(id) {
   const g = Store.get(id); if (!g) return notFound();
   const club = findClub(g.opponent), contacts = contactsFor(club ? club.name : g.opponent);
-  const items = Store.all('checkitem').sort(byOrder), checks = g.checks || {};
+  const items = checkItemsFor(g).sort(byOrder), checks = g.checks || {};
   const prep = g.prep || {}, s = setting(), o = outcome(g);
   let h = `<div class="card ${o ? 'o' + o : ''}" style="${o ? `border-left:5px solid ${OUT[o].c}` : ''}"><div class="row"><div class="grow"><div style="font-size:21px;font-weight:800">${esc(g.opponent || 'Spiel')}</div>
     <div class="small mute">${g.tentative ? 'KW ' + D.week(g.date).week + ' · Tag noch offen' : D.long(g.date) + ' ' + D.parse(g.date).getFullYear()}${g.alt ? ' · evtl. ' + D.long(g.alt) : ''}</div></div>
@@ -1958,13 +1979,14 @@ function seedZiele() {
   Store.put('setting:migr15', 'setting', { done: D.today() }, true);
 }
 
-// ───────────────────────── Spielerentwicklung: Monatsbogen (Version 2.0) ─────────────────────────
+// ───────────────────────── Spielerentwicklung: Level 1–10 + Check am 1. und 16. (Version 2.1) ─────────────────────────
 const DEVG = [
   { k: 'ath', l: 'Athletik', c: '#0e7490', a: [['acc', 'Antritt'], ['spd', 'Geschwindigkeit'], ['end', 'Ausdauer'], ['str', 'Kraft'], ['mob', 'Beweglichkeit']] },
   { k: 'tech', l: 'Technik', c: '#2563eb', a: [['fs', 'Starker Fuß'], ['wf', 'Schwacher Fuß'], ['sp', 'Kurzer Pass'], ['lp', 'Langer Pass'], ['fin', 'Abschluss'], ['dist', 'Distanzschuss'], ['mark', 'Deckung'], ['tack', 'Tackling'], ['d1', '1 gegen 1 defensiv'], ['o1', '1 gegen 1 offensiv'], ['ctrl', 'Erster Kontakt / Mitnahme']] },
   { k: 'ment', l: 'Mental', c: '#7c3aed', a: [['mut', 'Mut'], ['nerv', 'Nervenstärke'], ['lead', 'Führungsqualität'], ['conc', 'Konzentration'], ['eff', 'Einsatzbereitschaft'], ['com', 'Kommunikation'], ['react', 'Reaktion'], ['vis', 'Übersicht'], ['posb', 'Stellungsspiel mit Ball'], ['posn', 'Stellungsspiel ohne Ball'], ['dec', 'Entscheidungsfindung'], ['learn', 'Lernfähigkeit']] }];
 const DEVA = Object.fromEntries(DEVG.flatMap(g => g.a.map(([k, l]) => [k, { l, g: g.k, c: g.c }])));
-const DEVR = { 1: '#dc2626', 2: '#f2711c', 3: '#eab308', 4: '#16a34a', 5: '#2563eb' };
+const DEVK = Object.keys(DEVA);
+const lvColor = n => n >= 9 ? '#2563eb' : n >= 7 ? '#16a34a' : n >= 5 ? '#eab308' : n >= 3 ? '#f2711c' : '#dc2626';
 const DEV_TIPS = {
   fs: ['Wandpässe 50× mit Innenseite und Spann', 'Jonglieren (Ziel: neuer Rekord)', 'Torschüsse aus 16 m', 'Flanken in eine Zielzone'],
   wf: ['Kleiner Kreis: Ballmitnahme nur mit dem schwachen Fuß', 'Großer Kreis: Passen nur mit dem schwachen Fuß', 'Wandpässe 100× nur schwacher Fuß', 'Jonglieren nur schwacher Fuß', 'Dribbelparcours nur schwacher Fuß', 'Spielform: Tore mit dem schwachen Fuß zählen doppelt'],
@@ -1995,60 +2017,87 @@ const DEV_TIPS = {
   dec: ['Spielformen in Über-/Unterzahl', 'Videoszenen: „Was war die beste Option?“', 'Nach jeder Aktion kurz nachfragen'],
   learn: ['Wochenziel festlegen und prüfen', 'Selbsteinschätzung nach dem Training', 'Kurzes Video-Feedback']};
 const devTips = k => ((Store.data('setting:devtips') || {})[k]) || DEV_TIPS[k] || [];
-const monthKey = (d = D.today()) => d.slice(0, 7);
-const monthName = mk => new Date(mk + '-15').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
-const evalOf = (pid, mk) => Store.data(`eval:${pid}:${mk}`);
-const evalsOf = pid => Store.all('eval').filter(e => e.player === pid).sort((a, b) => a.month.localeCompare(b.month));
-const lastEval = (pid, before) => evalsOf(pid).filter(e => !before || e.month < before).pop();
-const devAvg = (e, g) => { const v = DEVG.find(x => x.k === g).a.map(([k]) => (e.r || {})[k]).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
-function devCard() {
-  const mk = monthKey(), ps = players(), done = ps.filter(p => evalOf(p.id, mk)).length;
-  return `<div class="card devcard"><div class="km-h"><div class="grow"><b>Entwicklungsbogen · ${esc(monthName(mk))}</b><small>${done}/${ps.length} Spieler · ca. 30 Sekunden pro Spieler</small></div>
-    <button class="btn primary sm" data-a="devStart">${done ? (done < ps.length ? 'Weiter' : 'Ansehen') : 'Starten'}</button></div>
-    <div class="prog" style="margin-top:10px"><i style="width:${ps.length ? done / ps.length * 100 : 0}%"></i></div>
-    <div class="devlist">${ps.map(p => { const e = evalOf(p.id, mk) || lastEval(p.id); const f = (e && e.focus) || [];
-      return `<button class="devp ${evalOf(p.id, mk) ? 'ok' : ''}" data-a="devPlayer" data-id="${esc(p.id)}"><b>${esc(p.short || p.name)}</b><span>${f.length ? f.map(k => esc(DEVA[k]?.l || k)).join(' · ') : (e ? 'keine Baustelle' : 'noch kein Bogen')}</span>${evalOf(p.id, mk) ? '<i>✓</i>' : ''}</button>`; }).join('')}</div></div>`;
+// Check-Termine: am 1. und am 16. jedes Monats
+const periodKey = (d = D.today()) => d.slice(0, 8) + (+d.slice(8, 10) < 16 ? '01' : '16');
+const periodName = pk => `${+pk.slice(8)}. ${new Date(pk + 'T12:00').toLocaleDateString('de-DE', { month: 'long' })}`;
+const devP = pid => Store.data('devp:' + pid);
+const devChecks = pid => Store.all('devc').filter(c => c.player === pid).sort((a, b) => a.period.localeCompare(b.period));
+const devCheck = (pid, pk) => Store.data(`devc:${pid}:${pk}`);
+const devMarks = (pid, a) => { const p = devP(pid), since = (p && p.since && p.since[a]) || ''; return devChecks(pid).filter(c => c.period > since).map(c => (c.t || {})[a] || 's'); };
+// Vorschlag: in den letzten 4 Checks seit der letzten Level-Änderung ≥3× ↑ und kein ↓ → +1 (umgekehrt −1)
+function devSuggest(pid) {
+  const p = devP(pid); if (!p) return [];
+  return DEVK.map(a => { const lv = (p.lv || {})[a]; if (!lv) return null; const m = devMarks(pid, a); if (m.length < 4) return null;
+    const l4 = m.slice(-4), u = l4.filter(x => x === 'u').length, d = l4.filter(x => x === 'd').length;
+    if (u >= 3 && !d && lv < 10) return { a, dir: 1, from: lv }; if (d >= 3 && !u && lv > 1) return { a, dir: -1, from: lv }; return null; }).filter(Boolean);
 }
-// Bogen: ein Spieler nach dem anderen. Werte vom letzten Monat sind vorausgefüllt – nur Änderungen antippen.
+const devFocus = pid => { const c = devChecks(pid); return (c.length && c[c.length - 1].focus) || []; };
+function devCard() {
+  const pk = periodKey(), ps = players(), base = ps.filter(p => devP(p.id)).length, done = ps.filter(p => devCheck(p.id, pk)).length, sug = ps.reduce((n, p) => n + devSuggest(p.id).length, 0);
+  return `<div class="card devcard"><div class="km-h"><div class="grow"><b>Entwicklungs-Check · ${esc(periodName(pk))}</b><small>${done}/${ps.length} Spieler · jeden 1. und 16. · ↑ ↓ oder bleibt</small></div>
+    <button class="btn primary sm" data-a="devStart">${done < ps.length ? (done ? 'Weiter' : 'Starten') : 'Fertig ✓'}</button></div>
+    <div class="prog" style="margin-top:10px"><i style="width:${ps.length ? done / ps.length * 100 : 0}%"></i></div>
+    ${base < ps.length ? `<div class="tiny mute" style="margin-top:6px">${ps.length - base} Spieler brauchen noch eine Start-Einstufung (1–10) – kommt beim ersten Durchgang automatisch.</div>` : ''}
+    ${sug ? `<div class="devsug-note">${cap(sug, 'Level-Vorschlag', 'Level-Vorschläge')} offen – Spieler antippen</div>` : ''}
+    <div class="devlist">${ps.map(p => { const f = devFocus(p.id), s = devSuggest(p.id).length, ok = devCheck(p.id, pk);
+      return `<button class="devp ${ok ? 'ok' : ''}" data-a="devPlayer" data-id="${esc(p.id)}"><b>${esc(p.short || p.name)}${s ? ` <em>${s}↕</em>` : ''}</b><span>${!devP(p.id) ? 'noch keine Einstufung' : f.length ? f.map(k => esc(DEVA[k]?.l || k)).join(' · ') : 'keine Baustelle'}</span>${ok ? '<i>✓</i>' : ''}</button>`; }).join('')}</div></div>`;
+}
 function devStep() {
   const R = UI.dev, ps = players(), p = R && ps[R.i];
-  if (!p) { UI.dev = null; Sheet.close().then(() => { toast('Bogen fertig ✓'); render(); }); return; }
-  const mk = monthKey(), cur = evalOf(p.id, mk), prev = lastEval(p.id, mk), base = R.draft || { r: { ...((cur || prev || {}).r || {}) }, focus: [...((cur || prev || {}).focus || [])], note: (cur || {}).note || '' };
-  R.draft = base;
-  const row = ([k, l]) => { const v = base.r[k] || 0, pv = prev && (prev.r || {})[k];
-    return `<div class="dv-row"><span class="dv-l">${esc(l)}${pv && v && v !== pv ? `<small class="${v > pv ? 'up' : 'dn'}">${v > pv ? '▲' : '▼'}</small>` : ''}</span>
-      <span class="dv-s">${[1, 2, 3, 4, 5].map(n => `<button class="${v === n ? 'on' : ''}" style="--rc:${DEVR[n]}" data-a="devRate" data-k="${k}" data-v="${n}">${n}</button>`).join('')}</span>
-      <button class="dv-f ${base.focus.includes(k) ? 'on' : ''}" data-a="devFocus" data-k="${k}" title="Baustelle">🔧</button></div>`; };
-  Sheet.open(`Entwicklung · ${monthName(mk)}`, `<div class="dv">
-    <div class="zr-p"><span>${R.i + 1} / ${ps.length}</span><span class="grow"><i style="width:${Math.round((R.i + 1) / ps.length * 100)}%"></i></span></div>
-    <div class="dv-head"><b>${esc(p.short || p.name)}</b><span>${p.number ? '#' + p.number + ' · ' : ''}${esc(GROUPL[pgroup(p)] || '')}${prev ? ' · Werte von ' + esc(monthName(prev.month)) + ' vorausgefüllt' : ''}</span></div>
-    ${prev ? `<button class="btn sm dv-same" data-a="devSame">Alles wie letzter Monat → weiter</button>` : ''}
-    <div class="dv-hint">1–5 antippen · 🔧 = Baustelle (max. 3)</div>
-    ${DEVG.map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(row).join('')}</div>`).join('')}
-    <div class="f"><label for="dv-note">Notiz (optional)</label><textarea id="dv-note" placeholder="Kurz: was ist aufgefallen?">${esc(base.note || '')}</textarea></div></div>`,
-    `<button class="btn" data-a="devSkip">Überspringen</button><button class="btn primary" data-a="devSave">${R.one ? 'Speichern' : 'Speichern → weiter'}</button>`);
-  if (R.pid !== p.id) { R.pid = p.id; const sb = $('.sheet-body'); if (sb) sb.scrollTop = 0; }
+  if (!p) { UI.dev = null; Sheet.close().then(() => { toast('Check fertig ✓'); render(); }); return; }
+  const pk = periodKey(), dp = devP(p.id), base = R.mode === 'base' || !dp;
+  if (R.sug) return devSugStep(p);
+  const head = `<div class="zr-p"><span>${R.one ? '' : `${R.i + 1} / ${ps.length}`}</span><span class="grow"><i style="width:${R.one ? 100 : Math.round((R.i + 1) / ps.length * 100)}%"></i></span></div>
+    <div class="dv-head"><b>${esc(p.short || p.name)}</b><span>${p.number ? '#' + p.number + ' · ' : ''}${esc(GROUPL[pgroup(p)] || '')}</span></div>`;
+  if (base) {
+    const d = R.draft || (R.draft = { lv: { ...((dp && dp.lv) || {}) } });
+    Sheet.open('Start-Einstufung 1–10', `<div class="dv">${head}<div class="dv-hint">Einmalig: Wo steht ${esc(p.short || p.name)} heute? (1 = Anfang, 10 = top)</div>
+      ${DEVG.map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(([k, l]) => `<div class="dv-row lv"><span class="dv-l">${esc(l)}</span><span class="dv-10">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button class="${d.lv[k] === n ? 'on' : ''}" style="--rc:${lvColor(n)}" data-a="devLvSet" data-k="${k}" data-v="${n}">${n}</button>`).join('')}</span></div>`).join('')}</div>`).join('')}</div>`,
+      `<button class="btn" data-a="devSkip">Überspringen</button><button class="btn primary" data-a="devBaseSave">Speichern${R.one ? '' : ' → weiter'}</button>`);
+  } else {
+    const cur = devCheck(p.id, pk), d = R.draft || (R.draft = { t: { ...((cur && cur.t) || {}) }, focus: [...((cur && cur.focus) || devFocus(p.id))], note: (cur && cur.note) || '' });
+    const row = ([k, l]) => { const v = d.t[k] || 's', lv = (dp.lv || {})[k], m = devMarks(p.id, k).slice(-3);
+      return `<div class="dv-row"><span class="dv-l">${esc(l)} <span class="dv-lv" style="--rc:${lv ? lvColor(lv) : 'var(--mute)'}">${lv || '–'}</span><small class="dv-hist">${m.map(x => x === 'u' ? '↑' : x === 'd' ? '↓' : '·').join('')}</small></span>
+        <span class="dv-ud">${[['d', '↓'], ['s', '='], ['u', '↑']].map(([x, s]) => `<button class="${x} ${v === x ? 'on' : ''}" data-a="devTrend" data-k="${k}" data-v="${x}">${s}</button>`).join('')}</span>
+        <button class="dv-f ${d.focus.includes(k) ? 'on' : ''}" data-a="devFocus" data-k="${k}" title="Baustelle">🔧</button></div>`; };
+    Sheet.open(`Check · ${periodName(pk)}`, `<div class="dv">${head}
+      <button class="btn sm dv-same" data-a="devAllSame">Alles bleibt → weiter</button>
+      <div class="dv-hint">↑ besser · = bleibt · ↓ schlechter · 🔧 Baustelle (max. 3) · Zahl = aktuelles Level</div>
+      ${DEVG.map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(row).join('')}</div>`).join('')}
+      <div class="f"><label for="dv-note">Notiz (optional)</label><textarea id="dv-note" placeholder="Kurz: was ist aufgefallen?">${esc(d.note || '')}</textarea></div></div>`,
+      `<button class="btn" data-a="devSkip">Überspringen</button><button class="btn primary" data-a="devSave">Speichern${R.one ? '' : ' → weiter'}</button>`);
+  }
+  if (R.pid !== p.id + (base ? 'b' : 'c')) { R.pid = p.id + (base ? 'b' : 'c'); const sb = $('.sheet-body'); if (sb) sb.scrollTop = 0; }
+}
+function devSugStep(p) {
+  const list = devSuggest(p.id);
+  if (!list.length) { UI.dev.sug = false; return A.devNext(); }
+  Sheet.open('Level-Vorschlag', `<div class="dv"><div class="dv-head"><b>${esc(p.short || p.name)}</b><span>laut den letzten 4 Checks</span></div>
+    ${list.map(s => `<div class="sugrow"><div class="grow"><b>${esc(DEVA[s.a].l)}</b><span>${devMarks(p.id, s.a).slice(-4).map(x => x === 'u' ? '↑' : x === 'd' ? '↓' : '=').join(' ')}</span>
+      <div class="sugq">Siehst du ${esc(p.short || p.name)} jetzt auf <b style="color:${lvColor(s.from + s.dir)}">Level ${s.from + s.dir}</b> von 10? (bisher ${s.from})</div></div>
+      <div class="sugb"><button class="btn sm primary" data-a="devLvOk" data-id="${esc(p.id)}" data-k="${s.a}" data-dir="${s.dir}">Ja</button><button class="btn sm" data-a="devLvNo" data-id="${esc(p.id)}" data-k="${s.a}">Nein</button></div></div>`).join('')}</div>`,
+    `<button class="btn primary" data-a="devSugDone">Weiter</button>`);
 }
 function devPlayerView(pid) {
   const p = Store.get(pid); if (!p) return;
-  const es = evalsOf(pid), e = es[es.length - 1];
+  const dp = devP(pid), pk = periodKey(), sug = devSuggest(pid), f = devFocus(pid);
   let b = `<div class="dvp">`;
-  if (!e) b += `<div class="mute small">Noch kein Entwicklungsbogen für ${esc(p.short || p.name)}.</div>`;
+  if (!dp) b += `<div class="mute small" style="margin-bottom:10px">Noch keine Start-Einstufung für ${esc(p.short || p.name)}.</div>`;
   else {
-    b += `<div class="tiny mute">Stand ${esc(monthName(e.month))}</div><div class="dvp-avg">${DEVG.map(g => { const a = devAvg(e, g.k); return `<div style="--gc:${g.c}"><b>${a ? a.toFixed(1) : '–'}</b><span>${g.l}</span></div>`; }).join('')}</div>`;
-    if (es.length > 1) b += `<div class="dvp-trend">${es.slice(-6).map(x => `<span title="${esc(monthName(x.month))}"><i style="height:${Math.round((devAvg(x, 'ath') + devAvg(x, 'tech') + devAvg(x, 'ment')) / 3 / 5 * 100)}%"></i><small>${esc(x.month.slice(5))}</small></span>`).join('')}</div>`;
-    b += DEVG.map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(([k, l]) => { const v = (e.r || {})[k]; return `<div class="dvp-r"><span>${esc(l)}${(e.focus || []).includes(k) ? ' 🔧' : ''}</span><span class="dvp-bar"><i style="width:${v ? v * 20 : 0}%;background:${v ? DEVR[v] : 'transparent'}"></i></span><b>${v || '–'}</b></div>`; }).join('')}</div>`).join('');
-    const f = e.focus || [];
+    if (sug.length) b += `<div class="devsug-note">${cap(sug.length, 'Level-Vorschlag', 'Level-Vorschläge')}</div>` + sug.map(s => `<div class="sugrow"><div class="grow"><b>${esc(DEVA[s.a].l)}</b><div class="sugq">Auf <b>Level ${s.from + s.dir}</b> setzen? (bisher ${s.from})</div></div><div class="sugb"><button class="btn sm primary" data-a="devLvOk" data-id="${esc(pid)}" data-k="${s.a}" data-dir="${s.dir}">Ja</button><button class="btn sm" data-a="devLvNo" data-id="${esc(pid)}" data-k="${s.a}">Nein</button></div></div>`).join('');
+    b += `<div class="dvp-avg">${DEVG.map(g => { const v = g.a.map(([k]) => (dp.lv || {})[k]).filter(Boolean), a = v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; return `<div style="--gc:${g.c}"><b>${a ? a.toFixed(1) : '–'}</b><span>${g.l}</span></div>`; }).join('')}</div>`;
+    b += DEVG.map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(([k, l]) => { const v = (dp.lv || {})[k], m = devMarks(pid, k).slice(-4);
+      return `<div class="dvp-r"><span>${esc(l)}${f.includes(k) ? ' 🔧' : ''}</span><span class="dvp-bar10">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<i class="${v && n <= v ? 'on' : ''}" style="--rc:${v ? lvColor(v) : 'transparent'}"></i>`).join('')}</span><b>${v || '–'}</b><small class="dv-hist">${m.map(x => x === 'u' ? '↑' : x === 'd' ? '↓' : '·').join('')}</small></div>`; }).join('')}</div>`).join('');
     if (f.length) b += `<div class="dv-gh" style="margin-top:14px">Baustellen & Übungen</div>${f.map(k => `<div class="dvp-tip"><b>${esc(DEVA[k]?.l || k)}</b><ul>${devTips(k).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join('')}
       <button class="btn primary" style="width:100%;margin-top:8px" data-a="devShare" data-id="${esc(pid)}">Übungen an ${esc(p.short || p.name)} schicken</button>`;
-    if (e.note) b += `<div class="small" style="margin-top:10px"><b>Notiz:</b> ${esc(e.note)}</div>`;
+    const n = devChecks(pid).filter(c => c.note).pop(); if (n) b += `<div class="small" style="margin-top:10px"><b>Notiz (${esc(periodName(n.period))}):</b> ${esc(n.note)}</div>`;
   }
-  b += `<button class="btn" style="width:100%;margin-top:10px" data-a="devOne" data-id="${esc(pid)}">Bogen für diesen Monat ausfüllen</button></div>`;
+  b += `<div class="row" style="gap:6px;margin-top:12px"><button class="btn grow" data-a="devOne" data-id="${esc(pid)}" data-mode="base">${dp ? 'Level bearbeiten' : 'Start-Einstufung'}</button>${dp ? `<button class="btn primary grow" data-a="devOne" data-id="${esc(pid)}" data-mode="check">${devCheck(pid, pk) ? 'Check ändern' : 'Check ' + esc(periodName(pk))}</button>` : ''}</div></div>`;
   Sheet.open(p.short || p.name, b);
 }
 function devShareText(pid) {
-  const p = Store.get(pid), e = lastEval(pid); if (!e) return '';
-  return `Hi ${p.short || p.name}! Daran arbeiten wir gerade:\n` + (e.focus || []).map(k => `\n• ${DEVA[k]?.l || k}:\n` + devTips(k).map(t => `  – ${t}`).join('\n')).join('\n') + `\n\nDu schaffst das! 💪`;
+  const p = Store.get(pid), f = devFocus(pid); if (!f.length) return '';
+  return `Hi ${p.short || p.name}! Daran arbeiten wir gerade:\n` + f.map(k => `\n• ${DEVA[k]?.l || k}:\n` + devTips(k).map(t => `  – ${t}`).join('\n')).join('\n') + `\n\nDu schaffst das! 💪`;
 }
 function devTipsView() {
   return DEVG.map(g => `<div class="sub" style="color:${g.c}">${g.l}</div><div class="card list">${g.a.map(([k, l]) => `<div class="li" data-a="devTipEdit" data-k="${k}"><div class="grow"><div class="t">${esc(l)}</div><div class="s">${esc(devTips(k).join(' · '))}</div></div>${icon('edit', 'chev')}</div>`).join('')}</div>`).join('');
@@ -2167,6 +2216,9 @@ function phaseForm(p = {}, isNew) {
   });
 }
 function emptyState() {
+  if (TEAM !== 'u14') return `<div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:40px">📋</div><h3 style="justify-content:center">${esc(TEAMS[TEAM])}: noch leer</h3>
+    <p class="small mute">Hier fehlen noch Infos: Saisonphasen, Trainingstage, Spieler und Termine. Leg zuerst die Saisonphasen an – dann füllt sich alles.</p>
+    ${ROLE === 'viewer' ? '' : '<button class="btn primary" data-a="open" data-h="#/mehr/einstellungen">Saisonphasen anlegen</button>'}</div>`;
   return `<div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:40px">⚽</div><h3 style="justify-content:center">Noch keine Daten</h3>
     <p class="small mute">Lade einmalig deine Excel-Daten (Datei <b>coaching-daten.json</b>) hoch – danach ist alles da.</p>
     <label class="btn primary">Daten importieren<input type="file" accept=".json,application/json" data-a="importFile" hidden></label></div>`;
@@ -2180,17 +2232,36 @@ const A = {
   tab: el => { const k = el.dataset.k; if (route().tab === k) { go('#/' + k); window.scrollTo({ top: 0, behavior: 'smooth' }); } else go(LAST[k] || '#/' + k); },
   open: el => go(el.dataset.h),
   todoSheet: () => todoSheet(),
-  devStart: () => { const ps = players(), mk = monthKey(); const i = ps.findIndex(p => !evalOf(p.id, mk)); UI.dev = { i: i < 0 ? 0 : i }; devStep(); },
-  devOne: el => { const ps = players(); UI.dev = { i: ps.findIndex(p => p.id === el.dataset.id), one: true }; devStep(); },
+  teamPick: () => Sheet.open('Team wechseln', `<div class="list">${Object.entries(TEAMS).map(([k, l]) => `<div class="li teamli ${k === TEAM ? 'on' : ''}" data-a="teamSet" data-v="${k}"><div class="grow"><div class="t">${esc(l)}</div><div class="s">${k === TEAM ? 'aktuell geöffnet' : 'wechseln'}</div></div>${k === TEAM ? '✓' : icon('chev', 'chev')}</div>`).join('')}</div>${ROLE === 'viewer' ? '<div class="tiny mute" style="margin-top:10px">Du bist als Zuschauer angemeldet: ansehen überall, ändern nur bei Testspielen und Training.</div>' : ''}`),
+  teamSet: async el => { const t = el.dataset.v; if (t === TEAM) return Sheet.close(); clearTimeout(Store._t); await Store.flush(); TEAM = t; try { localStorage.setItem('ca_team', t); } catch (_) { }
+    Undo.stack && (Undo.stack.length = 0); NAV.stack.length = 0; Store.restore(); await Sheet.close(); NAV.back = true; go('#/heute'); render(); NAV.stack.length = 0; render(); toast('Team: ' + TEAMS[t]);
+    if (REMOTE) { try { await Store.fetchAll(); render(); } catch (e) { Store.error = e.message; Sync.show(); } } },
+  devStart: () => { const ps = players(), pk = periodKey(); const i = ps.findIndex(p => !devCheck(p.id, pk)); UI.dev = { i: i < 0 ? 0 : i }; devStep(); },
+  devOne: el => { const ps = players(); UI.dev = { i: ps.findIndex(p => p.id === el.dataset.id), one: true, mode: el.dataset.mode }; devStep(); },
   devPlayer: el => devPlayerView(el.dataset.id),
-  devRate: el => { const d = UI.dev.draft, k = el.dataset.k, v = +el.dataset.v; d.r[k] = d.r[k] === v ? 0 : v; d.note = $('#dv-note')?.value ?? d.note; const y = $('.sheet-body')?.scrollTop; devStep(); if (y != null) $('.sheet-body').scrollTop = y; },
-  devFocus: el => { const d = UI.dev.draft, k = el.dataset.k; d.note = $('#dv-note')?.value ?? d.note; if (d.focus.includes(k)) d.focus = d.focus.filter(x => x !== k); else { if (d.focus.length >= 3) return toast('Maximal 3 Baustellen'); d.focus.push(k); } const y = $('.sheet-body')?.scrollTop; devStep(); if (y != null) $('.sheet-body').scrollTop = y; },
-  devSave: () => { const R = UI.dev, p = players()[R.i], d = R.draft, mk = monthKey(); d.note = $('#dv-note')?.value ?? d.note;
-    Store.put(`eval:${p.id}:${mk}`, 'eval', { player: p.id, month: mk, r: d.r, focus: d.focus, note: d.note, date: D.today() });
-    render(); if (R.one) { UI.dev = null; Sheet.close().then(() => { toast('Gespeichert'); render(); }); return; } R.i++; R.draft = null; devStep(); },
-  devSame: () => { UI.dev.draft = null; const R = UI.dev, p = players()[R.i], prev = lastEval(p.id, monthKey()); UI.dev.draft = { r: { ...prev.r }, focus: [...(prev.focus || [])], note: '' }; A.devSave(); },
-  devSkip: () => { const R = UI.dev; if (R.one) { UI.dev = null; Sheet.close(); return; } R.i++; R.draft = null; devStep(); },
-  devShare: async el => { const t = devShareText(el.dataset.id); try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); toast('Text kopiert – in WhatsApp einfügen'); } } catch (e) {} },
+  devLvSet: el => { const d = UI.dev.draft, k = el.dataset.k, v = +el.dataset.v; d.lv[k] = d.lv[k] === v ? 0 : v; devStep(); },
+  devTrend: el => { const d = UI.dev.draft; d.note = $('#dv-note')?.value ?? d.note; d.t[el.dataset.k] = el.dataset.v; devStep(); },
+  devFocus: el => { const d = UI.dev.draft, k = el.dataset.k; d.note = $('#dv-note')?.value ?? d.note; if (d.focus.includes(k)) d.focus = d.focus.filter(x => x !== k); else { if (d.focus.length >= 3) return toast('Maximal 3 Baustellen'); d.focus.push(k); } devStep(); },
+  devBaseSave: () => { const R = UI.dev, p = players()[R.i], d = R.draft, old = devP(p.id) || {}, pk = periodKey();
+    const lv = Object.fromEntries(Object.entries(d.lv).filter(([, v]) => v));
+    if (!Object.keys(lv).length) return toast('Bitte mindestens ein Level antippen');
+    const since = { ...(old.since || {}) }; for (const k of Object.keys(lv)) if (!old.lv || old.lv[k] !== lv[k]) since[k] = pk;
+    Store.put('devp:' + p.id, 'devp', { player: p.id, lv, since, hist: [...(old.hist || []), { date: D.today(), note: old.lv ? 'Level bearbeitet' : 'Start-Einstufung' }] }); render();
+    if (R.one) { UI.dev = null; Sheet.close().then(() => { toast('Gespeichert'); render(); }); return; }
+    R.mode = null; R.draft = null; devStep(); },
+  devSave: () => { const R = UI.dev, p = players()[R.i], d = R.draft, pk = periodKey(); d.note = $('#dv-note')?.value ?? d.note;
+    const t = Object.fromEntries(DEVK.filter(k => (devP(p.id).lv || {})[k]).map(k => [k, d.t[k] || 's']));
+    Store.put(`devc:${p.id}:${pk}`, 'devc', { player: p.id, period: pk, t, focus: d.focus, note: d.note, date: D.today() }); render();
+    R.draft = null; if (devSuggest(p.id).length) { R.sug = true; devStep(); return; } A.devNext(); },
+  devAllSame: () => { const d = UI.dev.draft; DEVK.forEach(k => d.t[k] = 's'); d.note = $('#dv-note')?.value ?? d.note; A.devSave(); },
+  devNext: () => { const R = UI.dev; if (!R) return; R.sug = false; R.draft = null; if (R.one) { UI.dev = null; Sheet.close().then(() => { toast('Gespeichert'); render(); }); return; } R.i++; devStep(); },
+  devSkip: () => { const R = UI.dev; if (R.one) { UI.dev = null; Sheet.close(); return; } R.i++; R.draft = null; R.mode = null; devStep(); },
+  devLvOk: el => { const id = el.dataset.id, k = el.dataset.k, dir = +el.dataset.dir, p = { ...devP(id) }, pk = periodKey(); const from = p.lv[k];
+    p.lv = { ...p.lv, [k]: Math.max(1, Math.min(10, from + dir)) }; p.since = { ...(p.since || {}), [k]: pk }; p.hist = [...(p.hist || []), { date: D.today(), a: k, from, to: p.lv[k] }];
+    Store.put('devp:' + id, 'devp', p); toast(`${DEVA[k].l}: Level ${p.lv[k]}`); render(); if (UI.dev && UI.dev.sug) devStep(); else devPlayerView(id); },
+  devLvNo: el => { const id = el.dataset.id, k = el.dataset.k, p = { ...devP(id) }; p.since = { ...(p.since || {}), [k]: periodKey() }; Store.put('devp:' + id, 'devp', p); render(); if (UI.dev && UI.dev.sug) devStep(); else devPlayerView(id); },
+  devSugDone: () => A.devNext(),
+  devShare: async el => { const t = devShareText(el.dataset.id); if (!t) return toast('Keine Baustellen markiert'); try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); toast('Text kopiert – in WhatsApp einfügen'); } } catch (e) {} },
   devTipEdit: el => { const k = el.dataset.k; openForm({ title: DEVA[k].l, value: { t: devTips(k).join('\n') }, fields: [{ k: 't', l: 'Übungen (eine pro Zeile)', t: 'textarea' }],
     onSave: async v => { const all = { ...(Store.data('setting:devtips') || {}) }; all[k] = String(v.t || '').split('\n').map(x => x.trim()).filter(Boolean); Store.put('setting:devtips', 'setting', all); await Sheet.close(); render(); } }); },
   likeLast: el => { const g = Store.data(el.dataset.id), id = el.dataset.id; if (!g) return;
@@ -2200,7 +2271,7 @@ const A = {
     if (last.prep && Object.values(last.prep).some(Boolean)) take.prep = { ...last.prep };
     Store.put(id, 'game', { ...g, ...take }); toast(`Übernommen von ${shortOpp(last.opponent)} (${D.short(last.date)})`); render(); },
   gameAllDone: el => { const g = Store.data(el.dataset.id), on = !g.allDone, checks = { ...(g.checks || {}) };
-    if (on) Store.all('checkitem').forEach(i => checks[i.id] = true);
+    if (on) checkItemsFor(g).forEach(i => checks[i.id] = true);
     Store.put(el.dataset.id, 'game', { ...g, allDone: on, checks }); toast(on ? 'Alles abgehakt ✓' : 'Wieder offen'); render(); },
   allWeek: el => { const k = el.dataset.week, w = { ...weekData(k) }, t = { ...(w.tasks || {}) }; tasksOf(el.dataset.phase, 'mikro').forEach(x => t[x.id] = true); Store.put('week:' + k, 'week', { ...w, tasks: t }); render(); },
   allMeso: el => { tasksOf(el.dataset.phase, 'meso').filter(x => !x.done && !x.auto).forEach(x => Store.put(x.id, 'ptask', { ...Store.data(x.id), done: true })); render(); },
@@ -2488,7 +2559,7 @@ async function importFile(file) {
     const existing = data.items.filter(it => Store.items.has(it.id)).length;
     if (existing && !confirm(`${existing} von ${data.items.length} Einträgen gibt es schon. Mit den Werten aus der Datei überschreiben?`)) return;
     for (const it of data.items) Store.put(it.id, it.kind, it.data, true);
-    Undo.off++; migratePositions(); Undo.off--; migrate13(); toast(`${data.items.length} Einträge importiert`);
+    if (TEAM === 'u14') { Undo.off++; migratePositions(); Undo.off--; migrate13(); } toast(`${data.items.length} Einträge importiert`);
     await Store.flush(); render();
   } catch (e) { alert('Import fehlgeschlagen: ' + e.message); }
 }
@@ -2557,13 +2628,19 @@ function migrate13() {
     const hd = Store.data('setting:holidays'); if (hd) Store.put('setting:holidays', 'setting', { ...hd, days: { ...(hd.days || {}), '2027-05-18': true } }, true);
     Store.put('setting:migr19', 'setting', { done: D.today() }, true);
   }
+  if (!Store.data('setting:migr21') && Store.all('checkitem').length) {
+    const its = Store.all('checkitem').sort(byOrder), grp = (its.find(i => /trikot|kleidung|ausrüst/i.test((i.title || '') + (i.group || ''))) || its[0]).group || '';
+    if (!Store.items.has('checkitem:home-kit')) Store.put('checkitem:home-kit', 'checkitem', { title: 'Heimspiel: Gegner-Trainer fragen, in welchen Trikots sie spielen', group: grp, only: 'H', order: (its[its.length - 1].order || 0) + 1 }, true);
+    Store.put('setting:migr21', 'setting', { done: D.today() }, true);
+  }
   Undo.off--; if (Object.keys(Store.pending).length) Store.flushSoon();
 }
 async function startApp(user) {
   Store.user = user || null; $('#top').style.display = '';
-  Store.restore(); Undo.off++; migratePositions(); Undo.off--; migrate13(); render();
+  try { if (localStorage.getItem('ca_role_test')) ROLE = localStorage.getItem('ca_role_test'); } catch (_) { }
+  Store.restore(); if (TEAM === 'u14' && ROLE !== 'viewer') { Undo.off++; migratePositions(); Undo.off--; migrate13(); } render();
   if (REMOTE) {
-    try { await Store.fetchAll(); Store.error = ''; Undo.off++; migratePositions(); Undo.off--; migrate13(); } catch (e) { Store.error = e.message; }
+    try { await Store.fetchAll(); Store.error = ''; if (TEAM === 'u14' && ROLE !== 'viewer') { Undo.off++; migratePositions(); Undo.off--; migrate13(); } } catch (e) { Store.error = e.message; }
     render(); Store.flush();
   }
 }

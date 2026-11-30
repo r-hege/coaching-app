@@ -1105,3 +1105,34 @@ main>.seg:first-child,main>.seg.stick{top:calc(var(--toph,60px) + 12px);outline:
 .dvp-tip ul{margin:4px 0 0;padding-left:18px;font-size:13px}
 .devtips{margin-top:14px}
 .devtips summary{font-weight:800;cursor:pointer;padding:8px 4px}
+
+/* ───── Version 2.1 ───── */
+/* Team-Wechsel */
+.teamchip{display:inline-flex;align-items:center;gap:2px;border:1.5px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:4px 6px 4px 11px;font-weight:800;font-size:13px;cursor:pointer;margin-right:6px;align-self:center}
+.teamchip svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4}
+.teamli.on .t{color:var(--accent)}
+body.viewer .fab{display:none}
+/* Entwicklungs-Check */
+.dv-10{display:flex;gap:2px}
+.dv-10 button{width:23px;height:28px;border-radius:6px;border:1px solid color-mix(in srgb,var(--rc) 40%,var(--line));background:var(--card);color:var(--rc);font-weight:850;font-size:11.5px;cursor:pointer;padding:0}
+.dv-10 button.on{background:var(--rc);color:#fff;border-color:var(--rc)}
+.dv-row.lv .dv-l{font-size:12.5px}
+.dv-lv{display:inline-flex;min-width:20px;height:18px;align-items:center;justify-content:center;border-radius:6px;background:var(--rc);color:#fff;font-size:11px;font-weight:850;padding:0 4px;vertical-align:1px;margin-left:3px}
+.dv-hist{margin-left:4px;font-size:11px;color:var(--mute);letter-spacing:1px;font-weight:800}
+.dv-ud{display:flex;gap:3px}
+.dv-ud button{width:36px;height:32px;border-radius:9px;border:1.5px solid var(--line);background:var(--card);font-size:16px;font-weight:900;cursor:pointer;color:var(--mute);padding:0}
+.dv-ud button.u.on{background:#16a34a;border-color:#16a34a;color:#fff}
+.dv-ud button.d.on{background:#dc2626;border-color:#dc2626;color:#fff}
+.dv-ud button.s.on{background:var(--soft);border-color:var(--mute);color:var(--ink)}
+.devp b em{font-style:normal;font-size:10.5px;color:#fff;background:#d97706;border-radius:999px;padding:0 5px;margin-left:3px}
+.devsug-note{margin-top:8px;font-size:12.5px;font-weight:800;color:#b45309;background:color-mix(in srgb,#d97706 12%,var(--card));border-radius:10px;padding:7px 10px}
+.sugrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.sugrow .grow{flex:1;min-width:0}
+.sugrow b{font-size:15px}
+.sugrow span{display:block;font-size:13px;color:var(--mute);letter-spacing:2px;font-weight:800}
+.sugq{font-size:13.5px;margin-top:3px}
+.sugb{display:flex;gap:6px}
+.dvp-bar10{flex:1;display:flex;gap:2px}
+.dvp-bar10 i{flex:1;height:8px;border-radius:2px;background:var(--soft)}
+.dvp-bar10 i.on{background:var(--rc)}
+.dvp-r span:first-child{width:140px}
