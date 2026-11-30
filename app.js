@@ -1984,8 +1984,17 @@ const DEVG = [
   { k: 'ath', l: 'Athletik', c: '#0e7490', a: [['acc', 'Antritt'], ['spd', 'Geschwindigkeit'], ['end', 'Ausdauer'], ['str', 'Kraft'], ['mob', 'Beweglichkeit']] },
   { k: 'tech', l: 'Technik', c: '#2563eb', a: [['fs', 'Starker Fuß'], ['wf', 'Schwacher Fuß'], ['sp', 'Kurzer Pass'], ['lp', 'Langer Pass'], ['fin', 'Abschluss'], ['dist', 'Distanzschuss'], ['mark', 'Deckung'], ['tack', 'Tackling'], ['d1', '1 gegen 1 defensiv'], ['o1', '1 gegen 1 offensiv'], ['ctrl', 'Erster Kontakt / Mitnahme']] },
   { k: 'ment', l: 'Mental', c: '#7c3aed', a: [['mut', 'Mut'], ['nerv', 'Nervenstärke'], ['lead', 'Führungsqualität'], ['conc', 'Konzentration'], ['eff', 'Einsatzbereitschaft'], ['com', 'Kommunikation'], ['react', 'Reaktion'], ['vis', 'Übersicht'], ['posb', 'Stellungsspiel mit Ball'], ['posn', 'Stellungsspiel ohne Ball'], ['dec', 'Entscheidungsfindung'], ['learn', 'Lernfähigkeit']] }];
-const DEVA = Object.fromEntries(DEVG.flatMap(g => g.a.map(([k, l]) => [k, { l, g: g.k, c: g.c }])));
-const DEVK = Object.keys(DEVA);
+// Torhüter: statt 7 Feldspieler-Merkmalen (Abschluss, Distanzschuss, Deckung, Tackling, 1v1 def./off., Stellungsspiel ohne Ball) 7 Torwart-Merkmale
+const DEVG_TW = [
+  DEVG[0],
+  { k: 'tech', l: 'Technik', c: '#2563eb', a: [['fs', 'Starker Fuß'], ['wf', 'Schwacher Fuß'], ['sp', 'Kurzer Pass'], ['lp', 'Langer Pass'], ['kick', 'Abschlag'], ['throw', 'Abwurf / Abrollen'], ['drib', 'Andribbeln'], ['ctrl', 'Erster Kontakt / Mitnahme'], ['gk1', '1 gegen 1 (Torwart)'], ['high', 'Hohe Bälle'], ['refl', 'Reflexe']] },
+  { k: 'ment', l: 'Mental', c: '#7c3aed', a: [['mut', 'Mut'], ['nerv', 'Nervenstärke'], ['lead', 'Führungsqualität'], ['conc', 'Konzentration'], ['eff', 'Einsatzbereitschaft'], ['com', 'Kommunikation'], ['react', 'Reaktion'], ['vis', 'Übersicht'], ['posb', 'Stellungsspiel'], ['anti', 'Antizipation'], ['dec', 'Entscheidungsfindung'], ['learn', 'Lernfähigkeit']] }];
+const DEVA = Object.fromEntries([...DEVG, ...DEVG_TW].flatMap(g => g.a.map(([k, l]) => [k, { l, g: g.k, c: g.c }])));
+const DEVK = DEVG.flatMap(g => g.a.map(([k]) => k));
+const devIsTW = pid => { const p = Store.get(pid); return !!p && pgroup(p) === 'TW'; };
+const devG = pid => devIsTW(pid) ? DEVG_TW : DEVG;
+const devK = pid => devG(pid).flatMap(g => g.a.map(([k]) => k));
+const DEV_TW_ONLY = DEVG_TW.flatMap(g => g.a).filter(([k]) => !DEVK.includes(k));
 const lvColor = n => n >= 9 ? '#2563eb' : n >= 7 ? '#16a34a' : n >= 5 ? '#eab308' : n >= 3 ? '#f2711c' : '#dc2626';
 const DEV_TIPS = {
   fs: ['Wandpässe 50× mit Innenseite und Spann', 'Jonglieren (Ziel: neuer Rekord)', 'Torschüsse aus 16 m', 'Flanken in eine Zielzone'],
@@ -2015,7 +2024,14 @@ const DEV_TIPS = {
   posb: ['Freilaufen zwischen den Linien', 'Positionsspiel 4 gegen 4 + 3', 'Dreiecke bilden'],
   posn: ['Ballorientiert verschieben', 'Schattenspiel', 'Gegenpressing-Spielform (6 Sekunden)'],
   dec: ['Spielformen in Über-/Unterzahl', 'Videoszenen: „Was war die beste Option?“', 'Nach jeder Aktion kurz nachfragen'],
-  learn: ['Wochenziel festlegen und prüfen', 'Selbsteinschätzung nach dem Training', 'Kurzes Video-Feedback']};
+  learn: ['Wochenziel festlegen und prüfen', 'Selbsteinschätzung nach dem Training', 'Kurzes Video-Feedback'],
+  kick: ['Abschläge in eine Zielzone (30–50 m)', 'Volley- und Dropkick aus der Hand', 'Abstoß flach und hoch im Wechsel'],
+  throw: ['Abwurf über 20–30 m auf den Flügel', 'Abrollen flach in den Lauf', 'Schnelles Umschalten nach dem Fangen'],
+  drib: ['Andribbeln und Pass unter Druck', 'Aufbauspiel 4+TW gegen 2', 'Ballmitnahme in den freien Raum'],
+  gk1: ['1 gegen 1 aus 16 m: Winkel verkürzen', 'Spreizen/Blocken üben', 'Timing des Rauslaufens'],
+  high: ['Flanken fangen am höchsten Punkt', 'Fausten unter Gegnerdruck', 'Kommando „Torwart!“ beim Rauskommen'],
+  refl: ['Reaktionsschüsse aus kurzer Distanz', 'Abpraller-Ball / Reaktionsball', 'Schüsse durch Hindernisse (Sichtbehinderung)'],
+  anti: ['Stellungsspiel zur Ballposition', 'Steilpässe hinter die Abwehr ablaufen', 'Videoszenen: Wohin geht der Ball?']};
 const devTips = k => ((Store.data('setting:devtips') || {})[k]) || DEV_TIPS[k] || [];
 // Check-Termine: am 1. und am 16. jedes Monats
 const periodKey = (d = D.today()) => d.slice(0, 8) + (+d.slice(8, 10) < 16 ? '01' : '16');
@@ -2027,7 +2043,7 @@ const devMarks = (pid, a) => { const p = devP(pid), since = (p && p.since && p.s
 // Vorschlag: in den letzten 4 Checks seit der letzten Level-Änderung ≥3× ↑ und kein ↓ → +1 (umgekehrt −1)
 function devSuggest(pid) {
   const p = devP(pid); if (!p) return [];
-  return DEVK.map(a => { const lv = (p.lv || {})[a]; if (!lv) return null; const m = devMarks(pid, a); if (m.length < 4) return null;
+  return devK(pid).map(a => { const lv = (p.lv || {})[a]; if (!lv) return null; const m = devMarks(pid, a); if (m.length < 4) return null;
     const l4 = m.slice(-4), u = l4.filter(x => x === 'u').length, d = l4.filter(x => x === 'd').length;
     if (u >= 3 && !d && lv < 10) return { a, dir: 1, from: lv }; if (d >= 3 && !u && lv > 1) return { a, dir: -1, from: lv }; return null; }).filter(Boolean);
 }
@@ -2052,7 +2068,7 @@ function devStep() {
   if (base) {
     const d = R.draft || (R.draft = { lv: { ...((dp && dp.lv) || {}) } });
     Sheet.open('Start-Einstufung 1–10', `<div class="dv">${head}<div class="dv-hint">Einmalig: Wo steht ${esc(p.short || p.name)} heute? (1 = Anfang, 10 = top)</div>
-      ${DEVG.map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(([k, l]) => `<div class="dv-row lv"><span class="dv-l">${esc(l)}</span><span class="dv-10">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button class="${d.lv[k] === n ? 'on' : ''}" style="--rc:${lvColor(n)}" data-a="devLvSet" data-k="${k}" data-v="${n}">${n}</button>`).join('')}</span></div>`).join('')}</div>`).join('')}</div>`,
+      ${devG(p.id).map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(([k, l]) => `<div class="dv-row lv"><span class="dv-l">${esc(l)}</span><span class="dv-10">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button class="${d.lv[k] === n ? 'on' : ''}" style="--rc:${lvColor(n)}" data-a="devLvSet" data-k="${k}" data-v="${n}">${n}</button>`).join('')}</span></div>`).join('')}</div>`).join('')}</div>`,
       `<button class="btn" data-a="devSkip">Überspringen</button><button class="btn primary" data-a="devBaseSave">Speichern${R.one ? '' : ' → weiter'}</button>`);
   } else {
     const cur = devCheck(p.id, pk), d = R.draft || (R.draft = { t: { ...((cur && cur.t) || {}) }, focus: [...((cur && cur.focus) || devFocus(p.id))], note: (cur && cur.note) || '' });
@@ -2063,7 +2079,7 @@ function devStep() {
     Sheet.open(`Check · ${periodName(pk)}`, `<div class="dv">${head}
       <button class="btn sm dv-same" data-a="devAllSame">Alles bleibt → weiter</button>
       <div class="dv-hint">↑ besser · = bleibt · ↓ schlechter · 🔧 Baustelle (max. 3) · Zahl = aktuelles Level</div>
-      ${DEVG.map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(row).join('')}</div>`).join('')}
+      ${devG(p.id).map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(row).join('')}</div>`).join('')}
       <div class="f"><label for="dv-note">Notiz (optional)</label><textarea id="dv-note" placeholder="Kurz: was ist aufgefallen?">${esc(d.note || '')}</textarea></div></div>`,
       `<button class="btn" data-a="devSkip">Überspringen</button><button class="btn primary" data-a="devSave">Speichern${R.one ? '' : ' → weiter'}</button>`);
   }
@@ -2085,8 +2101,8 @@ function devPlayerView(pid) {
   if (!dp) b += `<div class="mute small" style="margin-bottom:10px">Noch keine Start-Einstufung für ${esc(p.short || p.name)}.</div>`;
   else {
     if (sug.length) b += `<div class="devsug-note">${cap(sug.length, 'Level-Vorschlag', 'Level-Vorschläge')}</div>` + sug.map(s => `<div class="sugrow"><div class="grow"><b>${esc(DEVA[s.a].l)}</b><div class="sugq">Auf <b>Level ${s.from + s.dir}</b> setzen? (bisher ${s.from})</div></div><div class="sugb"><button class="btn sm primary" data-a="devLvOk" data-id="${esc(pid)}" data-k="${s.a}" data-dir="${s.dir}">Ja</button><button class="btn sm" data-a="devLvNo" data-id="${esc(pid)}" data-k="${s.a}">Nein</button></div></div>`).join('');
-    b += `<div class="dvp-avg">${DEVG.map(g => { const v = g.a.map(([k]) => (dp.lv || {})[k]).filter(Boolean), a = v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; return `<div style="--gc:${g.c}"><b>${a ? a.toFixed(1) : '–'}</b><span>${g.l}</span></div>`; }).join('')}</div>`;
-    b += DEVG.map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(([k, l]) => { const v = (dp.lv || {})[k], m = devMarks(pid, k).slice(-4);
+    b += `<div class="dvp-avg">${devG(pid).map(g => { const v = g.a.map(([k]) => (dp.lv || {})[k]).filter(Boolean), a = v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; return `<div style="--gc:${g.c}"><b>${a ? a.toFixed(1) : '–'}</b><span>${g.l}</span></div>`; }).join('')}</div>`;
+    b += devG(pid).map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(([k, l]) => { const v = (dp.lv || {})[k], m = devMarks(pid, k).slice(-4);
       return `<div class="dvp-r"><span>${esc(l)}${f.includes(k) ? ' 🔧' : ''}</span><span class="dvp-bar10">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<i class="${v && n <= v ? 'on' : ''}" style="--rc:${v ? lvColor(v) : 'transparent'}"></i>`).join('')}</span><b>${v || '–'}</b><small class="dv-hist">${m.map(x => x === 'u' ? '↑' : x === 'd' ? '↓' : '·').join('')}</small></div>`; }).join('')}</div>`).join('');
     if (f.length) b += `<div class="dv-gh" style="margin-top:14px">Baustellen & Übungen</div>${f.map(k => `<div class="dvp-tip"><b>${esc(DEVA[k]?.l || k)}</b><ul>${devTips(k).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join('')}
       <button class="btn primary" style="width:100%;margin-top:8px" data-a="devShare" data-id="${esc(pid)}">Übungen an ${esc(p.short || p.name)} schicken</button>`;
@@ -2100,7 +2116,7 @@ function devShareText(pid) {
   return `Hi ${p.short || p.name}! Daran arbeiten wir gerade:\n` + f.map(k => `\n• ${DEVA[k]?.l || k}:\n` + devTips(k).map(t => `  – ${t}`).join('\n')).join('\n') + `\n\nDu schaffst das! 💪`;
 }
 function devTipsView() {
-  return DEVG.map(g => `<div class="sub" style="color:${g.c}">${g.l}</div><div class="card list">${g.a.map(([k, l]) => `<div class="li" data-a="devTipEdit" data-k="${k}"><div class="grow"><div class="t">${esc(l)}</div><div class="s">${esc(devTips(k).join(' · '))}</div></div>${icon('edit', 'chev')}</div>`).join('')}</div>`).join('');
+  return [...DEVG, { k: 'tw', l: 'Nur Torhüter', c: '#0f766e', a: DEV_TW_ONLY }].map(g => `<div class="sub" style="color:${g.c}">${g.l}</div><div class="card list">${g.a.map(([k, l]) => `<div class="li" data-a="devTipEdit" data-k="${k}"><div class="grow"><div class="t">${esc(l)}</div><div class="s">${esc(devTips(k).join(' · '))}</div></div>${icon('edit', 'chev')}</div>`).join('')}</div>`).join('');
 }
 
 // ───────────────────────── Mehr: Material, Scouting, Einstellungen ─────────────────────────
@@ -2250,10 +2266,10 @@ const A = {
     if (R.one) { UI.dev = null; Sheet.close().then(() => { toast('Gespeichert'); render(); }); return; }
     R.mode = null; R.draft = null; devStep(); },
   devSave: () => { const R = UI.dev, p = players()[R.i], d = R.draft, pk = periodKey(); d.note = $('#dv-note')?.value ?? d.note;
-    const t = Object.fromEntries(DEVK.filter(k => (devP(p.id).lv || {})[k]).map(k => [k, d.t[k] || 's']));
+    const t = Object.fromEntries(devK(p.id).filter(k => (devP(p.id).lv || {})[k]).map(k => [k, d.t[k] || 's']));
     Store.put(`devc:${p.id}:${pk}`, 'devc', { player: p.id, period: pk, t, focus: d.focus, note: d.note, date: D.today() }); render();
     R.draft = null; if (devSuggest(p.id).length) { R.sug = true; devStep(); return; } A.devNext(); },
-  devAllSame: () => { const d = UI.dev.draft; DEVK.forEach(k => d.t[k] = 's'); d.note = $('#dv-note')?.value ?? d.note; A.devSave(); },
+  devAllSame: () => { const d = UI.dev.draft; devK(players()[UI.dev.i].id).forEach(k => d.t[k] = 's'); d.note = $('#dv-note')?.value ?? d.note; A.devSave(); },
   devNext: () => { const R = UI.dev; if (!R) return; R.sug = false; R.draft = null; if (R.one) { UI.dev = null; Sheet.close().then(() => { toast('Gespeichert'); render(); }); return; } R.i++; devStep(); },
   devSkip: () => { const R = UI.dev; if (R.one) { UI.dev = null; Sheet.close(); return; } R.i++; R.draft = null; R.mode = null; devStep(); },
   devLvOk: el => { const id = el.dataset.id, k = el.dataset.k, dir = +el.dataset.dir, p = { ...devP(id) }, pk = periodKey(); const from = p.lv[k];
