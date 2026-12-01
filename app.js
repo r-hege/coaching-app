@@ -2121,8 +2121,8 @@ function devTeam() {
   return { n: ps.length, grp, avg: all.length ? all.reduce((a, b) => a + b, 0) / all.length : 0 };
 }
 const attrTeamAvg = keys => { const v = []; for (const p of players()) { const lv = (devP(p.id) || {}).lv || {}; for (const k of keys) if (lv[k]) v.push(lv[k]); } return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
-// Vergleich mit dem Mannschaftsschnitt: ±0,4 = im Schnitt
-function devVs(pid, team = devTeam()) { const a = devAvgP(pid); if (!a || !team.avg) return null; const d = a - team.avg; return { a, d, cls: d > 0.4 ? 'up' : d < -0.4 ? 'dn' : 'eq', l: d > 0.4 ? 'über Schnitt' : d < -0.4 ? 'unter Schnitt' : 'im Schnitt' }; }
+// Vergleich mit dem Mannschaftsschnitt: ±0,2 = im Schnitt
+function devVs(pid, team = devTeam()) { const a = devAvgP(pid); if (!a || !team.avg) return null; const d = a - team.avg; return { a, d, cls: d > 0.2 ? 'up' : d < -0.2 ? 'dn' : 'eq', l: d > 0.2 ? 'über Schnitt' : d < -0.2 ? 'unter Schnitt' : 'im Schnitt' }; }
 const devVsBadge = (pid, team) => { const v = devVs(pid, team); return v ? `<span class="vsb ${v.cls}">⌀ ${v.a.toFixed(1)} · ${v.l}</span>` : ''; };
 const DEV_TARGET = 7;
 function devTeamCard() {
