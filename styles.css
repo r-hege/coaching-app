@@ -1193,3 +1193,49 @@ i.bz.orange{background:color-mix(in srgb,#d97706 20%,var(--card))}
 .esb i{display:block;height:100%;border-radius:4px}
 .esb b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.55}
 .esp{font-size:15px;min-width:40px;text-align:right}
+
+/* ───── Version 2.4 ───── */
+/* Spiele ohne Wertung (z. B. Hallenturnier) grau */
+.gtile.nr{background:#eef0f3;border-color:#d4d8de}.gtile.nr .gr{color:#6b7280}
+@media (prefers-color-scheme:dark){.gtile.nr{background:#23252b;border-color:#3a3d45}.gtile.nr .gr{color:#9ca3af}}
+.gtile.lvt .go{font-weight:800}.gtile.lvt .gt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lvrow{align-items:center;gap:8px}.lvres{font-size:16px;min-width:44px;text-align:right;cursor:pointer}
+.lvlink{background:var(--accentSoft)}
+.nrtoggle{margin:0 4px 10px;font-size:13px;font-weight:600;color:var(--mute)}
+.cd.inert{cursor:default}
+.latebio{color:#b45309;font-weight:700}
+/* Ziele: Messung */
+.gl-ms{display:flex;gap:8px;align-items:flex-start;margin-top:8px;padding:7px 9px;border-radius:10px;background:var(--soft);font-size:12.5px}
+.gl-ms b{display:block;color:var(--ink);font-weight:750}.gl-ms small{display:block;color:var(--mute);margin-top:1px}
+.gl-mi{font-size:13px;line-height:1.3}
+/* Entwicklung: Verlauf */
+.devchart svg{width:100%;height:auto;display:block;margin-top:4px}
+.devchart .dc-g{stroke:var(--line);stroke-width:1}.devchart .dc-t{fill:var(--mute);font-size:9px;font-weight:600}
+.dc-delta{font-size:12px;font-weight:800;margin-left:6px;padding:1px 7px;border-radius:9px}
+.dc-delta.up{background:#dcf3e3;color:#15803d}.dc-delta.dn{background:#fde8e6;color:#c62828}
+.dc-ch{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.dc-ch span{font-size:11px;font-weight:650;padding:2px 7px;border-radius:8px;background:var(--soft)}
+.dc-ch .up{color:#15803d}.dc-ch .dn{color:#c62828}
+/* Taktiktafel */
+.tbgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tbthumb{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 0 6px;overflow:hidden;cursor:pointer;text-align:left;color:var(--ink);display:flex;flex-direction:column}
+.tbthumb img{width:100%;aspect-ratio:105/68;object-fit:cover;background:#2f8f46;display:block}
+.tbthumb span{font-weight:700;font-size:13px;padding:6px 8px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tbthumb small{color:var(--mute);font-size:11px;padding:0 8px}
+#tboard{position:fixed;inset:0;z-index:60;background:#0f1a13;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#tboard[hidden]{display:none}
+.tb-top{display:flex;align-items:center;gap:8px;padding:8px 10px}
+.tb-top .link{color:#cfe8d6}
+.tb-top input{flex:1;min-width:0;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid #2f4a39;background:#16261c;color:#fff}
+.tb-tools{display:flex;gap:6px;padding:0 10px 8px;overflow-x:auto;align-items:center}
+.tbt{flex:none;border:1px solid #2f4a39;background:#16261c;color:#fff;border-radius:10px;padding:5px 8px;display:flex;flex-direction:column;align-items:center;min-width:52px;cursor:pointer}
+.tbt b{font-size:17px;line-height:1.1}.tbt small{font-size:10.5px;opacity:.8}
+.tbt.on{background:#e9f7ee;color:#0f1a13;border-color:#e9f7ee}
+.tbt.t-r b{color:#ef4444}.tbt.t-b b{color:#3b82f6}.tbt.t-cone b{color:#f97316}
+.tb-sep{width:1px;align-self:stretch;background:#2f4a39;margin:0 2px;flex:none}
+.tbc{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid #2f4a39;background:var(--c);cursor:pointer}
+.tbc.on{outline:3px solid #e9f7ee;outline-offset:1px}
+#tbwrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 8px}
+#tbcv{touch-action:none;border-radius:8px;box-shadow:0 4px 24px rgba(0,0,0,.4);cursor:crosshair}
+.tb-foot{display:flex;gap:6px;padding:8px 10px;align-items:center;flex-wrap:wrap}
+.tb-foot .btn{background:#16261c;color:#fff;border-color:#2f4a39}.tb-foot .btn.primary{background:#e9f7ee;color:#0f1a13}.tb-foot .btn.danger{color:#fca5a5}
+.gtiles>.gtile{min-width:0}.gtile .go,.gtile .gt{overflow-wrap:anywhere}
+.devchart svg text{stroke:none}.devchart svg path{fill:none}
