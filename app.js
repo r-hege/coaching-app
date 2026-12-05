@@ -180,9 +180,9 @@ const icon = (n, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${IC[n] |
 const TEAMS = { u14: 'U14', herren: 'Herren' };
 let TEAM = (() => { try { const t = localStorage.getItem('ca_team'); return TEAMS[t] ? t : 'u14'; } catch (_) { return 'u14'; } })();
 const tPre = () => TEAM === 'u14' ? '' : TEAM + '|';
-// Rollen: Eigentümer (alles) oder Zuschauer (nur ansehen; ändern nur Testspiele und Training). Zuschauer = sieht Daten eines anderen Kontos.
+// Rollen: Eigentümer (alles) oder Co-Trainer (intern 'viewer': ansehen überall; ändern nur Spiele, Testspiele, Training, Übungen). Co-Trainer = sieht Daten eines anderen Kontos.
 let ROLE = 'owner';
-const VIEW_EDIT = new Set(['slot', 'club', 'week', 'exercise', 'athletic', 'athsession', 'topic']);
+const VIEW_EDIT = new Set(['slot', 'club', 'week', 'exercise', 'athletic', 'athsession', 'topic', 'game']);
 const canEdit = kind => ROLE !== 'viewer' || VIEW_EDIT.has(kind);
 const Store = {
   items: new Map(), pending: {}, user: null, sb: null, syncing: false, error: '', owner: null,
@@ -2344,7 +2344,7 @@ const A = {
   gfAdj: el => { const d = UI.gf, side = el.dataset.side, k = el.dataset.k; d[side][k] = Math.max(0, (d[side][k] || 0) + (+el.dataset.d)); goalsForm(d.id); },
   gfSave: async () => { const d = UI.gf, clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v)); Store.patch(d.id, 'game', { goals: { f: clean(d.f), a: clean(d.a) } }); UI.gf = null; await Sheet.close(); toast('Gespeichert'); render(); },
   weekPhaseSet: el => { const k = el.dataset.week; Store.put('week:' + k, 'week', { ...weekData(k), phase: el.dataset.v }); toast('Schwerpunkt gesetzt'); render(); },
-  teamPick: () => Sheet.open('Team wechseln', `<div class="list">${Object.entries(TEAMS).map(([k, l]) => `<div class="li teamli ${k === TEAM ? 'on' : ''}" data-a="teamSet" data-v="${k}"><div class="grow"><div class="t">${esc(l)}</div><div class="s">${k === TEAM ? 'aktuell geöffnet' : 'wechseln'}</div></div>${k === TEAM ? '✓' : icon('chev', 'chev')}</div>`).join('')}</div>${ROLE === 'viewer' ? '<div class="tiny mute" style="margin-top:10px">Du bist als Zuschauer angemeldet: ansehen überall, ändern nur bei Testspielen und Training.</div>' : ''}`),
+  teamPick: () => Sheet.open('Team wechseln', `<div class="list">${Object.entries(TEAMS).map(([k, l]) => `<div class="li teamli ${k === TEAM ? 'on' : ''}" data-a="teamSet" data-v="${k}"><div class="grow"><div class="t">${esc(l)}</div><div class="s">${k === TEAM ? 'aktuell geöffnet' : 'wechseln'}</div></div>${k === TEAM ? '✓' : icon('chev', 'chev')}</div>`).join('')}</div>${ROLE === 'viewer' ? '<div class="tiny mute" style="margin-top:10px">Du bist als Co-Trainer angemeldet: ansehen überall, ändern bei Spielen, Testspielen, Training und Übungen.</div>' : ''}`),
   teamSet: async el => { const t = el.dataset.v; if (t === TEAM) return Sheet.close(); clearTimeout(Store._t); await Store.flush(); TEAM = t; try { localStorage.setItem('ca_team', t); } catch (_) { }
     Undo.stack && (Undo.stack.length = 0); NAV.stack.length = 0; Store.restore(); await Sheet.close(); NAV.back = true; go('#/heute'); render(); NAV.stack.length = 0; render(); toast('Team: ' + TEAMS[t]);
     if (REMOTE) { try { await Store.fetchAll(); render(); } catch (e) { Store.error = e.message; Sync.show(); } } },
