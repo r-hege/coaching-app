@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '2.3';
+const VERSION = '2.3.3';
 
 // ───────────────────────── Hilfsfunktionen ─────────────────────────
 const $ = (s, r = document) => r.querySelector(s);
@@ -191,7 +191,7 @@ const Store = {
   get(id) { const it = this.items.get(id); return it ? { id, ...it.data } : null; },
   data(id) { return this.items.get(id)?.data; },
   put(id, kind, data, quiet) {
-    if (!canEdit(kind)) { toast('Nur Ansicht – hier kannst du nichts ändern'); return; }
+    if (!canEdit(kind)) { if (!quiet) toast('🔒 Gesperrt – das darf nur der Trainer ändern'); return; }
     Undo.record(id, this.items.get(id));
     const clean = { ...data }; delete clean.id;
     this.items.set(id, { id, kind, data: clean });
@@ -199,7 +199,7 @@ const Store = {
     this.persist(); if (!quiet) this.flushSoon();
   },
   patch(id, kind, part) { this.put(id, kind, { ...(this.items.get(id)?.data || {}), ...part }); },
-  remove(id) { if (!canEdit(this.items.get(id)?.kind)) { toast('Nur Ansicht – hier kannst du nichts ändern'); return; } Undo.record(id, this.items.get(id)); this.items.delete(id); this.pending[id] = { op: 'del' }; this.persist(); this.flushSoon(); },
+  remove(id) { if (ROLE === 'viewer') { toast('🔒 Gesperrt – löschen darf nur der Trainer'); return; } Undo.record(id, this.items.get(id)); this.items.delete(id); this.pending[id] = { op: 'del' }; this.persist(); this.flushSoon(); },
   persist() {
     try {
       localStorage.setItem(this.key(), JSON.stringify([...this.items.values()]));
@@ -309,7 +309,7 @@ function render() {
   catch (e) { console.error(e); out = { title: 'Fehler', html: `<div class="card">Da ist etwas schiefgelaufen: ${esc(e.message)}</div>` }; }
   $('#title').textContent = out.title || 'Coaching';
   $('#back').hidden = !(NAV.stack.length || out.back);
-  $('#topActions').innerHTML = (out.actions || '') + `<button class="teamchip" data-a="teamPick" title="Team wechseln">${esc(TEAMS[TEAM])}<svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>` + (ROLE === 'viewer' ? '' : crestBtn(r.tab === 'mehr'));
+  $('#topActions').innerHTML = (out.actions || '') + `<button class="teamchip" data-a="teamPick" title="Team wechseln">${esc(TEAMS[TEAM])}<svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>` + crestBtn(r.tab === 'mehr');
   document.body.classList.toggle('viewer', ROLE === 'viewer');
   const main = !out.back;
   if (main && TABS.some(t => t.k === r.tab)) { LAST[r.tab] = location.hash || '#/' + r.tab; try { localStorage.setItem('ca_last', JSON.stringify(LAST)); } catch (_) { } }
@@ -1267,7 +1267,7 @@ function kaderListe() {
     h += list.map(p => `<div class="pl" data-a="devPlayer" data-id="${esc(p.id)}"><span class="num" style="background:${t.c}">${esc(p.number || '?')}</span>
       <div class="grow"><div class="t ell">${esc(p.name)}</div><div class="tiny mute" style="margin-top:2px">${esc(GROUPL[pgroup(p)] || 'keine Gruppe')}${p.stp ? ' · <b class="stp">Stützpunkt</b>' : ''}${p.note ? ' · ' + esc(p.note) : ''}</div>
       <div style="margin-top:5px">${stammChips(p) || '<span class="tiny mute">keine Stammposition</span>'} ${devVsBadge(p.id, T)}</div></div>
-      ${ROLE === 'viewer' ? '' : `<button class="iconbtn" data-a="editPlayer" data-id="${esc(p.id)}" aria-label="Spieler bearbeiten">${icon('edit')}</button>`}</div>`).join('');
+      <button class="iconbtn" data-a="editPlayer" data-id="${esc(p.id)}" aria-label="Spieler bearbeiten">${icon('edit')}</button></div>`).join('');
     h += '</div>';
   }
   if (!ps.length) h += '<div class="empty">Keine Spieler gefunden.</div>';
@@ -2199,7 +2199,7 @@ function devPlayerView(pid) {
     const n = devChecks(pid).filter(c => c.note).pop(); if (n) b += `<div class="small" style="margin-top:10px"><b>Notiz (${esc(periodName(n.period))}):</b> ${esc(n.note)}</div>`;
   }
   b += `<div class="row" style="gap:6px;margin-top:12px"><button class="btn grow" data-a="devOne" data-id="${esc(pid)}" data-mode="base">${dp ? 'Level bearbeiten' : 'Start-Einstufung'}</button>${dp ? `<button class="btn primary grow" data-a="devOne" data-id="${esc(pid)}" data-mode="check">${devCheck(pid, pk) ? 'Check ändern' : 'Check ' + esc(periodName(pk))}</button>` : ''}</div></div>`;
-  b = `<div class="dvp-top"><div class="grow"><div class="tiny mute">${p.number ? '#' + esc(p.number) + ' · ' : ''}${esc(GROUPL[pgroup(p)] || '')}${p.stp ? ' · Stützpunkt' : ''}</div><div>${stammChips(p)}</div></div>${ROLE === 'viewer' ? '' : `<button class="iconbtn" data-a="editPlayerFromDev" data-id="${esc(pid)}" aria-label="Spieler bearbeiten">${icon('edit')}</button>`}</div>` + b;
+  b = `<div class="dvp-top"><div class="grow"><div class="tiny mute">${p.number ? '#' + esc(p.number) + ' · ' : ''}${esc(GROUPL[pgroup(p)] || '')}${p.stp ? ' · Stützpunkt' : ''}</div><div>${stammChips(p)}</div></div><button class="iconbtn" data-a="editPlayerFromDev" data-id="${esc(pid)}" aria-label="Spieler bearbeiten">${icon('edit')}</button></div>` + b;
   Sheet.open(p.short || p.name, b);
 }
 function devShareText(pid) {
@@ -2230,7 +2230,7 @@ function viewMehr(parts) {
     ${item('#/mehr/material', 'box', 'Material', need ? `${need} Dinge zu besorgen` : 'Bestand & Einkaufsliste')}
     ${item('#/mehr/scouting', 'eye', 'Scouting', cap(n('scout'), 'Spieler', 'Spieler') + ' auf der Liste')}
     ${item('#/mehr/einstellungen', 'gear', 'Einstellungen', 'Saisonphasen, Trainingstage, Checkliste, Import/Export')}</div>
-    <div class="card small"><div class="row"><span class="grow">${REMOTE ? `Angemeldet als <b>${esc(Store.user?.email || '')}</b>` : '<b>Lokaler Testmodus</b> – Daten nur in diesem Browser'}</span></div>
+    <div class="card small"><div class="row"><span class="grow">${REMOTE ? `Angemeldet als <b>${esc(Store.user?.email || '')}</b>${ROLE === 'viewer' ? '<div class="tiny mute" style="margin-top:4px">Co-Trainer: ändern bei Spielen, Testspielen, Training und Übungen – alles andere ist gesperrt (🔒), löschen darf nur der Trainer.</div>' : ''}` : '<b>Lokaler Testmodus</b> – Daten nur in diesem Browser'}</span></div>
     ${REMOTE ? `<button class="btn sm" data-a="logout" style="margin-top:10px">Abmelden</button>` : ''}</div>
     <div class="tiny mute" style="text-align:center">Coaching-App · Version ${VERSION}</div>`;
   return { title: 'Mehr', back: true, html };
@@ -2325,7 +2325,7 @@ function phaseForm(p = {}, isNew) {
 function emptyState() {
   if (TEAM !== 'u14') return `<div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:40px">📋</div><h3 style="justify-content:center">${esc(TEAMS[TEAM])}: noch leer</h3>
     <p class="small mute">Hier fehlen noch Infos: Saisonphasen, Trainingstage, Spieler und Termine. Leg zuerst die Saisonphasen an – dann füllt sich alles.</p>
-    ${ROLE === 'viewer' ? '' : '<button class="btn primary" data-a="open" data-h="#/mehr/einstellungen">Saisonphasen anlegen</button>'}</div>`;
+    <button class="btn primary" data-a="open" data-h="#/mehr/einstellungen">Saisonphasen anlegen</button></div>`;
   return `<div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:40px">⚽</div><h3 style="justify-content:center">Noch keine Daten</h3>
     <p class="small mute">Lade einmalig deine Excel-Daten (Datei <b>coaching-daten.json</b>) hoch – danach ist alles da.</p>
     <label class="btn primary">Daten importieren<input type="file" accept=".json,application/json" data-a="importFile" hidden></label></div>`;
@@ -2344,7 +2344,7 @@ const A = {
   gfAdj: el => { const d = UI.gf, side = el.dataset.side, k = el.dataset.k; d[side][k] = Math.max(0, (d[side][k] || 0) + (+el.dataset.d)); goalsForm(d.id); },
   gfSave: async () => { const d = UI.gf, clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v)); Store.patch(d.id, 'game', { goals: { f: clean(d.f), a: clean(d.a) } }); UI.gf = null; await Sheet.close(); toast('Gespeichert'); render(); },
   weekPhaseSet: el => { const k = el.dataset.week; Store.put('week:' + k, 'week', { ...weekData(k), phase: el.dataset.v }); toast('Schwerpunkt gesetzt'); render(); },
-  teamPick: () => Sheet.open('Team wechseln', `<div class="list">${Object.entries(TEAMS).map(([k, l]) => `<div class="li teamli ${k === TEAM ? 'on' : ''}" data-a="teamSet" data-v="${k}"><div class="grow"><div class="t">${esc(l)}</div><div class="s">${k === TEAM ? 'aktuell geöffnet' : 'wechseln'}</div></div>${k === TEAM ? '✓' : icon('chev', 'chev')}</div>`).join('')}</div>${ROLE === 'viewer' ? '<div class="tiny mute" style="margin-top:10px">Du bist als Co-Trainer angemeldet: ansehen überall, ändern bei Spielen, Testspielen, Training und Übungen.</div>' : ''}`),
+  teamPick: () => Sheet.open('Team wechseln', `<div class="list">${Object.entries(TEAMS).map(([k, l]) => `<div class="li teamli ${k === TEAM ? 'on' : ''}" data-a="teamSet" data-v="${k}"><div class="grow"><div class="t">${esc(l)}</div><div class="s">${k === TEAM ? 'aktuell geöffnet' : 'wechseln'}</div></div>${k === TEAM ? '✓' : icon('chev', 'chev')}</div>`).join('')}</div>${ROLE === 'viewer' ? '<div class="tiny mute" style="margin-top:10px">Du bist als Co-Trainer angemeldet: ansehen überall, ändern bei Spielen, Testspielen, Training und Übungen; alles andere ist gesperrt, löschen darf nur der Trainer.</div>' : ''}`),
   teamSet: async el => { const t = el.dataset.v; if (t === TEAM) return Sheet.close(); clearTimeout(Store._t); await Store.flush(); TEAM = t; try { localStorage.setItem('ca_team', t); } catch (_) { }
     Undo.stack && (Undo.stack.length = 0); NAV.stack.length = 0; Store.restore(); await Sheet.close(); NAV.back = true; go('#/heute'); render(); NAV.stack.length = 0; render(); toast('Team: ' + TEAMS[t]);
     if (REMOTE) { try { await Store.fetchAll(); render(); } catch (e) { Store.error = e.message; Sync.show(); } } },
