@@ -1239,3 +1239,27 @@ i.bz.orange{background:color-mix(in srgb,#d97706 20%,var(--card))}
 .tb-foot .btn{background:#16261c;color:#fff;border-color:#2f4a39}.tb-foot .btn.primary{background:#e9f7ee;color:#0f1a13}.tb-foot .btn.danger{color:#fca5a5}
 .gtiles>.gtile{min-width:0}.gtile .go,.gtile .gt{overflow-wrap:anywhere}
 .devchart svg text{stroke:none}.devchart svg path{fill:none}
+
+/* Übungsdatenbank mit Bildern (2.5) */
+.li .exth{width:72px;height:54px;border-radius:9px;object-fit:cover;background:#3f9a52;flex:none;display:block}
+.chips.excats{margin-bottom:8px}
+.expics{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
+.expic{border:0;padding:0;background:#3f9a52;border-radius:12px;overflow:hidden;cursor:zoom-in;width:100%;display:block}
+.expic img{width:100%;height:100%;object-fit:contain;display:block}
+.exsec{margin-top:10px}.exsec .sub{margin:12px 0 4px}
+.exul{margin:0;padding-left:18px;font-size:14px;line-height:1.45}.exul li{margin:2px 0}
+.exp{margin:0;font-size:14px;line-height:1.45;white-space:pre-wrap}
+.eximgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.eximg{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);display:flex;flex-direction:column}
+.eximg img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#3f9a52;display:block}
+.eximg-b{display:flex;align-items:center;justify-content:space-between;padding:2px 6px}
+.eximg.add{border-style:dashed;border-width:2px;align-items:center;justify-content:center;gap:4px;min-height:110px;cursor:pointer;color:var(--accent);font-size:13px;font-weight:700;font:inherit;font-size:13px}
+.eximg.add svg{width:22px;height:22px}
+.exboards{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.pptlist .pptrow{gap:10px}.pptlist .pptrow input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
+.pptlist .pptrow .t,.pptlist .pptrow .s{display:block}
+#lightbox{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#lightbox[hidden]{display:none}
+#lightbox img{max-width:100%;max-height:100%;object-fit:contain;touch-action:pinch-zoom}
+#lightbox .lbx{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:20px;cursor:pointer}
+.sheet-body .err{color:var(--danger);font-size:14px;margin:8px 0;font-weight:600}

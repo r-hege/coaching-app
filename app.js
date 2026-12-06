@@ -269,7 +269,7 @@ const Sync = {
 const setting = () => Store.data('setting:main') || { trainingDays: [2, 4, 5], squadMax: 17, dresscode: {}, exPlayers: 16 };
 
 // ───────────────────────── UI-Grundgerüst ─────────────────────────
-const UI = { vereine: { q: '', inc: false }, ex: { n: null, diff: '', int: '', ph: '', tph: '', q: '', sort: 'fit' }, ath: { cat: '', q: '' }, kader: { grp: '', q: '' },
+const UI = { vereine: { q: '', inc: false }, ex: { n: null, cat: '', diff: '', int: '', ph: '', tph: '', q: '', sort: 'fit' }, ath: { cat: '', q: '' }, kader: { grp: '', q: '' },
   games: { when: 'next', type: '' }, tests: { lvls: new Set(), st: '', q: '' }, contacts: { q: '' }, scout: { prio: '', q: '' }, topics: { ph: '' }, mat: 'need' };
 
 const TABS = [
@@ -1651,65 +1651,308 @@ function trainingWeek(key) {
 }
 const exName = e => e.name + (e.variant ? ' ' + e.variant : '');
 function fitRange(e) { const ks = Object.keys(e.fit || {}).map(Number).filter(n => e.fit[n]); return ks.length ? `${Math.min(...ks)}–${Math.max(...ks)} Spieler` : ''; }
+// Übungskategorien (wie im Trainingskatalog)
+const EXCATS = ['Umschaltspiel', 'Zweikampf', 'Über-/Unterzahl', 'Torabschluss', 'Technik', 'Passspiel', 'Gruppentaktik', 'Positionsspiel'];
+const catKey = s => String(s || '').toLowerCase().replace(/[^a-zäöüß]/g, '');
+const normCat = s => EXCATS.find(c => catKey(c) === catKey(s)) || String(s || '').trim();
+const exCats = () => [...new Set([...EXCATS, ...Store.all('exercise').map(e => e.cat).filter(Boolean)])];
+const exLines = t => String(t || '').split('\n').map(s => s.replace(/^[•\-–*]\s*/, '').trim()).filter(Boolean);
+const exText = e => [exName(e), e.cat, e.expl, e.setup, e.rules, e.focusTxt, e.coach, e.coachDef, e.provo, e.variations].filter(Boolean).join(' ').toLowerCase();
 function exerciseList() {
   const f = UI.ex; if (f.n == null) f.n = setting().exPlayers || 16;
   const lv = x => LVL3.indexOf(x);
-  let ex = Store.all('exercise');
+  const all = Store.all('exercise');
+  let ex = all;
+  if (f.cat) ex = ex.filter(e => f.cat === '-' ? !e.cat : e.cat === f.cat);
   if (f.diff) ex = ex.filter(e => e.diff === f.diff);
   if (f.int) ex = ex.filter(e => e.intensity === f.int);
   if (f.ph) ex = ex.filter(e => (e.phases || []).includes(f.ph));
   if (f.tph) ex = ex.filter(e => f.tph === '-' ? !(e.tphases || []).length : (e.tphases || []).includes(f.tph));
-  if (f.q) ex = ex.filter(e => (exName(e) + ' ' + (e.expl || '')).toLowerCase().includes(f.q));
+  if (f.q) ex = ex.filter(e => exText(e).includes(f.q));
   const fit = e => (e.fit || {})[f.n] || 0;
   const sorts = { fit: (a, b) => fit(b) - fit(a) || byName(a, b), name: byName, diff: (a, b) => lv(a.diff) - lv(b.diff), int: (a, b) => lv(b.intensity) - lv(a.intensity), rating: (a, b) => (b.rating || 0) - (a.rating || 0) };
   ex.sort(sorts[f.sort] || sorts.fit);
   if (f.sort === 'fit' && f.onlyFit) ex = ex.filter(e => fit(e) > 0);
-  let h = `<input class="search" type="search" placeholder="Übung suchen…" value="${esc(f.q)}" data-a="exQ"><div id="results">
+  const cats = exCats().filter(c => all.some(e => e.cat === c));
+  let h = `<input class="search" type="search" placeholder="Übung suchen (Name, Regeln, Coaching …)" value="${esc(f.q)}" data-a="exQ"><div id="results">
+    ${cats.length ? chips([['', 'Alle'], ...cats.map(c => [c, `${c} ${all.filter(e => e.cat === c).length}`]), ...(all.some(e => !e.cat) ? [['-', 'Ohne Kategorie']] : [])], f.cat, 'exCat', 'excats') : ''}
     <div class="filters"><div class="stepper" title="Feldspieler" aria-label="Feldspieler"><button data-a="exN" data-d="-1" aria-label="Weniger Feldspieler">−</button><b>${f.n}</b><button data-a="exN" data-d="1" aria-label="Mehr Feldspieler">+</button></div>
     <select data-a="exSel" data-f="sort"><option value="fit" ${f.sort === 'fit' ? 'selected' : ''}>Passend zuerst</option><option value="name" ${f.sort === 'name' ? 'selected' : ''}>Name</option><option value="diff" ${f.sort === 'diff' ? 'selected' : ''}>Schwierigkeit ↑</option><option value="int" ${f.sort === 'int' ? 'selected' : ''}>Intensität ↓</option><option value="rating" ${f.sort === 'rating' ? 'selected' : ''}>Bewertung</option></select></div>
     <div class="filters"><select data-a="exSel" data-f="diff"><option value="">Schwierigkeit: alle</option>${LVL3.map(x => `<option ${f.diff === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
     <select data-a="exSel" data-f="int"><option value="">Intensität: alle</option>${LVL3.map(x => `<option ${f.int === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
     <select data-a="exSel" data-f="ph"><option value="">Schwerpunkt: alle</option>${Object.entries(FOCUS).map(([k, v]) => `<option value="${k}" ${f.ph === k ? 'selected' : ''}>${v.s} · ${v.l}</option>`).join('')}</select>
     <select data-a="exSel" data-f="tph"><option value="">Trainingsphase: alle</option>${TPH.map(t => `<option value="${t.k}" ${f.tph === t.k ? 'selected' : ''}>${t.l}</option>`).join('')}<option value="-" ${f.tph === '-' ? 'selected' : ''}>noch nicht zugeordnet</option></select></div>`;
-  h += `<div class="card list">${ex.map(e => { const s = fit(e); return `<div class="li" data-a="exOpen" data-id="${esc(e.id)}"><div class="grow"><div class="t">${esc(exName(e))}</div>
-    <div class="badges">${(e.tphases || []).map(k => badge(tphOf(k).l, tphOf(k).c)).join('')}${(e.phases || []).map(focusBadge).join('')}${e.diff ? badge('Schwierigkeit ' + e.diff) : ''}${e.intensity ? badge('Intensität ' + e.intensity) : ''}${e.rating ? badge('★'.repeat(e.rating)) : ''}</div>
-    <div class="tiny mute" style="margin-top:4px">${esc(fitRange(e) || 'Spielerzahl nicht hinterlegt')}</div></div><span class="fitb fit${s}">${FITL[s]}</span></div>`; }).join('') || '<div class="empty">Keine Übungen gefunden.</div>'}</div></div>`;
+  h += `<div class="card list">${ex.map(e => { const s = fit(e), im = (e.imgs || [])[0]; return `<div class="li" data-a="exOpen" data-id="${esc(e.id)}">${im ? Img.tag(im.t || im.p, 'exth') : ''}<div class="grow"><div class="t">${esc(exName(e))}</div>
+    <div class="badges">${e.cat ? badge(e.cat, '#55468a') : ''}${(e.tphases || []).map(k => badge(tphOf(k).l, tphOf(k).c)).join('')}${(e.phases || []).map(focusBadge).join('')}${e.diff ? badge('Schwierigkeit ' + e.diff) : ''}${e.intensity ? badge('Intensität ' + e.intensity) : ''}${e.rating ? badge('★'.repeat(e.rating)) : ''}</div>
+    <div class="tiny mute" style="margin-top:4px">${esc(e.players || fitRange(e) || 'Spielerzahl nicht hinterlegt')}</div></div><span class="fitb fit${s}">${FITL[s]}</span></div>`; }).join('') || '<div class="empty">Keine Übungen gefunden.</div>'}</div>`;
+  const used = Img.used();
+  h += `<button class="addbox" data-a="exImport">${icon('plus')}<span><b>Übungen aus PowerPoint übernehmen</b><small>Katalog (.pptx) wählen – Texte und Bilder landen direkt hier</small></span></button>`;
+  h += `<div class="tiny mute" style="margin:4px">Bilder: ${fmtBytes(used)} von ${fmtBytes(IMG_QUOTA)} Speicher belegt (${Math.max(0.1, Math.round(used / IMG_QUOTA * 1000) / 10).toString().replace('.', ',')} %).</div></div>`;
   return h;
 }
+const fmtBytes = b => b >= 1024 ** 3 ? (b / 1024 ** 3).toFixed(1).replace('.', ',').replace(',0', '') + ' GB' : b >= 1024 ** 2 ? (b / 1024 ** 2).toFixed(1).replace('.', ',') + ' MB' : Math.round(b / 1024) + ' KB';
 function exerciseDetail(id) {
   const e = Store.get(id); if (!e) return;
-  const rows = [['Erklärung', e.expl], ['Aufbau', e.setup], ['Material', e.material], ['Vorteile', e.pros], ['Nachteile', e.cons], ['Variationen', e.variations], ['Vorteile der Variation', e.varPros], ['Nachteile der Variation', e.varCons]].filter(x => x[1]);
+  const list = t => { const l = exLines(t); return l.length > 1 ? `<ul class="exul">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="exp">${esc(l[0])}</p>`; };
+  const secs = [['Aufbau', e.setup], ['Regeln', e.rules], ['Schwerpunkt', e.focusTxt], ['Coaching', e.coach], ['Coaching Verteidiger', e.coachDef], ['Provokationsregeln', e.provo],
+    ['Erklärung', e.expl], ['Material', e.material], ['Vorteile', e.pros], ['Nachteile', e.cons], ['Variationen', e.variations], ['Vorteile der Variation', e.varPros], ['Nachteile der Variation', e.varCons]].filter(x => exLines(x[1]).length);
   let fitg = ''; for (let n = 1; n <= 21; n++) { const s = (e.fit || {})[n] || 0; fitg += `<span class="fitb fit${s}" style="text-align:center">${n}</span>`; }
   const plannedIn = Store.all('week').filter(w => Object.values(w.days || {}).some(d => (d.exercises || []).includes(id))).length;
-  void plannedIn;
-  Sheet.open(exName(e), `<div class="badges" style="margin-top:0">${e.diff ? badge('Schwierigkeit ' + e.diff) : ''}${e.intensity ? badge('Intensität ' + e.intensity) : ''}${(e.tphases || []).map(k => badge(tphOf(k).l, tphOf(k).c)).join('')}${(e.phases || []).filter(k => FOCUS[k]).map(k => badge(FOCUS[k].s + ' · ' + FOCUS[k].l, FOCUS[k].c)).join('')}${e.rating ? badge('★'.repeat(e.rating)) : ''}</div>
-    <div class="sub" style="margin-top:14px">Feldspieler (grün = ideal, hell = möglich)</div><div class="fitgrid">${fitg}</div>
-    ${rows.length ? `<dl class="kv" style="margin-top:14px">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<div class="mute small" style="margin-top:14px">Noch keine Beschreibung – über „Bearbeiten“ ergänzen.</div>'}
+  const pics = (e.imgs || []).map((im, i) => `<button class="expic" data-a="exPic" data-id="${esc(id)}" data-i="${i}" style="aspect-ratio:${im.w || 4}/${im.h || 3}" aria-label="Bild groß anzeigen">${Img.tag(im.p, '', 'Übungsbild')}</button>`).join('');
+  Sheet.open(exName(e), `${pics ? `<div class="expics">${pics}</div>` : ''}<div class="badges" style="margin-top:0">${e.cat ? badge(e.cat, '#55468a') : ''}${e.diff ? badge('Schwierigkeit ' + e.diff) : ''}${e.intensity ? badge('Intensität ' + e.intensity) : ''}${(e.tphases || []).map(k => badge(tphOf(k).l, tphOf(k).c)).join('')}${(e.phases || []).filter(k => FOCUS[k]).map(k => badge(FOCUS[k].s + ' · ' + FOCUS[k].l, FOCUS[k].c)).join('')}${e.rating ? badge('★'.repeat(e.rating)) : ''}</div>
+    ${secs.length ? secs.map(([k, v]) => `<div class="exsec"><div class="sub">${esc(k)}</div>${list(v)}</div>`).join('') : '<div class="mute small" style="margin-top:14px">Noch keine Beschreibung – über „Bearbeiten“ ergänzen.</div>'}
+    <div class="sub" style="margin-top:14px">Feldspieler (grün = ideal, hell = möglich)${e.players ? ` · laut Vorlage ${esc(e.players)}` : ''}</div><div class="fitgrid">${fitg}</div>
     ${e.link ? `<p><a class="link" href="${esc(e.link)}" target="_blank" rel="noopener">${icon('link')} Video / Link öffnen</a></p>` : ''}
-    <div class="tiny mute" style="margin-top:12px">${plannedIn ? `In ${cap(plannedIn, 'Trainingswoche', 'Trainingswochen')} eingeplant.` : 'Noch in keiner Trainingswoche eingeplant.'}</div>`,
+    <div class="tiny mute" style="margin-top:12px">${plannedIn ? `In ${cap(plannedIn, 'Trainingswoche', 'Trainingswochen')} eingeplant.` : 'Noch in keiner Trainingswoche eingeplant.'}${e.src ? ` · Quelle: ${esc(e.src)}` : ''}</div>`,
     `<button class="btn primary" data-a="editExercise" data-id="${esc(id)}">${icon('edit')} Bearbeiten</button>`);
 }
+// Bilder im Formular: vorhandene {p,t,w,h,b} oder neue {blob, prev, w, h}
+function exImgBox() {
+  const L = FORM.imgs || [];
+  return `${L.map((im, i) => `<div class="eximg"><img src="${esc(im.prev || Img.src(im.t || im.p))}" data-img="${esc(im.prev ? '' : im.t || im.p)}" alt="">
+      <div class="eximg-b">${i ? `<button type="button" class="iconbtn" data-a="exImgFirst" data-i="${i}" title="Als Titelbild">★</button>` : '<span class="tiny mute">Titelbild</span>'}<button type="button" class="iconbtn" data-a="exImgDel" data-i="${i}" aria-label="Bild entfernen">${icon('trash')}</button></div></div>`).join('')}
+    <label class="eximg add">${icon('plus')}<span>Bild hinzufügen</span><input type="file" accept="image/*" multiple hidden data-a="exImgAdd"></label>
+    <button type="button" class="eximg add" data-a="exImgBoards">${icon('edit')}<span>Aus Taktiktafel</span></button>
+    ${FORM.boardPick ? `<div class="exboards">${(Boards.list || []).length ? Boards.list.map(b => `<button type="button" class="tbthumb" data-a="exImgBoard" data-id="${esc(b.id)}"><img src="${esc(b.img || '')}" alt=""><span>${esc(b.title || 'Ohne Titel')}</span></button>`).join('') : `<div class="tiny mute">${Boards.list === null ? 'Lädt…' : 'Noch keine Bilder in der Taktiktafel gespeichert.'}</div>`}</div>` : ''}`;
+}
+const exImgRedraw = () => { const b = $('#exImgs'); if (b) b.innerHTML = exImgBox(); };
+async function exImgFromBlob(blob) {
+  const r = await Img.shrink(blob);
+  FORM.imgs.push({ ...r, prev: URL.createObjectURL(r.thumb) }); exImgRedraw();
+}
 function exerciseForm(e = {}, isNew) {
+  const cats = exCats();
   openForm({
     title: isNew ? 'Neue Übung' : 'Übung bearbeiten', value: e,
     fields: [[{ k: 'name', l: 'Name', auto: isNew }, { k: 'variant', l: 'Variante (z. B. 1, 2)' }],
+      { k: 'cat', l: 'Kategorie', t: 'select', opts: [['', '– keine –'], ...cats.map(c => [c, c])] },
+      { t: 'html', html: `<div class="f"><div class="lab">Bilder (werden automatisch verkleinert)</div><div class="eximgs" id="exImgs"></div></div>` },
+      { k: 'setup', l: 'Aufbau', t: 'textarea', ph: 'Ein Punkt pro Zeile' },
+      { k: 'rules', l: 'Regeln', t: 'textarea', ph: 'Ein Punkt pro Zeile' },
+      { k: 'focusTxt', l: 'Schwerpunkt (Text)', t: 'textarea' },
+      { k: 'phases', l: 'Schwerpunkt-Spielphase (für Filter und Wochenplanung)', t: 'chips', opts: Object.entries(FOCUS).map(([k, v]) => [k, v.s + ' · ' + v.l]) },
+      { k: 'coach', l: 'Coaching', t: 'textarea', ph: 'Ein Punkt pro Zeile' },
+      { k: 'coachDef', l: 'Coaching Verteidiger', t: 'textarea' },
+      { k: 'provo', l: 'Provokationsregeln', t: 'textarea', ph: 'Ein Punkt pro Zeile' },
       { k: 'tphases', l: 'Trainingsphase (wo wird die Übung eingesetzt?)', t: 'chips', opts: TPH.map(t => [t.k, t.l]) },
-      { k: 'phases', l: 'Schwerpunkt (was trainiert die Übung?)', t: 'chips', opts: Object.entries(FOCUS).map(([k, v]) => [k, v.s + ' · ' + v.l]) },
-      { k: 'expl', l: 'Erklärung', t: 'textarea' }, { k: 'fit', l: 'Passt für … Feldspieler', t: 'fit' },
+      { k: 'players', l: 'Spielerzahl laut Vorlage', ph: 'z. B. 10-16 Spieler' },
+      { k: 'fit', l: 'Passt für … Feldspieler', t: 'fit' },
       { k: 'diff', l: 'Schwierigkeit', t: 'seg', opts: [...LVL3.map(x => [x, x]), ['', 'offen']] },
       { k: 'intensity', l: 'Intensität', t: 'seg', opts: LVL3.map(x => [x, x]), def: 'mittel' },
       { k: 'rating', l: 'Bewertung', t: 'seg', opts: [[0, '–'], [1, '★'], [2, '★★'], [3, '★★★'], [4, '★★★★'], [5, '★★★★★']] },
-      { k: 'setup', l: 'Aufbau', t: 'textarea' }, { k: 'material', l: 'Material' },
+      { k: 'expl', l: 'Erklärung / Notiz', t: 'textarea' }, { k: 'material', l: 'Material' },
       { k: 'pros', l: 'Vorteile', t: 'textarea' }, { k: 'cons', l: 'Nachteile', t: 'textarea' },
       { k: 'variations', l: 'Variationen', t: 'textarea' }, [{ k: 'varPros', l: 'Vorteile Variation' }, { k: 'varCons', l: 'Nachteile Variation' }],
       { k: 'link', l: 'Link (Video, Instagram …)', t: 'url' }],
     onSave: async v => {
       if (!v.name) return toast('Bitte einen Namen eingeben');
-      v.rating = +v.rating || 0; const id = e.id || uid('ex');
-      Store.put(id, 'exercise', { ...(e.id ? Store.data(e.id) : {}), ...v }); await Sheet.close(); render();
+      if (FORM.busy) return; FORM.busy = true;
+      v.rating = +v.rating || 0; const id = e.id || uid('ex'), old = e.imgs || [], imgs = [];
+      const btn = $('#sheet [data-a="formSave"]'); if (btn) btn.textContent = 'Speichert…';
+      try {
+        for (const im of FORM.imgs) imgs.push(im.p ? { p: im.p, t: im.t, w: im.w, h: im.h, b: im.b, ...(im.k ? { k: im.k } : {}) } : await Img.store(id, im));
+      } catch (err) { FORM.busy = false; if (btn) btn.textContent = 'Speichern'; return alert(imgErr(err)); }
+      const gone = old.filter(o => !imgs.some(n => n.p === o.p)); if (gone.length) Img.remove(gone.flatMap(o => [o.p, o.t]));
+      Store.put(id, 'exercise', { ...(e.id ? Store.data(e.id) : {}), ...v, imgs }); FORM.busy = false; await Sheet.close(); render();
     },
-    onDelete: isNew ? null : async () => { if (!confirmDel('Übung')) return; Store.remove(e.id); await Sheet.close(); render(); },
+    onDelete: isNew ? null : async () => { if (!confirmDel('Übung')) return; Img.remove((e.imgs || []).flatMap(o => [o.p, o.t])); Store.remove(e.id); await Sheet.close(); render(); },
   });
+  FORM.imgs = (e.imgs || []).map(x => ({ ...x })); FORM.boardPick = false; exImgRedraw();
+}
+const imgErr = err => {
+  const m = (err && (err.message || err.error)) || String(err);
+  return /bucket/i.test(m) && /not found/i.test(m) ? 'Der Bilder-Speicher ist in Supabase noch nicht eingerichtet (Bucket „uebungen“ fehlt). Einmal das SQL aus der Anleitung ausführen, dann klappt es.'
+    : /row-level security|policy|unauthorized|403/i.test(m) ? 'Supabase lehnt das Bild ab (Zugriffsregeln für den Bilder-Speicher fehlen). Einmal das SQL aus der Anleitung ausführen.'
+      : 'Bild konnte nicht gespeichert werden: ' + m;
+};
+
+// ───────────────────────── Übungsbilder (Supabase Storage) ─────────────────────────
+// Bilder liegen im privaten Bucket „uebungen“ unter <Eigentümer-ID>/<Team>/<Übung>/<zufall>.webp, dazu ein Vorschaubild (_t).
+// In der Übung steht nur der Pfad: imgs [{p, t, w, h, b}] (b = Bytes, für die Speicheranzeige; k = 'import' bei Katalog-Bildern).
+const IMG_BUCKET = 'uebungen', IMG_MAX = 1600, IMG_THUMB = 360, IMG_QUOTA = 1024 ** 3;
+const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+const Img = {
+  urls: (() => { try { return JSON.parse(localStorage.getItem('ca_imgurls') || '{}'); } catch (_) { return {}; } })(),
+  local: new Map(), pend: new Set(), waiting: false,
+  owner() { return Store.owner || Store.user?.id || 'local'; },
+  saveUrls() { try { const now = Date.now(); for (const k in this.urls) if (this.urls[k].x < now) delete this.urls[k]; localStorage.setItem('ca_imgurls', JSON.stringify(this.urls)); } catch (_) { } },
+  // URL sofort (aus dem Zwischenspeicher) oder '' – dann wird sie nachgeladen und das Bild nachträglich gesetzt
+  src(p) {
+    if (!p) return '';
+    if (!REMOTE) { if (!this.local.has(p)) { try { const d = localStorage.getItem('ca_img_' + p); if (d) this.local.set(p, d); } catch (_) { } } return this.local.get(p) || ''; }
+    const u = this.urls[p]; if (u && u.x > Date.now() + 3600e3) return u.u;
+    this.pend.add(p); this.kick(); return '';
+  },
+  kick() {
+    if (this.waiting) return; this.waiting = true;
+    setTimeout(async () => {
+      const ps = [...this.pend]; this.pend.clear();
+      try {
+        for (let i = 0; i < ps.length; i += 100) {
+          const { data, error } = await Store.sb.storage.from(IMG_BUCKET).createSignedUrls(ps.slice(i, i + 100), 7 * 86400);
+          if (error) throw error;
+          for (const r of data) if (r.signedUrl) this.urls[r.path] = { u: r.signedUrl, x: Date.now() + 7 * 86400e3 };
+        }
+        this.saveUrls(); this.fill();
+      } catch (e) { console.warn('Bilder', e); }
+      this.waiting = false; if (this.pend.size) this.kick();
+    }, 30);
+  },
+  fill() { $$('img[data-img]').forEach(im => { if (im.dataset.img && !im.getAttribute('src')) { const s = this.src(im.dataset.img); if (s) im.src = s; } }); },
+  tag(p, cls = '', alt = '') { const s = this.src(p); return `<img class="${cls}" data-img="${esc(p)}" ${s ? `src="${esc(s)}"` : ''} alt="${esc(alt)}" loading="lazy">`; },
+  // Bild verkleinern (max. 1600 px) + Vorschaubild (360 px); WebP, wo der Browser es kann, sonst JPEG
+  async shrink(src, crop) {
+    let bmp;
+    try { bmp = await createImageBitmap(src); }
+    catch (_) { bmp = await new Promise((res, rej) => { const im = new Image(), u = URL.createObjectURL(src); im.onload = () => res(im); im.onerror = () => rej(new Error('Bildformat wird nicht unterstützt')); im.src = u; }); }
+    const W = bmp.width, H = bmp.height, c = crop || { l: 0, t: 0, r: 0, b: 0 };
+    const sx = W * c.l, sy = H * c.t, sw = W * (1 - c.l - c.r), sh = H * (1 - c.t - c.b);
+    const draw = max => { const s = Math.min(1, max / Math.max(sw, sh)), cv = document.createElement('canvas'); cv.width = Math.round(sw * s); cv.height = Math.round(sh * s);
+      const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, sx, sy, sw, sh, 0, 0, cv.width, cv.height); return cv; };
+    const enc = (cv, q) => new Promise(res => cv.toBlob(b => b && b.type === 'image/webp' ? res(b) : cv.toBlob(j => res(j), 'image/jpeg', q + 0.03), 'image/webp', q));
+    const big = draw(IMG_MAX), small = draw(IMG_THUMB);
+    const blob = await enc(big, 0.82), thumb = await enc(small, 0.75);
+    bmp.close && bmp.close();
+    return { blob, thumb, w: big.width, h: big.height };
+  },
+  async store(exId, r, kind) {
+    const ext = r.blob.type === 'image/webp' ? '.webp' : '.jpg', base = `${this.owner()}/${TEAM}/${exId.replace(/[^a-z0-9_-]/gi, '_')}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const p = base + ext, t = base + '_t' + ext;
+    await this.upload(p, r.blob); await this.upload(t, r.thumb);
+    return { p, t, w: r.w, h: r.h, b: r.blob.size + r.thumb.size, ...(kind ? { k: kind } : {}) };
+  },
+  async upload(path, blob) {
+    if (!REMOTE) { const d = await blobToDataURL(blob); this.local.set(path, d); try { localStorage.setItem('ca_img_' + path, d); } catch (_) { } return; }
+    const { error } = await Store.sb.storage.from(IMG_BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
+    if (error) throw error;
+  },
+  async remove(paths) {
+    paths = paths.filter(Boolean); if (!paths.length) return;
+    paths.forEach(p => { this.local.delete(p); delete this.urls[p]; try { localStorage.removeItem('ca_img_' + p); } catch (_) { } }); this.saveUrls();
+    if (REMOTE) { const { error } = await Store.sb.storage.from(IMG_BUCKET).remove(paths); if (error) console.warn('Bilder löschen', error); }
+  },
+  used() { return Store.all('exercise').reduce((s, e) => s + (e.imgs || []).reduce((a, i) => a + (i.b || 0), 0), 0); },
+};
+function lightbox(src) {
+  let lb = $('#lightbox'); if (!lb) { lb = document.createElement('div'); lb.id = 'lightbox'; lb.dataset.a = 'lbClose'; document.body.appendChild(lb); }
+  lb.innerHTML = `<button class="lbx" data-a="lbClose" aria-label="Schließen">✕</button><img src="${esc(src)}" alt="">`; lb.hidden = false;
+}
+
+// ───────────────────────── Übungen aus PowerPoint (Trainingskatalog) ─────────────────────────
+// Erwartet je Folie: Titel, Bild (Feld-Grafik) und Abschnitte „Aufbau:“, „Regeln:“, „Schwerpunkt:“, „Coaching:“ (darin „Verteidiger:“), „Provokationsregeln:“.
+// Ein Inhaltsverzeichnis wie „Umschaltspiel S. 4-9“ wird als Kategorie übernommen.
+const loadScript = src => new Promise((res, rej) => { if (loadScript[src]) return res(); const s = document.createElement('script'); s.src = src; s.onload = () => { loadScript[src] = 1; res(); }; s.onerror = () => rej(new Error('Programmteil konnte nicht geladen werden – Internetverbindung prüfen.')); document.head.appendChild(s); });
+const PPT_HEADS = [[/^aufbau$/, 'setup'], [/^regeln?$/, 'rules'], [/^schwerpunkte?$/, 'focusTxt'], [/^coaching$/, 'coach'], [/^verteid(i)?ger$/, 'coachDef'], [/^provokations?regeln?$/, 'provo'], [/^material$/, 'material'], [/^variation(en)?$/, 'variations']];
+async function pptxParse(file) {
+  await loadScript('vendor/jszip.min.js');
+  const zip = await window.JSZip.loadAsync(file);
+  const xml = async p => { const f = zip.file(p); return f ? new DOMParser().parseFromString(await f.async('string'), 'application/xml') : null; };
+  const rels = async p => { const d = await xml(p), m = {}; if (d) for (const r of d.getElementsByTagName('Relationship')) m[r.getAttribute('Id')] = r.getAttribute('Target'); return m; };
+  const join = (base, t) => { const parts = base.split('/'); parts.pop(); for (const s of t.split('/')) { if (s === '..') parts.pop(); else if (s !== '.') parts.push(s); } return parts.join('/'); };
+  const pres = await xml('ppt/presentation.xml'); if (!pres) throw new Error('Das ist keine PowerPoint-Datei (.pptx).');
+  const prel = await rels('ppt/_rels/presentation.xml.rels');
+  const files = [...pres.getElementsByTagName('p:sldId')].map(s => join('ppt/presentation.xml', prel[s.getAttribute('r:id')]));
+  const slides = [], cats = [];
+  for (let i = 0; i < files.length; i++) {
+    const d = await xml(files[i]); if (!d) continue;
+    const root = d.documentElement, hidden = root.getAttribute('show') === '0';
+    const srel = await rels(files[i].replace(/slides\/(slide\d+\.xml)$/, 'slides/_rels/$1.rels'));
+    let title = '', lines = [];
+    for (const sp of d.getElementsByTagName('p:sp')) {
+      const ph = sp.getElementsByTagName('p:ph')[0], isTitle = ph && /title/i.test(ph.getAttribute('type') || '');
+      const ps = [...sp.getElementsByTagName('a:p')].map(p => [...p.getElementsByTagName('a:t')].map(t => t.textContent).join('').replace(/\s+/g, ' ').trim()).filter(Boolean);
+      if (isTitle && !title) title = ps.join(' '); else lines.push(...ps);
+    }
+    let img = null, best = -1;
+    for (const pic of d.getElementsByTagName('p:pic')) {
+      const blip = pic.getElementsByTagName('a:blip')[0], rid = blip && blip.getAttribute('r:embed'); if (!rid || !srel[rid]) continue;
+      const ext = pic.getElementsByTagName('a:ext')[0], area = ext ? (+ext.getAttribute('cx') || 0) * (+ext.getAttribute('cy') || 0) : 0;
+      const sr = pic.getElementsByTagName('a:srcRect')[0], g = k => Math.max(0, (+(sr && sr.getAttribute(k)) || 0) / 100000);
+      if (area > best) { best = area; img = { path: join(files[i], srel[rid]), crop: { l: g('l'), t: g('t'), r: g('r'), b: g('b') } }; }
+    }
+    for (const l of lines) { const m = l.match(/^(.+?)\s+S\.\s*(\d+)\s*(?:[-–]\s*(\d+))?$/); if (m) cats.push({ cat: normCat(m[1].replace(/\/\s+/g, '/')), from: +m[2], to: +(m[3] || m[2]) }); }
+    slides.push({ no: i + 1, hidden, title, lines, img });
+  }
+  const out = [];
+  for (const s of slides) {
+    if (s.hidden) continue;
+    const ex = {}; let key = null, title = s.title;
+    for (const l of s.lines) {
+      const head = l.replace(/^[^A-Za-zÄÖÜäöü]+/, '').replace(/\s*:\s*$/, '').trim().toLowerCase();
+      const hit = l.length < 30 && /:\s*$/.test(l) && PPT_HEADS.find(([re]) => re.test(head));
+      if (hit) { key = hit[1]; continue; }
+      if (!key) { if (!title) title = l; continue; }
+      ex[key] = (ex[key] ? ex[key] + '\n' : '') + l;
+    }
+    if (!title || !(ex.setup || ex.rules)) continue;
+    const c = cats.find(c => s.no >= c.from && s.no <= c.to);
+    const pl = (ex.setup || '').split('\n').find(l => /\d\s*Spieler/i.test(l)) || '';
+    const fit = {}; let m;
+    if ((m = pl.match(/(\d+)\s*(?:-|–|bis)\s*(\d+)\s*Spieler/i))) { for (let n = +m[1]; n <= Math.min(21, +m[2]); n++) fit[n] = 2; }
+    else if ((m = pl.match(/((?:\d+\s*(?:,|oder|und)\s*)+\d+)\s*Spieler/i))) m[1].split(/\D+/).map(Number).filter(n => n >= 1 && n <= 21).forEach(n => { fit[n] = 2; });
+    else if ((m = pl.match(/(\d+)\s*Spieler/i)) && +m[1] <= 21) fit[+m[1]] = 2;
+    const ft = (ex.focusTxt || '') + ' ' + (c ? c.cat : ''), phases = [];
+    if (/ballverlust|gegenpressing/i.test(ft)) phases.push('UBV');
+    if (/ballgewinn/i.test(ft)) phases.push('UBG');
+    if (!phases.length && /umschalt/i.test(ft)) phases.push('UBG', 'UBV');
+    out.push({ ...ex, name: title, cat: c ? c.cat : '', players: (pl.match(/[\d\s,–\-]+(?:oder\s+\d+\s*)?Spieler/i) || [''])[0].trim(), fit, phases, img: s.img, slide: s.no });
+  }
+  return { zip, list: out, src: file.name.replace(/\.pptx?$/i, '').replace(/^[0-9a-f]{8}-/i, '').replace(/[_]+/g, ' ').trim() };
+}
+const PPT = { data: null, sel: new Set(), urls: [] };
+function pptxSheet(msg = '') {
+  const d = PPT.data;
+  if (!d) {
+    return Sheet.open('Übungen aus PowerPoint', `<p class="small">Wähle deinen Übungskatalog als <b>.pptx</b>. Jede Folie mit Titel, Bild und den Abschnitten <i>Aufbau, Regeln, Schwerpunkt, Coaching, Provokationsregeln</i> wird zu einer Übung – mit Bild, bearbeitbar wie jede andere Übung.</p>
+      <p class="tiny mute">Die Bilder werden verkleinert (ca. 100–250 KB je Bild) und im Bilder-Speicher der Datenbank abgelegt. Die PowerPoint selbst wird nicht gespeichert.</p>
+      ${msg ? `<div class="err">${esc(msg)}</div>` : ''}
+      <label class="btn primary block" style="margin-top:12px">PowerPoint wählen<input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden data-a="pptxFile"></label>`);
+  }
+  const have = new Map(Store.all('exercise').map(e => [catKey(e.name), e]));
+  Sheet.open('Übungen aus PowerPoint', `<p class="small"><b>${d.list.length} Übungen</b> in „${esc(d.src)}“ gefunden. Häkchen = wird übernommen.</p>
+    <div class="row" style="gap:8px;margin:6px 0 10px"><button class="chip" data-a="pptxAll" data-v="1">Alle</button><button class="chip" data-a="pptxAll" data-v="0">Keine</button><button class="chip" data-a="pptxAll" data-v="new">Nur neue</button></div>
+    <div class="card list pptlist">${d.list.map((x, i) => { const ex = have.get(catKey(x.name)); return `<label class="li pptrow"><input type="checkbox" data-a="pptxPick" data-i="${i}" ${PPT.sel.has(i) ? 'checked' : ''}>
+      ${x.prev ? `<img class="exth" src="${esc(x.prev)}" alt="">` : '<span class="exth"></span>'}<span class="grow"><span class="t">${esc(x.name)}</span>
+      <span class="s">${esc([x.cat, x.players].filter(Boolean).join(' · ') || 'ohne Kategorie')}${ex ? ' · <b style="color:#b45309">schon vorhanden – wird aktualisiert</b>' : ''}</span></span></label>`; }).join('')}</div>
+    <div id="pptProg" class="tiny mute"></div>`,
+    `<button class="btn primary" data-a="pptxGo">${PPT.sel.size} Übungen übernehmen</button>`);
+}
+async function pptxFile(file) {
+  if (!file) return;
+  Sheet.open('Übungen aus PowerPoint', `<p class="small">Lese „${esc(file.name)}“…</p>`);
+  try {
+    PPT.urls.forEach(u => URL.revokeObjectURL(u)); PPT.urls = [];
+    PPT.data = await pptxParse(file);
+    if (!PPT.data.list.length) { PPT.data = null; return pptxSheet('Keine Übungen erkannt. Jede Übungsfolie braucht einen Titel und mindestens „Aufbau:“ oder „Regeln:“.'); }
+    const have = new Set(Store.all('exercise').map(e => catKey(e.name)));
+    PPT.sel = new Set(PPT.data.list.map((x, i) => have.has(catKey(x.name)) ? -1 : i).filter(i => i >= 0));
+    for (const x of PPT.data.list) if (x.img) { const f = PPT.data.zip.file(x.img.path); if (f) { x.prev = URL.createObjectURL(await f.async('blob')); PPT.urls.push(x.prev); } }
+    pptxSheet();
+  } catch (e) { PPT.data = null; pptxSheet('Datei konnte nicht gelesen werden: ' + (e.message || e)); }
+}
+async function pptxGo() {
+  const d = PPT.data; if (!d || PPT.busy) return; const idx = [...PPT.sel].sort((a, b) => a - b); if (!idx.length) return toast('Nichts ausgewählt');
+  PPT.busy = true; const prog = $('#pptProg'), btn = $('#sheet [data-a="pptxGo"]'); if (btn) btn.disabled = true;
+  const have = new Map(Store.all('exercise').map(e => [catKey(e.name), e]));
+  let n = 0, fail = '';
+  for (const i of idx) {
+    const x = d.list[i], old = have.get(catKey(x.name)), id = old ? old.id : uid('ex');
+    if (prog) prog.textContent = `Übung ${n + 1} von ${idx.length}: ${x.name} …`;
+    let imgs = (old && old.imgs || []).filter(im => im.k !== 'import');
+    try {
+      if (x.img) { const f = d.zip.file(x.img.path); if (f) { const r = await Img.shrink(await f.async('blob'), x.img.crop); imgs = [await Img.store(id, r, 'import'), ...imgs]; } }
+    } catch (e) { fail = imgErr(e); break; }
+    if (old) Img.remove((old.imgs || []).filter(im => im.k === 'import').flatMap(o => [o.p, o.t]));
+    const keep = old ? Store.data(id) : { tphases: [], diff: '', intensity: '', rating: 0 };
+    const fields = { name: x.name, cat: x.cat || keep.cat || '', setup: x.setup || '', rules: x.rules || '', focusTxt: x.focusTxt || '', coach: x.coach || '', coachDef: x.coachDef || '', provo: x.provo || '', players: x.players || '', src: d.src };
+    if (x.material) fields.material = x.material; if (x.variations) fields.variations = x.variations;
+    Store.put(id, 'exercise', { ...keep, ...fields, fit: Object.keys(keep.fit || {}).length ? keep.fit : x.fit, phases: (keep.phases || []).length ? keep.phases : x.phases, imgs }, true);
+    n++;
+  }
+  await Store.flush(); PPT.busy = false;
+  if (fail) { if (btn) btn.disabled = false; if (prog) prog.innerHTML = `<div class="err">${esc(fail)}</div>${n ? `${n} Übungen wurden schon übernommen.` : ''}`; render(); return; }
+  PPT.urls.forEach(u => URL.revokeObjectURL(u)); PPT.urls = []; PPT.data = null;
+  await Sheet.close(); UI.ex.cat = ''; UI.ex.sort = 'name'; render(); toast(`${n} Übungen übernommen`);
 }
 const ATHCATS = ['Explosivität / Sprint', 'Kraft / Muskelaufbau', 'Sprungkraft', 'Ausdauer', 'Mobilisation / Dehnung'];
 function athleticList() {
@@ -2951,6 +3194,16 @@ const A = {
   pickDay: el => pickDay(el.dataset.what, el.dataset.week, el.dataset.day),
   exN: el => { UI.ex.n = Math.max(1, Math.min(21, (UI.ex.n || 16) + +el.dataset.d)); render(); },
   exOpen: el => exerciseDetail(el.dataset.id),
+  exCat: el => { UI.ex.cat = el.dataset.v; render(); },
+  exPic: el => { const e = Store.get(el.dataset.id), im = e && (e.imgs || [])[+el.dataset.i]; const s = (im && Img.src(im.p)) || el.querySelector('img')?.src; if (s) lightbox(s); },
+  lbClose: () => { const lb = $('#lightbox'); if (lb) { lb.hidden = true; lb.innerHTML = ''; } },
+  exImgDel: el => { FORM.imgs.splice(+el.dataset.i, 1); exImgRedraw(); },
+  exImgFirst: el => { const [x] = FORM.imgs.splice(+el.dataset.i, 1); FORM.imgs.unshift(x); exImgRedraw(); },
+  exImgBoards: async () => { FORM.boardPick = !FORM.boardPick; exImgRedraw(); if (FORM.boardPick && Boards.list === null) { await Boards.load(); exImgRedraw(); } },
+  exImgBoard: async el => { const b = (Boards.list || []).find(x => x.id === el.dataset.id); if (!b || !b.img) return; FORM.boardPick = false; try { await exImgFromBlob(await (await fetch(b.img)).blob()); } catch (e) { alert('Bild konnte nicht übernommen werden: ' + e.message); } },
+  exImport: () => { PPT.data = null; pptxSheet(); },
+  pptxAll: el => { const v = el.dataset.v, have = new Set(Store.all('exercise').map(e => catKey(e.name))); PPT.sel = new Set(PPT.data.list.map((x, i) => i).filter(i => v === '1' || (v === 'new' && !have.has(catKey(PPT.data.list[i].name))))); pptxSheet(); },
+  pptxGo: () => pptxGo(),
   newExercise: () => exerciseForm({}, true),
   editExercise: el => exerciseForm(Store.get(el.dataset.id)),
   athCat: el => { UI.ath.cat = el.dataset.v; render(); },
@@ -3063,6 +3316,9 @@ document.addEventListener('change', e => {
   if (a === 'tDay') { const days = $$('[data-a="tDay"]:checked').map(i => +i.value); Store.patch('setting:main', 'setting', { trainingDays: days }); return toast('Gespeichert'); }
   if (a === 'setNum') { Store.patch('setting:main', 'setting', { [el.dataset.f]: +el.value || '' }); if (el.dataset.f === 'exPlayers') UI.ex.n = null; return toast('Gespeichert'); }
   if (a === 'importFile') return importFile(el.files[0]);
+  if (a === 'pptxFile') return pptxFile(el.files[0]);
+  if (a === 'pptxPick') { const i = +el.dataset.i; if (el.checked) PPT.sel.add(i); else PPT.sel.delete(i); const b = $('#sheet [data-a="pptxGo"]'); if (b) b.textContent = `${PPT.sel.size} Übungen übernehmen`; return; }
+  if (a === 'exImgAdd') { const fs = [...el.files]; el.value = ''; (async () => { for (const f of fs) { try { await exImgFromBlob(f); } catch (err) { alert('Bild konnte nicht gelesen werden: ' + err.message); } } })(); return; }
   if (a === 'itemMin' || a === 'blkMin' || a === 'blkText') {
     const k = el.dataset.week, d = el.dataset.day, bl = blocksCopy(k, d), b = bl[+el.dataset.b], num = el.value === '' ? '' : Math.max(0, +el.value);
     if (a === 'itemMin') b.items[+el.dataset.i].min = num; else if (a === 'blkMin') b.min = num; else b.text = el.value;
