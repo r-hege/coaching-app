@@ -2100,7 +2100,7 @@ const gameJg = g => g.oppJg || '2013';
 const gamesVs = (c, jg) => Store.all('game').filter(g => !g.cancelled && (normC(g.opponent) === normC(c.name) || sameClub(g.opponent, c.name)) && (!jg || gameJg(g) === jg)).sort(byDate);
 const jgPhone = (c, jg) => contactsFor(c.name).some(x => x.phone && String(x.jahrgang || '') === jg);
 const clubPlace = c => [c.verband, c.stadt].filter(Boolean).join(' · ');
-const clubSortKey = c => { let nm = (c.name || '?').trim(); for (let k = 0; k < 3; k++) nm = nm.replace(/^(1\.|F\.C\.|FC|SC|SV|TuS|VfL|VfB|SG|TSV|JSG|JFS|SSV|SpVgg\.?|SpVg\.?|Spvg|Spfr|CfB|SuS|DSC|FV|JFV|TSC|DJK|SSVG|KFC|ETB|ASC|RSV|BV|TSG|FSV|SGV)\s+/i, ''); return nm; };
+const clubSortKey = c => { let nm = (c.name || '?').trim(); for (let k = 0; k < 3; k++) nm = nm.replace(/^(1\.|F\.C\.|FC|SC|SV|TuS|VfL|VfB|SG|TSV|JSG|JFS|SSV|SpVgg\.?|SpVg\.?|Spvg|Spfr|CfB|SuS|DSC|FV|JFV|TSC|DJK|SSVG|KFC|ETB|ASC|RSV|BV|TSG|FSV|SGV)\s+/i, '').replace(/^\d+([./]\d+)*\.?\s+/, ''); return nm; };
 const byClubKey = (a, b) => clubSortKey(a).localeCompare(clubSortKey(b), 'de', { sensitivity: 'base' }) || byName(a, b);
 const jgPicker = (cur, action) => `<div class="jgpick" role="group" aria-label="Jahrgang">${JGS.map(j => `<button class="${j === cur ? 'on' : ''}" data-a="${action}" data-v="${j}" title="Jahrgang ${j}">${uOf(j)}</button>`).join('')}</div>`;
 const jgOvals = (c, cur, action, extra = '') => { const order = c && c.name ? [...JGS.filter(j => jgPhone(c, j)), ...JGS.filter(j => !jgPhone(c, j))] : JGS;
@@ -2157,7 +2157,7 @@ function poolView() {
   cl.sort((a, b) => lvlRank(lv(a)) - lvlRank(lv(b)) || byClubKey(a, b));
   const tg = Store.all('game').filter(g => g.type === 'Test' && !g.cancelled && g.date >= D.today()).sort(byDate);
   let h = `<div class="linkrow" data-a="gTest">${icon('spiele', 'mini')}<span class="grow">Testspiele im Spielplan${tg.length ? ` · nächstes: <b>${esc(shortOpp(tg[0].opponent))}</b> ${D.short(tg[0].date)}` : ' · keins geplant'}</span>${icon('chev', 'chev')}</div>
-    <div class="jgbar"><span class="grow tiny mute">Gegner-Jahrgang: <b>${esc(jgL(jg))}</b></span>${jgPicker(jg, 'setJg')}</div>
+    <div class="jgbar"><span class="grow tiny mute jglab">Gegner<br><b>Jg. ${jg}</b></span>${jgPicker(jg, 'setJg')}</div>
     <input class="search" type="search" placeholder="Verein, Stadt, Kreis suchen…" value="${esc(f.q)}" data-a="tQ"><div id="results">`;
   h += `<div class="chips wrapchips"><button class="chip blank ${f.lvls.size ? '' : 'on'}" data-a="tLvl" data-v="*" aria-label="Alle Niveaus" title="Alle Niveaus"></button>${LEVELS.filter(l => l.k).map(l => `<button class="chip ${f.lvls.has(l.k) ? 'on' : ''}" data-a="tLvl" data-v="${l.k}">${esc(l.k)}</button>`).join('')}</div>`;
   h += `<div class="chips wrapchips"><button class="chip blank ${f.st ? '' : 'on'}" data-a="tSt" data-v="" aria-label="Jeder Status" title="Jeder Status"></button>${TSTATUS.map(s => `<button class="chip ${f.st === s.k ? 'on' : ''}" data-a="tSt" data-v="${s.k}">${esc(s.l)}</button>`).join('')}</div>`;
@@ -2192,7 +2192,7 @@ function viewVereine() {
   const incAll = cl.filter(c => clubMissing(c).length).length;
   if (f.q) cl = cl.filter(c => [c.name, c.stadt, c.kreis, c.verband].join(' ').toLowerCase().includes(f.q));
   if (f.inc) cl = cl.filter(c => clubMissing(c).length);
-  let h = `<div class="jgbar"><span class="grow tiny mute">Niveau für <b>${esc(jgL(jg))}</b></span>${jgPicker(jg, 'setJg')}</div>
+  let h = `<div class="jgbar"><span class="grow tiny mute jglab">Niveau<br><b>Jg. ${jg}</b></span>${jgPicker(jg, 'setJg')}</div>
     <input class="search" type="search" placeholder="Verein, Stadt, Kreis suchen…" value="${esc(f.q)}" data-a="vQ"><div id="results">
     <div class="chips"><button class="chip ${f.inc ? '' : 'on'}" data-a="vInc" data-v="0">Alle (${Store.all('club').length})</button><button class="chip ${f.inc ? 'on' : ''}" data-a="vInc" data-v="1">Unvollständig (${incAll})</button></div>`;
   let letter = null, open = false;
