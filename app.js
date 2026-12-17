@@ -563,7 +563,7 @@ function todoData() {
     if (new Date() >= squadDue(x)) { n++; todo += todoRow('kader', `Kader für ${esc(shortOpp(x.opponent))} eintragen`, `${D.long(x.date)} · ${relDay(x.date)}`, `data-a="pickSquad" data-id="${esc(x.id)}"`); }
   const os = slots().filter(x => x.date >= t);
   if (os.length) { n++; todo += todoRow('tests', `${cap(os.length, 'offener Testspieltermin', 'offene Testspieltermine')} (???)`, os.slice(0, 4).map(x => D.wd(x.date) + ' ' + D.short(x.date)).join(' · ') + (os.length > 4 ? ' …' : ''), `data-a="open" data-h="#/tests/termine"`); }
-  const cb = Store.all('club').filter(c => clubStatus(c) === 'pending').length;
+  const cb = Store.all('club').filter(c => anyTeamStat(c, 'pending')).length;
   if (cb) { n++; todo += todoRow('tests', `Testspiele: ${cap(cb, 'Verein', 'Vereine')} ohne Rückmeldung`, 'nachhaken in der Testspielplanung', `data-a="testsStatus" data-v="pending"`); }
   { const pk = periodKey(t), ps = players(), dn = ps.filter(p => devCheck(p.id, pk)).length, sg = ps.reduce((x, p) => x + devSuggest(p.id).length, 0);
     if (ps.length && devDue(pk) && dn < ps.length) { n++; todo += todoRow('kader', `Entwicklungs-Check ${esc(periodName(pk))}: ${dn}/${ps.length}`, '↑ ↓ oder bleibt – ca. 30 Sekunden pro Spieler', `data-a="devStartGo"`); }
@@ -1083,7 +1083,7 @@ function viewSpiele(parts) {
   let h = spieleSeg(f.when);
   h += `<div class="chips"><button class="chip blank ${f.type ? '' : 'on'}" data-a="gType" data-v="" aria-label="Alle Spielarten" title="Alle"></button>${GTYPES.map(x => `<button class="chip ${f.type === x ? 'on' : ''}" data-a="gType" data-v="${x}">${x}</button>`).join('')}</div>`;
   h += formCurve(all.filter(g => g.date < t));
-  { const cl = Store.all('club'), cb = cl.filter(c => clubStatus(c) === 'pending').length, dn = cl.filter(c => clubStatus(c) === 'fix').length;
+  { const cl = Store.all('club'), cb = cl.filter(c => anyTeamStat(c, 'pending')).length, dn = cl.filter(c => anyTeamStat(c, 'fix')).length;
     h += goalStats(all.filter(g => g.date < t));
     h += `<div class="row" style="justify-content:flex-end;margin:0 4px 8px"><button class="link" data-a="newGame">+ Spiel eintragen</button></div>`; }
   if (todo.length) h += `<div class="card alert"><h3><span class="grow">Ergebnis eintragen</span><span class="nbadge static">${todo.length}</span></h3>
@@ -1123,7 +1123,7 @@ function viewGame(id) {
     <div class="small mute">${g.tentative ? 'KW ' + D.week(g.date).week + ' · Tag noch offen' : D.long(g.date) + ' ' + D.parse(g.date).getFullYear()}${g.alt ? ' · evtl. ' + D.long(g.alt) : ''}</div></div>
     ${g.ha ? `<span class="ha ${g.ha}" style="font-size:14px">${g.ha === 'H' ? 'Heim' : 'Auswärts'}</span>` : ''}</div>
     ${o ? `<div class="bigres" style="color:${OUT[o].c}">${esc(resText(g))} <span>${OUT[o].l}</span></div>` : ''}
-    <div class="badges">${g.cancelled ? badge('abgesagt', '#64748b') : ''}${g.type ? badge(g.type) : ''}${g.important ? badge('wichtiges Spiel', '#d97706') : ''}${club && club.level ? badge(LEVELS.find(l => l.k === club.level)?.l || club.level) : ''}${g.source ? badge('fussball.de') : ''}</div>
+    <div class="badges">${g.cancelled ? badge('abgesagt', '#64748b') : ''}${g.type ? badge(g.type) : ''}${g.important ? badge('wichtiges Spiel', '#d97706') : ''}${club && teamOf(club, gameJg(g)).level ? badge((LEVELS.find(l => l.k === teamOf(club, gameJg(g)).level)?.l || teamOf(club, gameJg(g)).level) + ' · ' + uOf(gameJg(g))) : club ? badge(uOf(gameJg(g))) : ''}${g.source ? badge('fussball.de') : ''}</div>
     <dl class="kv" style="margin-top:12px">${g.meet ? `<dt>Treffen</dt><dd>${esc(g.meet)} Uhr</dd>` : ''}${g.kickoff ? `<dt>Anstoß</dt><dd>${esc(g.kickoff)} Uhr</dd>` : ''}${g.venue ? `<dt>Ort</dt><dd>${esc(g.venue)}</dd>` : ''}${g.note ? `<dt>Notiz</dt><dd>${esc(g.note)}</dd>` : ''}</dl>
     <div class="kitrow"><span class="small mute">Trikots</span>${[['rot', '#c62828'], ['schwarz', '#1d1a29']].map(([k, c]) => `<button class="kit ${g.kit === k ? 'on' : ''}" style="--kc:${c}" data-a="setKit" data-id="${esc(id)}" data-v="${k}"><i></i>${k}</button>`).join('')}</div>
     <div class="row" style="margin-top:10px;gap:6px"><button class="btn sm" data-a="editGame" data-id="${esc(id)}">${icon('edit')} Spieldaten</button>
@@ -1178,9 +1178,10 @@ function viewGame(id) {
 }
 function gameForm(g = {}, isNew) {
   openForm({
-    title: isNew ? 'Neues Spiel' : 'Spieldaten', value: g,
+    title: isNew ? 'Neues Spiel' : 'Spieldaten', value: { ...g, oppJg: gameJg(g) },
     fields: [
       { k: 'opponent', l: 'Gegner', auto: isNew },
+      ...(TEAM === 'u14' ? [{ k: 'oppJg', l: 'Gegner-Jahrgang', t: 'seg', opts: JGS.map(j => [j, uOf(j)]) }] : []),
       [{ k: 'date', l: 'Datum', t: 'date' }, { k: 'kickoff', l: 'Anstoß', t: 'time' }],
       [{ k: 'meet', l: 'Treffen', t: 'time' }, { k: 'result', l: 'Ergebnis (wir : Gegner)', ph: 'z. B. 3:1' }],
       { k: 'ha', l: 'Heim / Auswärts', t: 'seg', opts: [['H', 'Heim'], ['A', 'Auswärts'], ['', 'offen']] },
@@ -2084,6 +2085,26 @@ const TSTATUS = [
   { k: 'fix', l: 'Fix', s: 'fix', d: 'Testspiel steht', c: '#15803d' }];
 const LVC = { NLZ: '#312e81', Regio: '#7c3aed', VL: '#0e7490', BZL: '#15803d', SDL: '#a16207', '': '#94a3b8' };
 const lvlRank = k => { const i = LEVELS.findIndex(l => l.k === (k || '')); return i < 0 ? 99 : i; };
+// ── Gegner-Teams je Jahrgang (Saison 26/27: U14 = 2013) ──
+const JGS = ['2013', '2012', '2011', '2010', '2009', '2008'];
+const seasonY = () => { const t = D.today(); return +t.slice(5, 7) >= 7 ? +t.slice(0, 4) : +t.slice(0, 4) - 1; };
+const uOf = jg => 'U' + (seasonY() + 1 - +jg);
+const jgL = jg => `${uOf(jg)} · Jg. ${jg}`;
+const curJg = () => JGS.includes(UI.jg) ? UI.jg : (UI.jg = '2013');
+const teamOf = (c, jg) => { const t = (c.teams || {})[jg]; if (t) return t; if (jg === '2013' && !c.teams) return { level: c.level || '', status: clubStatus(c), result: c.result || '', trainer: c.trainer || '' }; return {}; };
+const tStat = t => t.status || 'none';
+const clubTeams = c => c.teams || (c.level || c.status || c.result || c.trainer ? { '2013': teamOf(c, '2013') } : {});
+const setTeam = (id, jg, part) => { const c = Store.data(id), teams = { ...clubTeams(c) }; teams[jg] = { ...(teams[jg] || {}), ...part }; Store.patch(id, 'club', { teams }); };
+const anyTeamStat = (c, s) => JGS.some(j => tStat(teamOf(c, j)) === s);
+const gameJg = g => g.oppJg || '2013';
+const gamesVs = (c, jg) => Store.all('game').filter(g => !g.cancelled && (normC(g.opponent) === normC(c.name) || sameClub(g.opponent, c.name)) && (!jg || gameJg(g) === jg)).sort(byDate);
+const jgPhone = (c, jg) => contactsFor(c.name).some(x => x.phone && String(x.jahrgang || '') === jg);
+const clubPlace = c => [c.verband, c.stadt].filter(Boolean).join(' · ');
+const clubSortKey = c => { let nm = (c.name || '?').trim(); for (let k = 0; k < 3; k++) nm = nm.replace(/^(1\.|F\.C\.|FC|SC|SV|TuS|VfL|VfB|SG|TSV|JSG|JFS|SSV|SpVgg\.?|SpVg\.?|Spvg|Spfr|CfB|SuS|DSC|FV|JFV|TSC|DJK|SSVG|KFC|ETB|ASC|RSV|BV|TSG|FSV|SGV)\s+/i, ''); return nm; };
+const byClubKey = (a, b) => clubSortKey(a).localeCompare(clubSortKey(b), 'de', { sensitivity: 'base' }) || byName(a, b);
+const jgPicker = (cur, action) => `<div class="jgpick" role="group" aria-label="Jahrgang">${JGS.map(j => `<button class="${j === cur ? 'on' : ''}" data-a="${action}" data-v="${j}" title="Jahrgang ${j}">${uOf(j)}</button>`).join('')}</div>`;
+const jgOvals = (c, cur, action, extra = '') => { const order = c && c.name ? [...JGS.filter(j => jgPhone(c, j)), ...JGS.filter(j => !jgPhone(c, j))] : JGS;
+  return `<div class="jgovals">${order.map(j => { const lv = (c ? teamOf(c, j).level : '') || ''; return `<button type="button" class="jgo ${j === cur ? 'on' : ''}" style="--lc:${LVC[lv]}" data-a="${action}" data-v="${j}" ${extra}><b>${uOf(j)}</b><small>${j}</small><i>${esc(lv || '–')}</i>${c && c.name && jgPhone(c, j) ? '<em title="Nummer vorhanden">☎</em>' : ''}</button>`; }).join('')}</div>`; };
 function viewTests(parts = []) {
   const sub = parts[0] === 'pool' ? 'pool' : 'termine', nq = slots().filter(x => x.date >= D.today()).length;
   const seg = spieleSeg('tests') + `<div class="seg subseg">${[['termine', `Offene Termine${nq ? ` (${nq})` : ''}`], ['pool', 'Gegnerpool']].map(([v, l]) => `<button class="${sub === v ? 'on' : ''}" data-a="open" data-h="#/saison/spiele/tests/${v}">${l}</button>`).join('')}</div>`;
@@ -2129,57 +2150,58 @@ function slotForm(q = {}, isNew) {
 function poolView() {
   const f = UI.tests; if (!(f.lvls instanceof Set)) f.lvls = new Set();
   if (!['', 'none', 'pending', 'fix'].includes(f.st)) f.st = '';
+  const jg = curJg(), lv = c => teamOf(c, jg).level || '';
   let cl = Store.all('club');
-  if (f.q) cl = cl.filter(c => (c.name + ' ' + c.stadt + ' ' + c.kreis + ' ' + c.trainer).toLowerCase().includes(f.q));
-  if (f.lvls.size) cl = cl.filter(c => f.lvls.has(c.level || ''));
-  cl.sort((a, b) => lvlRank(a.level) - lvlRank(b.level) || byName(a, b));
+  if (f.q) cl = cl.filter(c => [c.name, c.stadt, c.kreis, c.verband, teamOf(c, jg).trainer].join(' ').toLowerCase().includes(f.q));
+  if (f.lvls.size) cl = cl.filter(c => f.lvls.has(lv(c)));
+  cl.sort((a, b) => lvlRank(lv(a)) - lvlRank(lv(b)) || byClubKey(a, b));
   const tg = Store.all('game').filter(g => g.type === 'Test' && !g.cancelled && g.date >= D.today()).sort(byDate);
   let h = `<div class="linkrow" data-a="gTest">${icon('spiele', 'mini')}<span class="grow">Testspiele im Spielplan${tg.length ? ` · nächstes: <b>${esc(shortOpp(tg[0].opponent))}</b> ${D.short(tg[0].date)}` : ' · keins geplant'}</span>${icon('chev', 'chev')}</div>
+    <div class="jgbar"><span class="grow tiny mute">Gegner-Jahrgang: <b>${esc(jgL(jg))}</b></span>${jgPicker(jg, 'setJg')}</div>
     <input class="search" type="search" placeholder="Verein, Stadt, Kreis suchen…" value="${esc(f.q)}" data-a="tQ"><div id="results">`;
   h += `<div class="chips wrapchips"><button class="chip blank ${f.lvls.size ? '' : 'on'}" data-a="tLvl" data-v="*" aria-label="Alle Niveaus" title="Alle Niveaus"></button>${LEVELS.filter(l => l.k).map(l => `<button class="chip ${f.lvls.has(l.k) ? 'on' : ''}" data-a="tLvl" data-v="${l.k}">${esc(l.k)}</button>`).join('')}</div>`;
   h += `<div class="chips wrapchips"><button class="chip blank ${f.st ? '' : 'on'}" data-a="tSt" data-v="" aria-label="Jeder Status" title="Jeder Status"></button>${TSTATUS.map(s => `<button class="chip ${f.st === s.k ? 'on' : ''}" data-a="tSt" data-v="${s.k}">${esc(s.l)}</button>`).join('')}</div>`;
   for (const S of TSTATUS) {
     if (f.st && f.st !== S.k) continue;
-    const list = cl.filter(c => clubStatus(c) === S.k); if (!list.length) continue;
-    h += `<div class="sec"><span class="dot" style="background:${S.c}"></span><span class="grow">${esc(S.l)} · ${list.length}</span></div><div class="tiny mute" style="margin:-4px 4px 6px">${esc(S.d)}</div>
-      <div class="ctiles">${list.map(clubTile).join('')}</div>`;
+    const list = cl.filter(c => tStat(teamOf(c, jg)) === S.k); if (!list.length) continue;
+    h += `<div class="sec"><span class="dot" style="background:${S.c}"></span><span class="grow">${esc(S.l)} · ${list.length}</span></div><div class="tiny mute" style="margin:-4px 4px 6px">${esc(S.d)} (${esc(uOf(jg))})</div>
+      <div class="ctiles">${list.map(c => clubTile(c, jg)).join('')}</div>`;
   }
   if (!cl.length) h += '<div class="empty">Keine Vereine für diese Auswahl.</div>';
   h += '</div>';
   return { title: 'Testspielplanung', html: h, fab: 'newClub' };
 }
-function clubTile(c) {
-  const n = contactsFor(c.name).length, L = LEVELS.find(l => l.k === (c.level || '')), st = clubStatus(c);
-  const g = Store.all('game').filter(x => !x.cancelled && x.date >= D.today() && sameClub(x.opponent, c.name)).sort(byDate)[0];
-  return `<div class="ctile" data-a="openClub" data-id="${esc(c.id)}" style="--lc:${LVC[c.level || '']}">
-    <div class="row" style="gap:6px"><span class="lvb">${esc(c.level || '–')}</span>${n ? `<span class="tiny mute">${icon('phone', 'mini')}${n}</span>` : ''}${c.result ? `<span class="tiny" style="margin-left:auto;font-weight:700">${esc(c.result)}</span>` : ''}</div>
-    <div class="cn">${esc(c.name)}</div><div class="cp">${g ? `<b class="cgame">${icon('spiele', 'mini')}${D.short(g.date)}</b> ` : ''}${esc(c.stadt || c.kreis || L?.l || '')}</div>
-    <div class="cflags">${TSTATUS.map(S => `<button class="flagbtn st-${S.k} ${st === S.k ? 'on' : ''}" style="--sc:${S.c}" data-a="clubSt" data-id="${esc(c.id)}" data-v="${S.k}">${esc(S.s)}</button>`).join('')}</div></div>`;
+function clubTile(c, jg = curJg()) {
+  const t = teamOf(c, jg), lvl = t.level || '', st = tStat(t), n = contactsFor(c.name).filter(x => x.phone && String(x.jahrgang || '') === jg).length;
+  const gs = gamesVs(c, jg), g = gs.find(x => x.date >= D.today()), played = gs.filter(x => x.date < D.today()).length;
+  return `<div class="ctile" data-a="openClub" data-id="${esc(c.id)}" style="--lc:${LVC[lvl]}">
+    <div class="row" style="gap:6px"><span class="lvb">${esc(lvl || '–')}</span>${n ? `<span class="tiny mute">${icon('phone', 'mini')}${n}</span>` : ''}${t.result ? `<span class="tiny" style="margin-left:auto;font-weight:700">${esc(t.result)}</span>` : played ? `<span class="tiny mute" style="margin-left:auto">${played}× gespielt</span>` : ''}</div>
+    <div class="cn">${esc(c.name)}</div><div class="cp">${g ? `<b class="cgame">${icon('spiele', 'mini')}${D.short(g.date)}</b> ` : ''}${esc(clubPlace(c) || c.kreis || '')}</div>
+    <div class="cflags">${TSTATUS.map(S => `<button class="flagbtn st-${S.k} ${st === S.k ? 'on' : ''}" style="--sc:${S.c}" data-a="clubSt" data-id="${esc(c.id)}" data-jg="${jg}" data-v="${S.k}">${esc(S.s)}</button>`).join('')}</div></div>`;
 }
-// Vollständigkeit eines Vereins
+// Vollständigkeit eines Vereins (Ort-Angaben + mindestens eine Nummer)
 function clubMissing(c) {
   const m = [], cs = contactsFor(c.name);
-  if (!c.level) m.push('Niveau'); if (!cs.some(x => x.phone)) m.push('Nummer'); if (!c.trainer && !cs.length) m.push('Trainer');
-  if (!c.bundesland) m.push('Bundesland'); if (!c.verband) m.push('Verband'); if (!c.kreis) m.push('Kreis'); if (!c.stadt) m.push('Stadt');
+  if (!cs.some(x => x.phone)) m.push('Nummer');
+  if (!c.stadt) m.push('Stadt'); if (!c.kreis) m.push('Kreis'); if (!c.verband) m.push('Verband'); if (!c.bundesland) m.push('Bundesland');
   return m;
 }
 function viewVereine() {
-  const f = UI.vereine || (UI.vereine = { q: '', inc: false });
-  let cl = Store.all('club').sort(byName);
+  const f = UI.vereine || (UI.vereine = { q: '', inc: false }), jg = curJg();
+  let cl = Store.all('club').sort(byClubKey);
   const incAll = cl.filter(c => clubMissing(c).length).length;
-  if (f.q) cl = cl.filter(c => (c.name + ' ' + c.stadt + ' ' + c.kreis).toLowerCase().includes(f.q));
+  if (f.q) cl = cl.filter(c => [c.name, c.stadt, c.kreis, c.verband].join(' ').toLowerCase().includes(f.q));
   if (f.inc) cl = cl.filter(c => clubMissing(c).length);
-  let h = `<input class="search" type="search" placeholder="Verein suchen…" value="${esc(f.q)}" data-a="vQ"><div id="results">
+  let h = `<div class="jgbar"><span class="grow tiny mute">Niveau für <b>${esc(jgL(jg))}</b></span>${jgPicker(jg, 'setJg')}</div>
+    <input class="search" type="search" placeholder="Verein, Stadt, Kreis suchen…" value="${esc(f.q)}" data-a="vQ"><div id="results">
     <div class="chips"><button class="chip ${f.inc ? '' : 'on'}" data-a="vInc" data-v="0">Alle (${Store.all('club').length})</button><button class="chip ${f.inc ? 'on' : ''}" data-a="vInc" data-v="1">Unvollständig (${incAll})</button></div>`;
   let letter = null, open = false;
   for (const c of cl) {
-    let nm = c.name || '?'; for (let k = 0; k < 3; k++) nm = nm.replace(/^(1\.|FC|SC|SV|TuS|VfL|VfB|SG|TSV|JSG|JFS|SSV|SpVgg\.?|Spfr|CfB|SuS|DSC|FV|JFV|TSC|SpVg)\s+/i, '');
-    const L = nm[0].toUpperCase();
-    if (L !== letter) { if (open) h += '</div>'; h += sec(L) + '<div class="card list">'; letter = L; open = true; }
-    const miss = clubMissing(c);
-    h += `<div class="li" data-a="openClub" data-id="${esc(c.id)}"><span class="lvb" style="--lc:${LVC[c.level || '']};background:${LVC[c.level || '']}">${esc(c.level || '–')}</span>
-      <div class="grow"><div class="t ell">${esc(c.name)}</div><div class="s ell">${esc([c.stadt, c.kreis, c.verband].filter(Boolean).join(' · ') || '–')}</div>
-      ${miss.length ? `<div class="missing">fehlt: ${esc(miss.join(', '))}</div>` : ''}</div>${miss.length ? `<span class="nbadge static" title="${miss.length} Angaben fehlen">${miss.length}</span>` : `<span class="okmark">✓</span>`}</div>`;
+    const k = clubSortKey(c), L = /[a-zäöü]/i.test(k[0]) ? k[0].toUpperCase().replace('Ä', 'A').replace('Ö', 'O').replace('Ü', 'U') : '#';
+    if (L !== letter) { if (open) h += '</div>'; h += sec(L) + '<div class="card list cl-list">'; letter = L; open = true; }
+    const miss = clubMissing(c), lvl = teamOf(c, jg).level || '';
+    h += `<div class="li cl" data-a="openClub" data-id="${esc(c.id)}"><span class="lvb" style="background:${LVC[lvl]}">${esc(lvl || '–')}</span>
+      <div class="grow"><div class="t ell">${esc(c.name)}</div><div class="s ell">${esc(clubPlace(c) || c.kreis || '–')}</div></div>${miss.length ? `<span class="nbadge static" title="fehlt: ${esc(miss.join(', '))}">${miss.length}</span>` : ''}</div>`;
   }
   if (open) h += '</div>';
   if (!cl.length) h += '<div class="empty">Keine Vereine gefunden.</div>';
@@ -2204,25 +2226,56 @@ const Undo = {
   },
   btn() { const b = $('#undo'); if (b) b.disabled = !this.stack.length; },
 };
-function clubDetail(id) {
+function clubDetail(id, jg) {
   const c = Store.get(id); if (!c) return;
-  const contacts = contactsFor(c.name), games = Store.all('game').filter(g => sameClub(g.opponent, c.name) || normC(g.opponent) === normC(c.name)).sort(byDate);
-  const miss = clubMissing(c);
-  const rows = [['Status', TSTATUS.find(x => x.k === clubStatus(c))?.l], ['Fehlt noch', miss.join(', ')], ['Niveau', LEVELS.find(l => l.k === c.level)?.l], ['Jahrgang', c.jahrgang], ['Stadt', c.stadt], ['Kreis', c.kreis], ['Verband', c.verband], ['Bundesland', c.bundesland], ['Trainer', c.trainer], ['Ergebnis / Termin', c.result], ['Notiz', c.note]].filter(x => x[1]);
-  Sheet.open(c.name, `<dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-    <div class="sub" style="margin-top:14px">Kontakte</div>${contacts.length ? `<div class="card list" style="margin:0">${contacts.map(contactRow).join('')}</div>` : '<div class="tiny mute">Kein Kontakt zu diesem Verein gespeichert.</div>'}
-    <div class="sub" style="margin-top:14px">Spiele gegen diesen Verein</div>${games.length ? `<div class="card list" style="margin:0">${games.map(gameLine).join('')}</div>` : '<div class="tiny mute">Noch keins eingetragen.</div>'}`,
-    `<button class="btn" data-a="editClub" data-id="${esc(id)}">${icon('edit')} Bearbeiten</button><button class="btn primary" data-a="clubToGame" data-id="${esc(id)}">Als Spiel eintragen</button>`);
+  jg = jg || curJg();
+  const t = teamOf(c, jg), st = tStat(t), L = LEVELS.find(l => l.k === (t.level || '')), miss = clubMissing(c);
+  const allC = contactsFor(c.name), cs = allC.filter(x => String(x.jahrgang || '') === jg), other = allC.filter(x => String(x.jahrgang || '') !== jg);
+  const games = gamesVs(c, jg), otherG = gamesVs(c).filter(g => gameJg(g) !== jg);
+  const list = rows => `<div class="card list" style="margin:0">${rows.join('')}</div>`;
+  const b = `<div class="cd-loc"><b>${esc(clubPlace(c) || 'Ort noch nicht eingetragen')}</b><span>${esc([c.kreis && 'Kreis ' + c.kreis, c.bundesland].filter(Boolean).join(' · '))}</span>${miss.length ? `<span class="missing">fehlt: ${esc(miss.join(', '))}</span>` : ''}</div>
+    ${jgOvals(c, jg, 'clubJg', `data-id="${esc(id)}"`)}
+    <div class="card cd-team" style="--lc:${LVC[t.level || '']}">
+      <div class="row"><span class="lvb big">${esc(L && L.k ? L.l : 'Niveau offen')}</span><span class="grow"></span><b class="small">${esc(jgL(jg))}</b></div>
+      <div class="cflags cd-st">${TSTATUS.map(S => `<button class="flagbtn st-${S.k} ${st === S.k ? 'on' : ''}" style="--sc:${S.c}" data-a="clubSt" data-id="${esc(id)}" data-jg="${jg}" data-v="${S.k}">${esc(S.l)}</button>`).join('')}</div>
+      ${t.result || t.trainer ? `<dl class="kv" style="margin-top:10px">${t.trainer ? `<dt>Trainer</dt><dd>${esc(t.trainer)}</dd>` : ''}${t.result ? `<dt>Ergebnis / Termin</dt><dd>${esc(t.result)}</dd>` : ''}</dl>` : ''}</div>
+    <div class="sub" style="margin-top:14px">Kontakte ${esc(uOf(jg))}</div>${cs.length ? list(cs.map(contactRow)) : `<div class="tiny mute">Kein Kontakt für ${esc(jgL(jg))} gespeichert.</div>`}
+    ${other.length ? `<div class="sub" style="margin-top:14px">Weitere Kontakte im Verein</div>${list(other.map(contactRow))}` : ''}
+    <div class="sub" style="margin-top:14px">Spiele gegen die ${esc(uOf(jg))}</div>${games.length ? list(games.map(gameLine)) : `<div class="tiny mute">Noch keins gegen ${esc(jgL(jg))}.</div>`}
+    ${otherG.length ? `<div class="tiny mute" style="margin-top:6px">Gegen andere Jahrgänge: ${otherG.map(g => esc(uOf(gameJg(g)) + ' am ' + D.short(g.date))).join(' · ')}</div>` : ''}
+    ${c.note ? `<div class="sub" style="margin-top:14px">Notiz</div><div class="small" style="white-space:pre-wrap">${esc(c.note)}</div>` : ''}`;
+  Sheet.open(c.name, b, `<button class="btn" data-a="editClub" data-id="${esc(id)}" data-jg="${jg}">${icon('edit')} Bearbeiten</button><button class="btn primary" data-a="clubToGame" data-id="${esc(id)}" data-jg="${jg}">Als Spiel eintragen</button>`);
+  Sheet.kind = 'club:' + id;
 }
-function clubForm(c = {}, isNew) {
+let CLUBFORM = null;
+const CLUB_F = ['name', 'stadt', 'kreis', 'verband', 'bundesland', 'note'], TEAM_F = ['level', 'status', 'result', 'trainer'];
+function clubFormCollect(v) {
+  const F = CLUBFORM; for (const k of CLUB_F) if (k in v) F.d.club[k] = v[k];
+  F.d.teams[F.jg] = { ...(F.d.teams[F.jg] || {}), ...Object.fromEntries(TEAM_F.map(k => [k, v[k] ?? ''])) };
+}
+function clubForm(c = {}, isNew, jg, draft) {
+  jg = jg || curJg();
+  const d = draft || { club: Object.fromEntries(CLUB_F.map(k => [k, c[k] || ''])), teams: Object.fromEntries(JGS.map(j => [j, { ...teamOf(c, j) }])) };
+  const t = d.teams[jg] || {};
+  CLUBFORM = { c, isNew, jg, d };
+  const shown = { ...c, teams: d.teams, name: d.club.name || c.name };
   openForm({
-    title: isNew ? 'Neuer Verein' : 'Verein bearbeiten', value: { jahrgang: '2013', ...c, status: clubStatus(c) },
-    fields: [{ k: 'name', l: 'Verein', auto: isNew }, { k: 'level', l: 'Niveau', t: 'seg', opts: LEVELS.map(l => [l.k, l.l]) },
-      [{ k: 'stadt', l: 'Stadt' }, { k: 'kreis', l: 'Kreis' }], [{ k: 'verband', l: 'Verband' }, { k: 'bundesland', l: 'Bundesland' }],
-      [{ k: 'jahrgang', l: 'Jahrgang (Team)' }, { k: 'result', l: 'Ergebnis / Termin' }], { k: 'trainer', l: 'Trainer' },
-      { k: 'status', l: 'Status', t: 'seg', opts: TSTATUS.map(x => [x.k, x.l]) },
-      { k: 'note', l: 'Notiz', t: 'textarea' }],
-    onSave: async v => { if (!v.name) return toast('Bitte einen Namen eingeben'); Object.assign(v, { done: v.status === 'fix', requested: v.status !== 'none', callback: false }); Store.put(c.id || uid('club'), 'club', { ...(c.id ? Store.data(c.id) : {}), ...v }); await Sheet.close(); render(); },
+    title: isNew ? 'Neuer Verein' : 'Verein bearbeiten',
+    top: `<div class="f"><label>Über welchen Jahrgang reden wir?</label>${jgOvals(shown, jg, 'clubFormJg')}</div>`,
+    value: { ...d.club, level: t.level || '', status: tStat(t), result: t.result || '', trainer: t.trainer || '' },
+    fields: [{ k: 'level', l: `Niveau ${uOf(jg)}`, t: 'seg', opts: LEVELS.map(l => [l.k, l.k || '–']) },
+      { k: 'status', l: `Status ${uOf(jg)}`, t: 'seg', opts: TSTATUS.map(x => [x.k, x.l]) },
+      [{ k: 'trainer', l: `Trainer ${uOf(jg)}` }, { k: 'result', l: 'Ergebnis / Termin' }],
+      { k: 'name', l: 'Verein', auto: isNew }, [{ k: 'stadt', l: 'Stadt' }, { k: 'kreis', l: 'Kreis' }], [{ k: 'verband', l: 'Verband' }, { k: 'bundesland', l: 'Bundesland' }],
+      { k: 'note', l: 'Notiz (Verein)', t: 'textarea' }],
+    onSave: async v => {
+      clubFormCollect(v); const F = CLUBFORM;
+      if (!F.d.club.name) return toast('Bitte einen Namen eingeben');
+      const teams = Object.fromEntries(Object.entries(F.d.teams).filter(([, x]) => x && (x.level || x.result || x.trainer || (x.status && x.status !== 'none'))));
+      const id = c.id || uid('club');
+      Store.put(id, 'club', { ...(c.id ? Store.data(c.id) : {}), ...F.d.club, teams });
+      await Sheet.close(); render(); if (c.id) clubDetail(id, F.jg);
+    },
     onDelete: isNew ? null : async () => { if (!confirmDel(c.name)) return; Store.remove(c.id); await Sheet.close(); render(); },
   });
 }
@@ -3182,7 +3235,7 @@ const A = {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast('Bild heruntergeladen');
   },
   undo: () => Undo.undo(),
-  clubSt: (el, ev) => { ev.stopPropagation(); const v = el.dataset.v; Store.patch(el.dataset.id, 'club', { status: v, done: v === 'fix', requested: v !== 'none', callback: false }); render(); },
+  clubSt: (el, ev) => { ev.stopPropagation(); const id = el.dataset.id, jg = el.dataset.jg || curJg(); setTeam(id, jg, { status: el.dataset.v }); render(); if (Sheet.kind === 'club:' + id) clubDetail(id, jg); },
   vInc: el => { UI.vereine.inc = el.dataset.v === '1'; render(); },
   blkMove: el => { const { week: k, day: d } = el.dataset, i = +el.dataset.b, j = i + +el.dataset.d, bl = blocksCopy(k, d); if (j < 0 || j >= bl.length) return; [bl[i], bl[j]] = [bl[j], bl[i]]; saveBlocks(k, d, bl); render(); },
   blkDel: el => { const { week: k, day: d } = el.dataset, bl = blocksCopy(k, d); bl.splice(+el.dataset.b, 1); saveBlocks(k, d, bl); render(); },
@@ -3245,10 +3298,13 @@ const A = {
   tSt: el => { UI.tests.st = el.dataset.v; render(); },
   clubFlag: (el, ev) => { ev.stopPropagation(); const c = Store.data(el.dataset.id), f = el.dataset.f; Store.patch(el.dataset.id, 'club', { [f]: !c[f] }); render(); },
   openClub: el => clubDetail(el.dataset.id),
+  clubJg: el => { UI.jg = el.dataset.v; clubDetail(el.dataset.id, el.dataset.v); render(); },
+  setJg: el => { UI.jg = el.dataset.v; render(); },
+  clubFormJg: el => { const F = CLUBFORM; if (!F) return; clubFormCollect(readForm()); clubForm(F.c, F.isNew, el.dataset.v, F.d); },
   newClub: () => clubForm({}, true),
-  editClub: el => clubForm(Store.get(el.dataset.id)),
+  editClub: el => clubForm(Store.get(el.dataset.id), false, el.dataset.jg || curJg()),
   clubFromGame: el => { const g = Store.get(el.dataset.id); clubForm({ name: shortOpp(g.opponent), done: true, result: D.short(g.date) }, true); },
-  clubToGame: async el => { const c = Store.get(el.dataset.id); await Sheet.close(); gameForm({ opponent: c.name, type: 'Test', date: D.today() }, true); },
+  clubToGame: async el => { const c = Store.get(el.dataset.id); await Sheet.close(); gameForm({ opponent: c.name, type: 'Test', date: D.today(), oppJg: el.dataset.jg || curJg() }, true); },
   // Kontakte
   newContact: () => contactForm({}, true),
   cJg: el => { UI.contacts.jg = el.dataset.v; render(); },

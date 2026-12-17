@@ -1280,3 +1280,29 @@ i.bz.orange{background:color-mix(in srgb,#d97706 20%,var(--card))}
 .pw.now{background:var(--accentSoft);border-radius:10px;margin:0 -6px;padding-left:6px;padding-right:6px}
 .pw-sqs{flex-wrap:wrap;max-width:132px}
 @media (prefers-color-scheme:dark){.pw.hol .pw-mid .tiny{color:#5fc4dc}}
+
+/* ── 2.9: Vereine & Gegner-Teams je Jahrgang ── */
+.jgbar{display:flex;align-items:center;gap:8px;margin:0 2px 8px}
+.jgpick{display:inline-flex;flex:none;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:2px;gap:1px}
+.jgpick button{border:0;background:none;border-radius:999px;padding:4px 7px;font-size:11.5px;font-weight:800;color:var(--mute);cursor:pointer;line-height:1.2}
+.jgpick button.on{background:var(--accent);color:#fff}
+.jgovals{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.jgo{display:inline-flex;align-items:center;gap:5px;border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:5px 10px 5px 9px;cursor:pointer;color:var(--ink);font:inherit}
+.jgo b{font-size:13px;font-weight:800}
+.jgo small{font-size:10.5px;color:var(--mute)}
+.jgo i{font-style:normal;font-size:10px;font-weight:800;color:#fff;background:var(--lc);border-radius:6px;padding:1px 5px}
+.jgo em{font-style:normal;font-size:12px;line-height:1}
+.jgo.on{border-color:var(--lc);box-shadow:inset 0 0 0 1.5px var(--lc);background:color-mix(in srgb,var(--lc) 12%,var(--card))}
+.cd-loc{display:flex;flex-direction:column;gap:2px}
+.cd-loc b{font-size:16px}
+.cd-loc span{font-size:12.5px;color:var(--mute)}
+.cd-loc .missing{color:#c62828;font-size:11.5px}
+.cd-team{border-left:5px solid var(--lc);padding:10px 12px;margin:0}
+.lvb.big{background:var(--lc);color:#fff;font-weight:800;border-radius:8px;padding:4px 10px;font-size:13px}
+.cd-st{margin-top:10px}
+.cd-st .flagbtn{font-size:11.5px;padding:7px 0}
+.cl-list{padding-top:2px;padding-bottom:2px}
+.li.cl{padding:5px 2px;gap:8px}
+.li.cl .t{font-size:14px;line-height:1.25}
+.li.cl .s{font-size:11.5px;margin-top:0;line-height:1.25}
+.li.cl .lvb{min-width:38px;font-size:10px;padding:2px 5px}
