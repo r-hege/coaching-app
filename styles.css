@@ -1263,3 +1263,20 @@ i.bz.orange{background:color-mix(in srgb,#d97706 20%,var(--card))}
 #lightbox img{max-width:100%;max-height:100%;object-fit:contain;touch-action:pinch-zoom}
 #lightbox .lbx{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:20px;cursor:pointer}
 .sheet-body .err{color:var(--danger);font-size:14px;margin:8px 0;font-weight:600}
+
+/* ───── Version 2.7: Periodisierungsplan statt Kalender ───── */
+.pmonth{display:flex;align-items:baseline;gap:8px;margin:14px 6px 6px;font-size:15px}
+.pmonth b{font-weight:850}
+.pmonth span{font-size:12px;color:var(--mute);font-weight:650}
+.pmeso+.pmonth{margin-top:6px}
+.pw-sq.ev{background:#c2410c;border-color:#c2410c;color:#fff}
+.pleg{margin:10px 0 0}
+.pleg .pw-sq{width:22px;height:20px;font-size:8.5px}
+.pleg .pwg{font-size:10px;padding:1px 6px;cursor:default}
+.pwg.q.alt{border-color:#dc2626;color:#dc2626}
+.pw.pastw{opacity:.6}
+.pw.hol .pw-mid .tiny{color:#0e7490;font-weight:800}
+.pw.hol{background:repeating-linear-gradient(135deg,color-mix(in srgb,#0891b2 8%,transparent) 0 6px,transparent 6px 12px);border-radius:10px}
+.pw.now{background:var(--accentSoft);border-radius:10px;margin:0 -6px;padding-left:6px;padding-right:6px}
+.pw-sqs{flex-wrap:wrap;max-width:132px}
+@media (prefers-color-scheme:dark){.pw.hol .pw-mid .tiny{color:#5fc4dc}}

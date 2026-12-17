@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '2.6';
+const VERSION = '2.7';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -648,17 +648,17 @@ function viewSaison(parts) {
   if (parts[0] === 'phase') return viewPhase(parts[1]);
   if (parts[0] === 'woche') return viewWeek(parts[1]);
   if (!phases().length) return { title: 'Saison', html: emptyState() };
-  const sub = parts[0] === 'kalender' ? 'kalender' : parts[0] === 'spiele' ? 'spiele' : 'zyklen';
+  const sub = ['kalender', 'periodisierung'].includes(parts[0]) ? 'periodisierung' : parts[0] === 'spiele' ? 'spiele' : 'zyklen';
   const t = D.today(), cur = phaseAt(t), nxt = nextPhase(t), wk = D.week(t);
   let h = seasonTimeline(t);
-  h += `<div class="seg stick">${[['zyklen', 'Zyklen'], ['spiele', 'Spiele'], ['kalender', 'Kalender']].map(([v, l]) => `<button class="${sub === v ? 'on' : ''}" data-a="open" data-h="#/saison/${v}">${l}</button>`).join('')}</div>`;
+  h += `<div class="seg stick">${[['zyklen', 'Zyklen'], ['spiele', 'Spiele'], ['periodisierung', 'Periodisierung']].map(([v, l]) => `<button class="${sub === v ? 'on' : ''}" data-a="open" data-h="#/saison/${v}">${l}</button>`).join('')}</div>`;
   if (sub === 'spiele') {
     const inner = parts[1] === 'tests' ? viewTests(parts.slice(2)) : viewSpiele([]);
     return { title: 'Saison', html: h + inner.html };
   }
-  if (sub === 'kalender') {
-    h += calView();
-    setTimeout(() => { const n = document.getElementById('cw-now'); if (n && !calView._done) { calView._done = true; n.scrollIntoView({ block: 'center' }); } }, 30);
+  if (sub === 'periodisierung') {
+    h += periodView();
+    setTimeout(() => { const n = document.getElementById('pw-now'); if (n && !periodView._done) { periodView._done = true; n.scrollIntoView({ block: 'center' }); } }, 30);
     return { title: 'Saison', html: h };
   }
   h += seasonHead(t, cur, nxt);
@@ -1526,29 +1526,46 @@ function distBar(keys) {
   return `<div class="distbar">${ks.map(k => `<i style="width:${cnt[k] / total * 100}%;background:${GP[k].c}"></i>`).join('')}</div>
     <div class="legend">${ks.map(k => `<span><span class="dot" style="background:${GP[k].c};width:8px;height:8px"></span> ${esc(GP[k].s)} ${cnt[k]}× · ${Math.round(cnt[k] / total * 100)}%</span>`).join('')}</div>`;
 }
+// Periodisierungsplan: alle Wochen der Saison, gegliedert nach Monaten (Monat = Monat des Montags) und Saisonphasen.
+// Pro Woche: Schwerpunkt, KW, nur die Tage mit Termin (Training ohne Absagen, Zusatztraining, Events), rechts Spiele/??? als Ovale.
 function periodView() {
-  const ps = phases(), curKey = D.week(D.today()).key;
+  const ps = phases(), t = D.today(), curKey = D.week(t).key;
   if (!ps.length) return '<div class="empty">Noch keine Saisonphasen angelegt.</div>';
-  const allKeys = [...new Set(ps.flatMap(p => weeksOf(p).map(w => w.key)))];
+  const allKeys = [...new Set(ps.flatMap(p => weeksOf(p).map(w => w.key)))], hols = holidays(), sl = slots();
+  const games = Store.all('game'), alts = games.filter(g => g.alt && !g.cancelled);
   let h = `<div class="card"><h3>Schwerpunkte der ganzen Saison</h3>${distBar(allKeys)}
-    <div class="tiny mute" style="margin-top:6px">Schwerpunkt antippen, um ihn für die Woche festzulegen. Die Woche selbst antippen, um das Training zu planen.</div></div>`;
-  for (const p of ps) {
-    const ws = weeksOf(p);
-    h += `<div class="pmeso" style="--pc:${PHC[p.type]}"><div class="pm-h"><b>${MAKRO[p.makro]} · ${esc(p.label)}</b> <span>${D.short(p.start)}–${D.short(p.end)}</span></div>${distBar(ws.map(w => w.key))}</div>`;
-    h += `<div class="card list pweeks">`;
-    for (const w of ws) {
-      const ph = GP[weekData(w.key).phase], games = weekGames(w.key), wdd = weekData(w.key).days || {}, qs = slots().filter(x => x.date >= w.monday && x.date <= D.add(w.monday, 6));
-      const sq = weekDays(w.key).map(d => { const date = D.add(w.monday, d - 1), r = RATE[(wdd[d] || {}).rating];
-        return `<i class="pw-sq ${r ? 'r' : date < D.today() ? 'past' : ''}" style="${r ? `--rc:${r.c}` : ''}" title="${WD[d]} ${D.short(date)}${r ? ' · Bewertung ' + wdd[d].rating + '/5' : ''}">${WD[d].slice(0, 2)}</i>`; }).join('');
-      h += `<div class="pw ${w.key === curKey ? 'now' : ''}" ${w.key === curKey ? 'id="pw-now"' : ''}>
-        <button class="pw-ph ${ph ? 'set' : ''}" style="--c:${ph ? ph.c : 'var(--line)'}" data-a="phasePick" data-week="${w.key}" aria-label="Schwerpunkt wählen">${ph ? esc(ph.s) : '+'}</button>
-        <div class="grow pw-mid" data-a="open" data-h="#/training/woche/${w.key}"><div class="pw-kw">KW ${w.week}</div><div class="tiny mute">${D.short(w.monday)}–${D.short(D.add(w.monday, 6))}</div></div>
-        <div class="pw-sqs" data-a="open" data-h="#/training/woche/${w.key}">${sq}</div>
-        <div class="pw-games">${[...games.map(g => ({ d: g.date, g })), ...qs.map(q => ({ d: q.date, q }))].sort((a, b) => a.d.localeCompare(b.d)).map(x => { if (x.q) return `<span class="pwg q" data-a="open" data-h="#/tests/termine" title="Offener Testspieltermin ${D.short(x.d)}">???</span>`;
-          const g = x.g, o = outcome(g); return `<span class="pwg ${o ? 'o' + o : ''} ${g.cancelled ? 'cx' : ''}" data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}" title="${esc(g.opponent)} · ${D.long(g.date)}">${esc(shortOpp(g.opponent))}</span>`; }).join('')}</div></div>`;
-    }
-    h += `</div>`;
+    <div class="calleg pleg"><span><i class="pw-sq tr">Di</i> Training</span><span><i class="pw-sq ev">Mo</i> Event</span><span><i class="pwg q">???</i> Spiel offen</span>
+    <button class="ferbtn ${FERIEN.on ? 'on' : ''}" data-a="ferienMode">${FERIEN.on ? '✓ Fertig' : '+ Ferien'}</button></div>
+    ${FERIEN.on ? '<div class="ferhint">KW antippen = ganze Woche Ferien an/aus. Danach „Fertig“.</div>' : ''}</div>`;
+  let lastP = null, lastM = null, m = D.week(ps[0].start).monday, open = false;
+  const close = () => { if (open) { h += '</div>'; open = false; } };
+  while (m <= ps[ps.length - 1].end) {
+    const w = D.week(m), wd = weekData(w.key), ph = GP[wd.phase], p = phaseAt(m) || phaseAt(D.add(m, 6)), sun = D.add(m, 6), mon = +m.slice(5, 7) - 1;
+    if (p && (!lastP || p.id !== lastP.id)) { close(); h += `<div class="pmeso" style="--pc:${PHC[p.type]}"><div class="pm-h"><b>${MAKRO[p.makro]} · ${esc(p.label)}</b> <span>${D.short(p.start)}–${D.short(p.end)}</span></div>${distBar(weeksOf(p).map(x => x.key))}</div>`; lastP = p; }
+    if (mon !== lastM) { close(); h += `<div class="pmonth"><b>${MONTHS[mon]}</b> <span>ab KW ${w.week}</span></div>`; lastM = mon; }
+    if (!open) { h += `<div class="card list pweeks">`; open = true; }
+    const wdd = wd.days || {}, evs = weekEvents(w.key), items = [];
+    for (const d of weekDays(w.key)) { const dd = wdd[d] || {}; if (dd.cancelled || !p) continue; items.push({ d, k: 'tr', r: RATE[dd.rating], rating: dd.rating }); }
+    for (const e of evs) items.push({ d: e.d, k: 'ev', title: e.title });
+    items.sort((x, y) => x.d - y.d || (x.k === 'tr' ? -1 : 1));
+    const sq = items.map(x => { const date = D.add(m, x.d - 1);
+      return x.k === 'ev' ? `<i class="pw-sq ev" title="${WD[x.d]} ${D.short(date)} · ${esc(x.title)}">${WD[x.d].slice(0, 2)}</i>`
+        : `<i class="pw-sq tr ${x.r ? 'r' : date < t ? 'past' : ''}" style="${x.r ? `--rc:${x.r.c}` : ''}" title="${WD[x.d]} ${D.short(date)}${x.r ? ' · Bewertung ' + x.rating + '/5' : ''}">${WD[x.d].slice(0, 2)}</i>`; }).join('');
+    const ovals = [...games.filter(g => g.date >= m && g.date <= sun).map(g => ({ d: g.date, g })), ...sl.filter(x => x.date >= m && x.date <= sun).map(q => ({ d: q.date, q })),
+      ...alts.filter(g => g.alt >= m && g.alt <= sun).map(g => ({ d: g.alt, alt: g }))].sort((a, b) => a.d.localeCompare(b.d)).map(x => {
+      if (x.q) return `<span class="pwg q" data-a="open" data-h="#/saison/spiele/tests/termine" title="Offener Termin ${D.wd(x.d)} ${D.short(x.d)}">???</span>`;
+      if (x.alt) return `<span class="pwg q alt" data-a="open" data-h="${gameHref(x.alt)}" title="Spieltag evtl. ${D.wd(x.d)} ${D.short(x.d)}">?</span>`;
+      const g = x.g, o = outcome(g), q = /offen|\?\?\?/i.test(g.opponent || '');
+      return `<span class="pwg ${q ? 'q' : o ? 'o' + o : ''} ${g.cancelled ? 'cx' : ''}" data-a="open" data-h="${gameHref(g)}" title="${esc(g.opponent)} · ${D.long(g.date)}${hasRes(g) ? ' · ' + esc(resText(g)) : ''}">${q ? '???' : esc(shortOpp(g.opponent))}</span>`; }).join('');
+    const hol = hols[w.key];
+    h += `<div class="pw ${w.key === curKey ? 'now' : ''} ${sun < t ? 'pastw' : ''} ${hol ? 'hol' : ''}" ${w.key === curKey ? 'id="pw-now"' : ''}>
+      <button class="pw-ph ${ph ? 'set' : ''}" style="--c:${ph ? ph.c : 'var(--line)'}" data-a="phasePick" data-week="${w.key}" aria-label="Schwerpunkt wählen">${ph ? esc(ph.s) : '+'}</button>
+      <div class="pw-mid" ${FERIEN.on ? `data-a="ferienWeek" data-week="${w.key}"` : `data-a="open" data-h="#/training/woche/${w.key}"`}><div class="pw-kw">KW ${w.week}</div><div class="tiny mute">${hol ? 'Ferien' : D.short(m) + '–' + D.short(sun)}</div></div>
+      <div class="pw-sqs" data-a="open" data-h="#/training/woche/${w.key}">${sq || '<span class="tiny mute">–</span>'}</div>
+      <div class="pw-games">${ovals}</div></div>`;
+    m = D.add(m, 7);
   }
+  close();
   return h;
 }
 // Lexikon: Mannschaftstaktik · Individualtaktik & -technik · Athletik
