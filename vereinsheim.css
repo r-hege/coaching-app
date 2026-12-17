@@ -1,4 +1,4 @@
-/* Vereinsheim-Modus (Laptop) – Platzhalter-Szenen, später ersetzt durch Bilder/Clips aus Google Flow */
+/* Vereinsheim-Modus (Laptop) – Außen als Platzhalter, Räume als Rundumbilder (vh/*.jpg) */
 :root{--red:#d32f2f;--red2:#ff5a4f;--ink:#f4f1f6;--mute:#a59fb0;--bg:#0e0c11;--glass:rgba(255,255,255,.07);--line:rgba(255,255,255,.12);
   --sky1:#7fb3e6;--sky2:#d9ecfa;--grass1:#4f9a45;--grass2:#2f6f2c;--win:#bfe3ff;--dim:0}
 body.abend{--sky1:#2b2f6b;--sky2:#f08a5d;--grass1:#3b6f37;--grass2:#1f4a1e;--win:#ffd9a0;--dim:.25}
@@ -79,3 +79,27 @@ button{font:inherit;color:inherit;cursor:pointer}
 #pframe{flex:1;border:0;width:100%;background:#fff}
 
 @media (prefers-reduced-motion: reduce){#room,#panel{animation:none}#hint::after{animation:none}}
+
+/* Rundumbild-Räume */
+body.inside{overflow:hidden}
+body.inside #spacer,body.inside #hint{display:none}
+#pano{position:fixed;inset:0;z-index:10;background:#000;cursor:grab;touch-action:none;outline:none}
+#pano[hidden]{display:none}
+#pano.drag{cursor:grabbing}#pano.hot{cursor:pointer}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;transition:opacity .3s}
+#gl.fade{opacity:0}
+.ptitle{position:absolute;left:6vw;bottom:9vh;pointer-events:none}
+.ptitle h2{margin:0;font-size:clamp(30px,4vw,56px);font-weight:900;text-transform:uppercase;line-height:.95;text-shadow:0 4px 24px rgba(0,0,0,.6)}
+.ptitle small{display:block;margin-top:6px;color:#eee;letter-spacing:.2em;text-transform:uppercase;font-size:11px;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+#tip{position:absolute;pointer-events:none;font-size:13px;font-weight:700;color:#fff;background:rgba(0,0,0,.78);padding:5px 10px;border-radius:8px;transform:translate(-50%,-160%);white-space:nowrap}
+#tip[hidden]{display:none}
+.phint{position:absolute;right:120px;bottom:22px;font-size:12px;color:#ddd;background:rgba(0,0,0,.55);padding:6px 10px;border-radius:8px;pointer-events:none}
+.zoom{position:absolute;right:22px;bottom:16px;display:flex;gap:6px}
+.zoom button{width:44px;height:44px;border-radius:10px;background:var(--glass);border:1px solid var(--line);font-size:20px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sr:focus-within{left:6vw;top:80px;width:auto;height:auto;clip:auto;display:flex;flex-wrap:wrap;gap:6px;max-width:70%}
+.sr button{background:#18161c;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
+#rooms button.flat{opacity:.6;border-style:dashed}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:50;background:rgba(15,13,18,.95);border:1px solid var(--line);border-left:4px solid var(--red);padding:10px 14px;border-radius:10px;font-size:14px}
+#toast[hidden]{display:none}
+@media (prefers-reduced-motion: reduce){#gl{transition:none}}

@@ -1,7 +1,10 @@
 'use strict';
-// Vereinsheim-Modus (Laptop): Scroll-Flug Außen → Foyer → Flur, Räume mit anklickbaren Gegenständen.
-// Jeder Gegenstand öffnet die normale App (index.html?embed=1#/…) in einem Fenster rechts – gleiche Daten, gleicher Login.
-// Stufe 1: Platzhalter-Grafiken. Später ersetzen Bilder und Flug-Clips aus Google Flow die Szenen; die Raumdaten bleiben.
+// Vereinsheim-Modus (Laptop), Stufe 2:
+// 1) Scrollen: Drohne fliegt auf den Glas-Turm zu und durch die Glastür ins Foyer (Platzhalter-Zeichnung, Flug-Clips kommen in Stufe 3).
+// 2) Ab dem Foyer wird geklickt: Räume mit Rundumbild (360°, Bilder aus Google Flow in vh/) – drehen mit zwei Fingern, Pfeiltasten oder Ziehen,
+//    zoomen mit zwei Fingern hoch/runter. Anklickbare Gegenstände leuchten (Aura im Shader). Treppen/Türen wechseln den Raum.
+// 3) Räume ohne Bild (noch) als einfache Ansicht mit Symbolen.
+// Jeder Gegenstand öffnet die normale App (index.html?embed=1#/…) im Fenster rechts – gleiche Daten, gleicher Login.
 const $ = s => document.querySelector(s);
 const W = 1600, H = 900;
 const setMode = m => { try { localStorage.setItem('ca_mode', m); } catch (_) { } };
@@ -9,7 +12,7 @@ setMode('heim');
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ───────── Symbole ─────────
+// ───────── Symbole (Räume ohne Bild) ─────────
 const IC = {
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h3M14 14h3M7 17h3"/>',
   chart: '<path d="M3 20h18"/><rect x="5" y="11" width="3" height="7"/><rect x="10.5" y="7" width="3" height="11"/><rect x="16" y="4" width="3" height="14"/>',
@@ -37,232 +40,296 @@ const IC = {
 };
 const svgIc = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k] || IC.door}</svg>`;
 
-// ───────── Räume (Lage siehe Grundriss im Whiteboard) ─────────
-// x/y = Position in % des Bildschirms. Später liegen die Punkte genau auf den Gegenständen im Raumbild.
-const ROOMS = {
-  buero: { name: 'Trainerbüro', kicker: 'Vor Kopf', text: 'Hier wird die Saison geplant.', back: 'flur',
-    items: [{ l: 'Wandkalender', s: 'Kalender', r: '#/saison/kalender', ic: 'calendar', x: 60, y: 36 },
-      { l: 'Saisonplan', s: 'Zyklen & Aufgaben', r: '#/saison/zyklen', ic: 'chart', x: 80, y: 36 },
-      { l: 'Ordner „Ziele“', s: 'Ziele & Ideen', r: '#/mehr/ziele', ic: 'folder', x: 24, y: 66 },
-      { l: 'Telefon', s: 'Kontakte', r: '#/mehr/kontakte', ic: 'phone', x: 44, y: 72 },
-      { l: 'Laptop', s: 'Testspielplanung', r: '#/saison/spiele/tests', ic: 'laptop', x: 66, y: 72 }] },
-  kabine: { name: 'Kabine', kicker: 'Rechts hinten', text: 'Kader, Aufstellung, Taktik. Von hier geht es in den Kraftraum, den Materialraum und durch den Tunnel ins Stadion.', back: 'flur',
-    items: [{ l: 'Spinde', s: 'Kader & Spielerkarten', r: '#/kader/liste', ic: 'locker', x: 60, y: 36 },
-      { l: 'Magnettafel', s: 'Kaderplanung (Tiers)', r: '#/kader/tiers', ic: 'magnet', x: 80, y: 36 },
-      { l: 'Taktiktafel', s: 'Malen & Teilen', r: '#/mehr/taktik', ic: 'tactic', x: 22, y: 70 },
-      { l: 'Trikotwand', s: 'Positionen', r: '#/kader/positionen', ic: 'shirt', x: 40, y: 74 },
-      { l: 'Kraftraum', door: 'kraft', x: 60, y: 74 },
-      { l: 'Materialraum', door: 'material', x: 74, y: 74 },
-      { l: 'Spielertunnel', door: 'stadion', x: 88, y: 74 }] },
-  scouting: { name: 'Scouting & Video', kicker: 'Links hinten', text: 'Gegner und Talente im Blick.', back: 'flur',
-    items: [{ l: 'Bildschirmwand', s: 'Scouting-Liste', r: '#/mehr/scouting', ic: 'screens', x: 64, y: 38 },
-      { l: 'Akten der Gegner', s: 'Vereine', r: '#/mehr/vereine', ic: 'files', x: 40, y: 70 },
-      { l: 'Beamer', s: 'Videoanalyse – kommt später', ic: 'projector', x: 70, y: 72, off: true }] },
-  trainerraum: { name: 'Trainerraum', kicker: 'Links, Mitte', text: 'Übungen, Wissen und die Trainingsplanung.', back: 'flur',
-    items: [{ l: 'Bücherregal', s: 'Übungen mit Bildern', r: '#/training/uebungen', ic: 'books', x: 24, y: 68 },
-      { l: 'Nachschlagewerk', s: 'Lexikon', r: '#/training/lexikon', ic: 'book', x: 44, y: 74 },
-      { l: 'Whiteboard', s: 'Trainingswoche', r: '#/training/woche', ic: 'whiteboard', x: 62, y: 38 },
-      { l: 'Wandplan', s: 'Periodisierung', r: '#/training/periodisierung', ic: 'chart', x: 82, y: 38 }] },
-  kraft: { name: 'Kraft- & Leistungsraum', kicker: 'Neben der Kabine', text: 'Athletik, Entwicklung und Einsatzzeiten.', back: 'kabine',
-    items: [{ l: 'Geräte', s: 'Athletik', r: '#/training/lexikon/athletik', ic: 'dumbbell', x: 30, y: 70 },
-      { l: 'Messstation', s: 'Spielerentwicklung', r: '#/mehr/ziele/entw', ic: 'gauge', x: 58, y: 40 },
-      { l: 'Stempeluhr', s: 'Einsatzzeiten', r: '#/kader/einsatz', ic: 'clock', x: 78, y: 40 }] },
-  material: { name: 'Materialraum', kicker: 'Neben der Kabine', text: 'Bälle, Hütchen, Leibchen – und was fehlt.', back: 'flur',
-    items: [{ l: 'Regale', s: 'Material & Einkaufsliste', r: '#/mehr/material', ic: 'shelf', x: 62, y: 46 }] },
-  stadion: { name: 'Stadion', kicker: 'Durch den Spielertunnel', text: 'Spiele, Ergebnisse und die Form.', back: 'kabine', pitch: true,
-    items: [{ l: 'Anzeigetafel', s: 'Spiele, Ergebnisse & Formkurve', r: '#/saison/spiele', ic: 'score', x: 66, y: 34 }] },
-  technik: { name: 'Technikraum', kicker: 'Links, beim Foyer', text: 'Einstellungen und Zugänge.', back: 'flur',
-    items: [{ l: 'Sicherungskasten', s: 'Einstellungen & Sicherung', r: '#/mehr/einstellungen', ic: 'fuse', x: 56, y: 40 },
-      { l: 'Schlüsselbrett', s: 'Zugang, Team & Abmelden', r: '#/mehr', ic: 'key', x: 76, y: 40 }] },
+// ───────── Räume mit Rundumbild ─────────
+// b = Rechteck im Bild [x0,y0,x1,y1] (Bild 2048×512), t = Name, s = was sich öffnet, r = App-Route, go = Raum
+const PANO = {
+  foyer: { n: 'Foyer', f: 'Erdgeschoss · Glas-Turm', yaw: -180, o: [
+    { b: [395, 133, 550, 225], t: 'Fernseher', s: 'Zur normalen App', app: true },
+    { b: [348, 236, 598, 355], t: 'Pokalvitrine', s: 'Turnier-Platzierungen – kommt noch' },
+    { b: [1570, 192, 1750, 318], t: 'Anzeigetafel', s: 'Zu erledigen & Als Nächstes', r: '#/heute' },
+    { b: [772, 240, 925, 395], t: 'Treppe links', s: 'Hoch in den Trainerraum', go: 'trainerraum' },
+    { b: [936, 188, 1110, 415], t: 'Große Treppe', s: 'Hoch ins Trainerbüro', go: 'buero' },
+    { b: [1120, 240, 1275, 395], t: 'Treppe rechts', s: 'Hoch zu Scouting & Video', go: 'scouting' },
+    { b: [695, 272, 718, 362], t: 'Tür zum Flur', s: 'Flur im Erdgeschoss', go: 'flur' },
+    { b: [1375, 42, 1530, 420], t: 'Glas-Aufzug', s: 'Direkt ins Trainerbüro', go: 'buero' }] },
+  buero: { n: 'Trainerbüro', f: '2. OG', yaw: -103, o: [
+    { b: [115, 150, 232, 420], t: 'Glastür zur Terrasse', s: 'Treppe runter zum Rasen', go: 'stadion' },
+    { b: [377, 150, 797, 365], t: 'Kaderwand', s: 'Kaderplanung (Tiers)', r: '#/kader/tiers' },
+    { b: [872, 138, 1005, 398], t: 'Bürotür', s: 'Zurück ins Foyer', go: 'foyer' },
+    { b: [1039, 190, 1301, 325], t: 'Ordner „Ziele“', s: 'Ziele & Ideen', r: '#/mehr/ziele' },
+    { b: [1331, 217, 1361, 298], t: 'Wandkalender', s: 'Periodisierungsplan', r: '#/saison/periodisierung' },
+    { b: [1389, 195, 1619, 315], t: 'Saisonplan', s: 'Zyklen & Aufgaben', r: '#/saison/zyklen' },
+    { b: [1168, 357, 1369, 433], t: 'Spielfeld-Modell', s: 'Positionen & Tiefe', r: '#/kader/positionen' },
+    { b: [1669, 332, 1737, 369], t: 'Laptop', s: 'Testspielplanung', r: '#/saison/spiele/tests' },
+    { b: [1739, 334, 1787, 361], t: 'Telefon', s: 'Kontakte', r: '#/mehr/kontakte' }] },
+  trainerraum: { n: 'Trainerraum', f: '1. OG links', yaw: -110, o: [
+    { b: [0, 50, 285, 480], t: 'Bücherregal', s: 'Lexikon', r: '#/training/lexikon' },
+    { b: [1940, 50, 2047, 480], t: 'Bücherregal', s: 'Lexikon', r: '#/training/lexikon' },
+    { b: [515, 140, 730, 378], t: 'Whiteboard', s: 'Trainingswoche', r: '#/training/woche' },
+    { b: [310, 168, 378, 250], t: 'B+', s: 'Übungen · eigener Ballbesitz', r: '#/training/uebungen' },
+    { b: [405, 160, 490, 247], t: 'B−', s: 'Übungen · gegnerischer Ballbesitz', r: '#/training/uebungen' },
+    { b: [310, 268, 378, 348], t: 'U+', s: 'Übungen · Umschalten nach Ballgewinn', r: '#/training/uebungen' },
+    { b: [405, 267, 490, 353], t: 'U−', s: 'Übungen · Umschalten nach Ballverlust', r: '#/training/uebungen' },
+    { b: [745, 188, 790, 255], t: 'S', s: 'Übungen · Standards', r: '#/training/uebungen' },
+    { b: [745, 268, 790, 332], t: 'Aktivierung', s: 'Übungen · Aktivierung', r: '#/training/uebungen' },
+    { b: [800, 200, 832, 255], t: 'Spielform', s: 'Übungen · Spielformen', r: '#/training/uebungen' },
+    { b: [800, 268, 832, 322], t: 'Abschluss', s: 'Übungen · Abschluss', r: '#/training/uebungen' },
+    { b: [1460, 165, 1590, 415], t: 'Glastür zur Galerie', s: 'Zurück ins Foyer', go: 'foyer' }] },
+  flur: { n: 'Flur', f: 'Erdgeschoss, hinter den Treppen', yaw: -240, o: [
+    { b: [562, 263, 605, 340], t: 'Tür zum Foyer', s: 'Zurück ins Foyer', go: 'foyer' },
+    { b: [180, 172, 238, 420], t: 'Technikraum', s: 'Einstellungen & Zugänge', go: 'technik' },
+    { b: [692, 212, 727, 360], t: 'Materialraum', s: 'Material & Einkaufsliste', go: 'material' },
+    { b: [960, 220, 1090, 335], t: 'Kraftraum', s: 'Athletik & Entwicklung', go: 'kraft' },
+    { b: [1258, 180, 1333, 320], t: 'Namens-Magnete', s: 'Anwesenheit – kommt noch' },
+    { b: [1370, 125, 1535, 485], t: 'Kabinentür', s: 'Rein in die Kabine', go: 'kabine' }] },
+  kabine: { n: 'Kabine', f: 'Erdgeschoss, rund', yaw: -180, o: [
+    { b: [0, 60, 435, 470], t: 'Spinde', s: 'Kader & Spielerkarten (Bewertungsbogen kommt)', r: '#/kader/liste' },
+    { b: [590, 130, 828, 410], t: 'Spinde', s: 'Kader & Spielerkarten (Bewertungsbogen kommt)', r: '#/kader/liste' },
+    { b: [1100, 130, 1428, 410], t: 'Spinde', s: 'Kader & Spielerkarten (Bewertungsbogen kommt)', r: '#/kader/liste' },
+    { b: [1715, 60, 2047, 480], t: 'Spinde', s: 'Kader & Spielerkarten (Bewertungsbogen kommt)', r: '#/kader/liste' },
+    { b: [950, 215, 1097, 312], t: 'Taktiktafel', s: 'Malen & Teilen', r: '#/mehr/taktik' },
+    { b: [1438, 193, 1532, 328], t: 'Aufstellungstafel', s: 'Feld', r: '#/kader/feld' },
+    { b: [455, 140, 562, 390], t: 'Glastür Kraftraum', s: 'Athletik & Entwicklung', go: 'kraft' },
+    { b: [828, 218, 868, 360], t: 'Tür zum Flur', s: 'Zurück in den Flur', go: 'flur' },
+    { b: [1562, 195, 1660, 400], t: 'Spielertunnel', s: 'Raus ins Stadion', go: 'stadion' }] },
 };
-const CHIPS = [['foyer', 'Foyer'], ['buero', 'Trainerbüro'], ['kabine', 'Kabine'], ['scouting', 'Scouting & Video'], ['trainerraum', 'Trainerraum'],
-  ['kraft', 'Kraftraum'], ['material', 'Materialraum'], ['stadion', 'Stadion'], ['technik', 'Technik']];
 
-// ───────── Szenen (Platzhalter-Zeichnungen) ─────────
+// ───────── Räume ohne Bild (einfache Ansicht) ─────────
+const FLAT = {
+  scouting: { name: 'Scouting & Video', kicker: '1. OG rechts · Bild kommt noch', text: 'Gegner und Talente im Blick.', back: 'foyer',
+    items: [{ l: 'Bildschirmwand', s: 'Scouting-Liste', r: '#/mehr/scouting', ic: 'screens', x: 40, y: 40 },
+      { l: 'Akten der Gegner', s: 'Vereine', r: '#/mehr/vereine', ic: 'files', x: 60, y: 40 },
+      { l: 'Beamer + Leinwand', s: 'Videoanalyse – kommt noch', ic: 'projector', x: 80, y: 40, off: true }] },
+  kraft: { name: 'Kraft- & Leistungsraum', kicker: 'Erdgeschoss · Bild kommt noch', text: 'Athletik und Entwicklung.', back: 'kabine',
+    items: [{ l: 'Geräte', s: 'Athletik', r: '#/training/lexikon/athletik', ic: 'dumbbell', x: 40, y: 40 },
+      { l: 'Messstation', s: 'Spielerentwicklung', r: '#/mehr/ziele/entw', ic: 'gauge', x: 60, y: 40 },
+      { l: 'Ampel über der Tür', s: 'Belastungsampel – kommt noch', ic: 'clock', x: 80, y: 40, off: true }] },
+  material: { name: 'Materialraum', kicker: 'Erdgeschoss · Bild kommt noch', text: 'Bälle, Hütchen, Leibchen – und was fehlt.', back: 'flur',
+    items: [{ l: 'Regale', s: 'Material & Einkaufsliste', r: '#/mehr/material', ic: 'shelf', x: 55, y: 40 }] },
+  technik: { name: 'Technikraum', kicker: 'Erdgeschoss · Bild kommt noch', text: 'Einstellungen und Zugänge.', back: 'flur',
+    items: [{ l: 'Sicherungskasten', s: 'Einstellungen & Sicherung', r: '#/mehr/einstellungen', ic: 'fuse', x: 45, y: 40 },
+      { l: 'Schlüsselbrett', s: 'Zugang, Team & Abmelden', r: '#/mehr', ic: 'key', x: 70, y: 40 }] },
+  stadion: { name: 'Stadion', kicker: 'Durch den Spielertunnel · Bild kommt noch', text: 'Spiele, Ergebnisse und die Form.', back: 'kabine', pitch: true,
+    items: [{ l: 'Anzeigetafel', s: 'Spiele, Ergebnisse & Formkurve', r: '#/saison/spiele', ic: 'score', x: 45, y: 36 },
+      { l: 'Ersatzbank', s: 'Einsatzzeiten', r: '#/kader/einsatz', ic: 'clock', x: 70, y: 36 }] },
+};
+const NAME = id => (PANO[id] && PANO[id].n) || (FLAT[id] && FLAT[id].name) || id;
+const CHIPS = ['foyer', 'buero', 'trainerraum', 'scouting', 'flur', 'kabine', 'kraft', 'material', 'technik', 'stadion'];
+
+// ───────── Außen (Platzhalter bis zu den Flug-Clips) ─────────
 const crestSrc = 'icons/wappen.png';
 function sceneAussen() {
-  const mull = []; for (let x = 362; x < 1260; x += 52) if (x < 680 || x > 920) mull.push(`<line x1="${x}" y1="488" x2="${x}" y2="598"/>`);
-  const cyl = [712, 742, 772, 828, 858, 888].map(x => `<line x1="${x}" y1="420" x2="${x}" y2="566"/>`).join('');
   const trees = [[120, 560, 70], [210, 590, 55], [1480, 600, 60], [80, 620, 50]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#1f3d25"/><circle cx="${x + r * .3}" cy="${y - r * .3}" r="${r * .7}" fill="#2a5130"/>`).join('');
-  const mast = (x, h) => `<line x1="${x}" y1="530" x2="${x}" y2="${530 - h}" stroke="#55535c" stroke-width="5"/><rect x="${x - 22}" y="${522 - h}" width="44" height="14" rx="2" fill="#77737f"/>`;
+  const mast = (x, h) => `<line x1="${x}" y1="560" x2="${x}" y2="${560 - h}" stroke="#55535c" stroke-width="5"/><rect x="${x - 22}" y="${552 - h}" width="44" height="14" rx="2" fill="#77737f"/>`;
+  const win = []; for (const y of [330, 430, 530]) for (let x = 800; x < 1130; x += 70) win.push(`<rect class="winlight" x="${x}" y="${y}" width="44" height="52" rx="2" style="opacity:calc(.25 + var(--dim))"/><rect x="${x}" y="${y}" width="44" height="52" rx="2" fill="none" stroke="#3a3842" stroke-width="3"/>`);
+  const cyl = [560, 590, 625, 660, 695, 730].map(x => `<line x1="${x}" y1="236" x2="${x}" y2="642"/>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">
   <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sky1)"/><stop offset="1" style="stop-color:var(--sky2)"/></linearGradient>
   <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--grass1)"/><stop offset="1" style="stop-color:var(--grass2)"/></linearGradient>
-  <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe7f7" stop-opacity=".85"/><stop offset="1" stop-color="#5a7f99" stop-opacity=".9"/></linearGradient>
   <linearGradient id="glassc" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6f93ad"/><stop offset=".45" stop-color="#e4f3fc"/><stop offset="1" stop-color="#4c6f88"/></linearGradient>
+  <linearGradient id="gside" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe7f7" stop-opacity=".9"/><stop offset="1" stop-color="#5a7f99"/></linearGradient>
   <radialGradient id="halo"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
   <linearGradient id="cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbe6" stop-opacity=".7"/><stop offset="1" stop-color="#fffbe6" stop-opacity="0"/></linearGradient></defs>
   <rect width="${W}" height="${H}" fill="url(#sky)"/>
-  <path d="M0 560 Q 300 500 600 540 T 1200 520 T 1600 540 V900 H0Z" fill="#2b4636" opacity=".7"/>
-  <ellipse cx="1350" cy="528" rx="240" ry="40" fill="#3a3842"/><ellipse cx="1350" cy="530" rx="180" ry="24" fill="#3f8a3a"/>
-  ${mast(1120, 200)}${mast(1580, 200)}
-  <rect y="540" width="${W}" height="360" fill="url(#grass)"/>
+  <path d="M0 580 Q 300 520 600 560 T 1200 540 T 1600 560 V900 H0Z" fill="#2b4636" opacity=".7"/>
+  ${mast(1380, 230)}${mast(1560, 230)}
+  <rect y="600" width="${W}" height="300" fill="url(#grass)"/>
   ${trees}
-  <polygon points="690,900 910,900 828,642 772,642" fill="#d6d1c8"/>
-  <rect x="280" y="440" width="1040" height="22" rx="11" fill="#3a3842"/>
-  <rect x="290" y="452" width="1020" height="190" rx="70" fill="#25232a"/>
-  <rect x="330" y="485" width="940" height="115" rx="45" fill="url(#glass)"/>
-  <g stroke="rgba(255,255,255,.28)" stroke-width="2">${mull.join('')}</g>
-  <rect x="330" y="612" width="940" height="6" fill="#d32f2f"/>
-  <text x="420" y="474" fill="#fff" font-size="15" font-weight="800" letter-spacing="6">FC HENNEF 05</text>
-  <rect x="690" y="410" width="220" height="232" fill="url(#glassc)"/>
+  <polygon points="590,900 710,900 672,642 628,642" fill="#d6d1c8"/>
+  <rect x="770" y="286" width="560" height="356" fill="#e9e6e1"/><rect x="764" y="276" width="572" height="14" fill="#2a2830"/>
+  <line x1="770" y1="406" x2="1330" y2="406" stroke="#c9c4bc" stroke-width="3"/><line x1="770" y1="506" x2="1330" y2="506" stroke="#c9c4bc" stroke-width="3"/>
+  ${win.join('')}
+  <rect x="1150" y="300" width="180" height="100" fill="url(#gside)"/><g stroke="rgba(255,255,255,.35)" stroke-width="2">${[1190, 1230, 1270, 1310].map(x => `<line x1="${x}" y1="300" x2="${x}" y2="400"/>`).join('')}</g>
+  <rect x="770" y="630" width="560" height="6" fill="#d32f2f"/>
+  <rect x="540" y="236" width="230" height="406" fill="url(#glassc)"/>
   <g stroke="rgba(255,255,255,.35)" stroke-width="2">${cyl}</g>
-  <ellipse cx="800" cy="410" rx="110" ry="20" fill="#3a3842"/><ellipse cx="800" cy="642" rx="110" ry="16" fill="#1b1a1f"/>
+  <ellipse cx="655" cy="236" rx="115" ry="20" fill="#3a3842"/><ellipse cx="655" cy="642" rx="115" ry="16" fill="#1b1a1f"/>
   <rect class="shade" width="${W}" height="${H}"/>
-  <rect class="winlight" x="330" y="485" width="940" height="115" rx="45" style="opacity:calc(var(--dim)*1.1)"/>
-  <rect class="winlight" x="690" y="420" width="220" height="146" style="opacity:calc(var(--dim)*1.1)"/>
-  <polygon class="flood" points="1098,318 1142,318 1280,540 960,540" fill="url(#cone)"/><polygon class="flood" points="1558,318 1602,318 1600,540 1420,540" fill="url(#cone)"/>
-  <g class="hot" data-act="scroll:1" tabindex="0" aria-label="Eingang – ins Foyer"><rect class="glow" x="772" y="566" width="56" height="76" fill="#0d0d12" stroke="#9a96a3" stroke-width="2"/><line x1="800" y1="566" x2="800" y2="642" stroke="#9a96a3"/></g>
-  <line x1="800" y1="390" x2="800" y2="318" stroke="#5c5a63" stroke-width="7"/>
-  <circle cx="800" cy="250" r="120" fill="url(#halo)" style="opacity:calc(var(--dim)*1.6)"/>
-  <g transform="translate(800 250)"><g id="crestspin"><image href="${crestSrc}" x="-55" y="-70" width="110" height="140"/></g></g>
+  <rect class="winlight" x="540" y="250" width="230" height="380" style="opacity:calc(var(--dim)*1.1)"/>
+  <polygon class="flood" points="1358,290 1402,290 1540,600 1220,600" fill="url(#cone)"/><polygon class="flood" points="1538,290 1582,290 1600,600 1440,600" fill="url(#cone)"/>
+  <g class="hot" data-act="enter" tabindex="0" aria-label="Glastür – ins Foyer"><rect class="glow" x="627" y="566" width="56" height="76" fill="#0d0d12" stroke="#9a96a3" stroke-width="2"/><line x1="655" y1="566" x2="655" y2="642" stroke="#9a96a3"/></g>
+  <line x1="655" y1="216" x2="655" y2="150" stroke="#5c5a63" stroke-width="7"/>
+  <circle cx="655" cy="90" r="110" fill="url(#halo)" style="opacity:calc(var(--dim)*1.6)"/>
+  <g transform="translate(655 90)"><g id="crestspin"><image href="${crestSrc}" x="-46" y="-58" width="92" height="116"/></g></g>
 </svg>`;
 }
-function sceneFoyer() {
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">
-  <defs><linearGradient id="fwall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2e2833"/><stop offset="1" stop-color="#1b171f"/></linearGradient>
-  <linearGradient id="ffloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a433f"/><stop offset="1" stop-color="#110e0c"/></linearGradient>
-  <linearGradient id="corr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3340"/><stop offset="1" stop-color="#0d0b0f"/></linearGradient>
-  <linearGradient id="fglass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9cc6e4" stop-opacity=".35"/><stop offset="1" stop-color="#9cc6e4" stop-opacity=".05"/></linearGradient></defs>
-  <rect width="${W}" height="${H}" fill="#141117"/>
-  <path d="M0 110 Q800 30 1600 110 V640 Q800 580 0 640Z" fill="url(#fwall)"/>
-  <path d="M0 110 Q90 100 170 95 V636 Q90 638 0 640Z" fill="url(#fglass)"/><path d="M1600 110 Q1510 100 1430 95 V636 Q1510 638 1600 640Z" fill="url(#fglass)"/>
-  <g stroke="rgba(255,255,255,.18)">${[40, 90, 135, 1465, 1510, 1560].map(x => `<line x1="${x}" y1="100" x2="${x}" y2="640"/>`).join('')}</g>
-  <path d="M0 600 Q800 540 1600 600" stroke="#d32f2f" stroke-width="8" fill="none"/>
-  <path d="M0 640 Q800 580 1600 640 V900 H0Z" fill="url(#ffloor)"/>
-  <ellipse cx="800" cy="760" rx="520" ry="70" fill="#fff" opacity=".05"/>
-  <ellipse cx="800" cy="96" rx="540" ry="34" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="5"/>
-  <g class="hot" data-act="app" tabindex="0" aria-label="Fernseher – zur App">
-    <rect class="glow" x="610" y="215" width="380" height="220" rx="12" fill="#050507" stroke="#3b3842" stroke-width="8"/>
-    <image href="${crestSrc}" x="645" y="252" width="118" height="150"/>
-    <text x="785" y="320" fill="#fff" font-size="46" font-weight="900" letter-spacing="2">FC HENNEF</text>
-    <text x="788" y="362" fill="#ff5a4f" font-size="17" font-weight="700" letter-spacing="5">ZUR APP ›</text></g>
-  <g class="hot" data-act="open:#/heute|Anzeigetafel – heute" tabindex="0" aria-label="Anzeigetafel – heute">
-    <rect class="glow" x="200" y="230" width="300" height="270" rx="10" fill="#0b0b0e" stroke="#3b3842" stroke-width="6"/>
-    <rect x="200" y="230" width="300" height="44" rx="10" fill="#d32f2f"/><text x="222" y="260" fill="#fff" font-size="18" font-weight="800" letter-spacing="3">ZU ERLEDIGEN</text>
-    ${[300, 330, 360].map(y => `<rect x="222" y="${y}" width="${200 + (y % 7) * 6}" height="12" rx="6" fill="#3d3a44"/>`).join('')}
-    <text x="222" y="420" fill="#a59fb0" font-size="14" font-weight="700" letter-spacing="3">ALS NÄCHSTES</text>
-    <rect x="222" y="436" width="230" height="12" rx="6" fill="#3d3a44"/><rect x="222" y="460" width="180" height="12" rx="6" fill="#3d3a44"/></g>
-  <g class="hot" data-act="scroll:2" tabindex="0" aria-label="Zum Flur">
-    <path class="glow" d="M1110 640 V300 Q1110 210 1220 210 Q1330 210 1330 300 V640Z" fill="url(#corr)" stroke="#3b3842" stroke-width="6"/>
-    <polygon points="1190,470 1250,470 1300,640 1140,640" fill="#2a2420"/><rect x="1196" y="330" width="48" height="140" fill="#4b3a2e"/>
-    <text x="1220" y="195" fill="#fff" font-size="16" font-weight="800" letter-spacing="6" text-anchor="middle">FLUR</text></g>
-  <rect class="shade" width="${W}" height="${H}" style="opacity:calc(var(--dim)*.5)"/>
-</svg>`;
-}
-// Flur in Zentralperspektive (Fluchtpunkt 800/430); Türen wie im Grundriss
-function sceneFlur() {
-  const L = (x, f) => { const top = 360 * x / 700, bot = 900 - 380 * x / 700; return [x, bot - f * (bot - top)]; };
-  const R = (x, f) => { const [a, b] = L(x, f); return [W - a, b]; };
-  const door = (P, x1, x2, label, room) => {
-    const pts = [P(x1, 0), P(x1, .72), P(x2, .72), P(x2, 0)].map(p => p.join(',')).join(' ');
-    const plate = [P(x1, .78), P(x1, .87), P(x2, .87), P(x2, .78)].map(p => p.join(',')).join(' ');
-    const [cx, cy] = P((x1 + x2) / 2, .825), h = L((x1 + x2) / 2, 1)[1] - L((x1 + x2) / 2, 0)[1];
-    const fs = Math.max(9, Math.abs(h) * .045);
-    const tag = room ? `class="hot" data-act="room:${room}" tabindex="0" aria-label="${label}"` : '';
-    return `<g ${tag}><polygon class="glow" points="${pts}" fill="${room ? '#5b3e2c' : '#2b282e'}" stroke="${room ? '#7a5a44' : '#3a3740'}" stroke-width="3"/>
-      <polygon points="${plate}" fill="${room ? '#d32f2f' : '#3a3740'}"/><text x="${cx}" y="${cy + fs * .35}" fill="#fff" font-size="${fs}" font-weight="800" text-anchor="middle" letter-spacing="1">${label.toUpperCase()}</text></g>`;
-  };
-  const lights = [.12, .3, .48, .64, .78].map(t => { const y = 360 * t * .9, w = 260 * (1 - t) + 20; return `<rect x="${800 - w / 2}" y="${y * 1}" width="${w}" height="${10 * (1 - t) + 3}" rx="3" fill="#fff8e8" opacity=".9"/>`; }).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">
-  <defs><linearGradient id="lw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2c2631"/><stop offset="1" stop-color="#1a161d"/></linearGradient>
-  <linearGradient id="rw" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#2c2631"/><stop offset="1" stop-color="#1a161d"/></linearGradient>
-  <linearGradient id="fl" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#4f4842"/><stop offset="1" stop-color="#1c1815"/></linearGradient></defs>
-  <rect width="${W}" height="${H}" fill="#111"/>
-  <polygon points="0,0 1600,0 900,360 700,360" fill="#1d1a21"/>
-  <polygon points="0,900 1600,900 900,520 700,520" fill="url(#fl)"/>
-  <polygon points="760,900 840,900 802,520 798,520" fill="#d32f2f" opacity=".55"/>
-  <polygon points="0,0 700,360 700,520 0,900" fill="url(#lw)"/>
-  <polygon points="1600,0 900,360 900,520 1600,900" fill="url(#rw)"/>
-  <polygon points="0,828 700,512 700,520 0,900" fill="#d32f2f" opacity=".7"/><polygon points="1600,828 900,512 900,520 1600,900" fill="#d32f2f" opacity=".7"/>
-  ${lights}
-  <rect x="700" y="360" width="200" height="160" fill="#26212b"/>
-  <g class="hot" data-act="room:buero" tabindex="0" aria-label="Trainerbüro"><rect class="glow" x="764" y="402" width="72" height="118" fill="#5b3e2c" stroke="#7a5a44" stroke-width="3"/>
-    <rect x="748" y="378" width="104" height="18" fill="#d32f2f"/><text x="800" y="391" fill="#fff" font-size="10" font-weight="800" text-anchor="middle" letter-spacing="1">TRAINERBÜRO</text></g>
-  ${door(L, 40, 210, 'Technik', 'technik')}${door(L, 300, 420, 'Trainerraum', 'trainerraum')}${door(L, 500, 575, 'Scouting & Video', 'scouting')}
-  ${door(R, 40, 210, 'frei', null)}${door(R, 300, 420, 'Material', 'material')}${door(R, 500, 575, 'Kabine', 'kabine')}
-  <rect class="shade" width="${W}" height="${H}" style="opacity:calc(var(--dim)*.4)"/>
-</svg>`;
-}
-const SCENES = [
-  { id: 'aussen', svg: sceneAussen, origin: [800, 604], title: 'Willkommen im Vereinsheim', text: 'Scrollen – die Drohne fliegt zum Eingang.' },
-  { id: 'foyer', svg: sceneFoyer, origin: [1220, 430], title: 'Foyer', text: 'Der Fernseher führt in die App, die Anzeigetafel zeigt, was heute ansteht.' },
-  { id: 'flur', svg: sceneFlur, origin: [800, 440], title: 'Der Flur', text: 'Tür anklicken – oder oben einen Raum wählen.' },
-];
+const DOOR = [655, 604];
 
 // ───────── Aufbau ─────────
 const stage = $('#stage');
-stage.innerHTML = SCENES.map((s, i) => `<div class="scene" id="sc-${s.id}" style="z-index:${10 - i}">${s.svg()}<div class="scene-title"><h2>${s.title}</h2><p>${s.text}</p></div></div>`).join('');
-$('#spacer').style.height = (SCENES.length * 100) + 'vh';
-$('#rooms').innerHTML = CHIPS.map(([k, l]) => `<button data-go="${k}">${l}</button>`).join('');
+stage.innerHTML = `<div class="scene" id="sc-aussen">${sceneAussen()}<div class="scene-title"><h2>Willkommen im Vereinsheim</h2><p>Scrollen – die Drohne fliegt auf den Glas-Turm zu und durch die Tür ins Foyer.</p></div></div>`;
+$('#spacer').style.height = '220vh';
+const SHORT = { scouting: 'Scouting', kraft: 'Kraftraum', material: 'Material', technik: 'Technik' };
+$('#rooms').innerHTML = CHIPS.map(k => `<button data-go="${k}"${PANO[k] ? '' : ' class="flat" title="Bild kommt noch"'}>${SHORT[k] || NAME(k)}</button>`).join('');
 
-function origin(s) {
+function origin() {
   const k = Math.max(innerWidth / W, innerHeight / H), ox = (innerWidth - W * k) / 2, oy = (innerHeight - H * k) / 2;
-  return `${ox + s.origin[0] * k}px ${oy + s.origin[1] * k}px`;
+  return `${ox + DOOR[0] * k}px ${oy + DOOR[1] * k}px`;
 }
-const clamp = v => Math.max(0, Math.min(1, v));
+const clamp01 = v => Math.max(0, Math.min(1, v));
+let entering = false;
 function layout() {
-  const f = Math.max(0, Math.min(SCENES.length - 1, scrollY / innerHeight));
-  SCENES.forEach((s, i) => {
-    const el = document.getElementById('sc-' + s.id), d = f - i; let o = 0, k = 1;
-    if (d >= -1 && d < 0) { o = clamp((d + .45) / .45); k = .94 + .06 * o; }
-    else if (d >= 0 && d <= 1) { const t = i === SCENES.length - 1 ? 0 : clamp((d - .4) / .6); o = 1 - t; k = 1 + 2.4 * t * t; }
-    el.style.opacity = o; el.style.transform = `scale(${k})`; el.style.transformOrigin = origin(s);
-    el.style.visibility = o < .01 ? 'hidden' : 'visible'; el.style.pointerEvents = o > .9 ? 'auto' : 'none';
-  });
+  if (cur) return;
+  const f = clamp01(scrollY / innerHeight);   // 0 = draußen, 1 = an der Tür
+  const el = $('#sc-aussen'), t = clamp01((f - .15) / .85);
+  el.style.transformOrigin = origin(); el.style.transform = `scale(${1 + 5 * t * t})`; el.style.opacity = 1 - clamp01((f - .7) / .3);
   $('#hint').style.opacity = f > .05 ? 0 : .85;
-  const near = Math.round(f);
-  document.querySelectorAll('#rooms button').forEach(b => b.classList.toggle('on', !curRoom && ((b.dataset.go === 'foyer' && near === 1))));
+  if (f > .5) loadImg('foyer');
+  if (f >= .985 && !entering) { entering = true; location.hash = '#raum/foyer'; }
 }
 addEventListener('scroll', () => requestAnimationFrame(layout), { passive: true });
-addEventListener('resize', layout);
+addEventListener('resize', () => { layout(); dirty = true; });
 
 // Wappen dreht sich
 let ang = 0, lastT = 0;
 function spin(t) {
-  const g = document.getElementById('crestspin'), vis = document.getElementById('sc-aussen').style.visibility !== 'hidden';
-  if (g && vis && !curRoom) { ang += Math.min(50, t - (lastT || t)) / 1000 * 1.1; g.setAttribute('transform', `scale(${Math.max(.04, Math.abs(Math.cos(ang))).toFixed(3)} 1)`); }
+  const g = document.getElementById('crestspin');
+  if (g && !cur) { ang += Math.min(50, t - (lastT || t)) / 1000 * 1.1; g.setAttribute('transform', `scale(${Math.max(.04, Math.abs(Math.cos(ang))).toFixed(3)} 1)`); }
   lastT = t; requestAnimationFrame(spin);
 }
 if (!REDUCED) requestAnimationFrame(spin);
 
 // Licht nach Uhrzeit (zum Testen: ?zeit=tag|abend|nacht)
+let LIT = 1;
 function light() {
   const q = new URLSearchParams(location.search).get('zeit'), d = new Date(), h = d.getHours();
   const c = ['tag', 'abend', 'nacht'].includes(q) ? q : h >= 8 && h < 16 ? 'tag' : h >= 16 && h < 19 ? 'abend' : 'nacht';
   document.body.classList.remove('tag', 'abend', 'nacht'); document.body.classList.add(c);
+  LIT = { tag: 1, abend: .86, nacht: .72 }[c]; dirty = true;
   $('#clock').textContent = `${String(h).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} · ${c === 'tag' ? 'Tageslicht' : 'Flutlicht an'}`;
 }
-light(); setInterval(light, 60e3);
 
-// ───────── Räume ─────────
-let curRoom = null;
-function showRoom(id) {
-  const R = ROOMS[id]; if (!R) return; curRoom = id;
-  const el = $('#room');
+// ───────── Rundumbild (WebGL) ─────────
+const IW = 2048, IH = 512, MAX = 16, H_R = (IH / IW) * 2 * Math.PI, VFULL = 2 * Math.atan(H_R / 2) * 180 / Math.PI;
+const view = $('#pano'), cv = $('#gl'), tip = $('#tip');
+const gl = cv.getContext('webgl', { antialias: false });
+let O = [], yaw = 0, pitch = 0, fov = 62, vel = 0, hover = -1, ready = false, dirty = true;
+const VS = 'attribute vec2 p;varying vec2 q;void main(){q=p;gl_Position=vec4(p,0.,1.);}';
+const FS = `precision highp float;varying vec2 q;uniform sampler2D t;uniform float yaw,pitch,tf,asp,hr,tm,hov,cnt,lit;uniform vec4 bx[${MAX}];
+float box(vec2 p,vec4 b){vec2 c=(b.xy+b.zw)*.5,h=(b.zw-b.xy)*.5+6.;vec2 d=abs(p-c)-h+8.;return length(max(d,0.))+min(max(d.x,d.y),0.)-8.;}
+void main(){vec3 d=normalize(vec3(q.x*tf*asp,q.y*tf,-1.));
+ float cp=cos(pitch),sp=sin(pitch);d=vec3(d.x,d.y*cp-d.z*sp,d.y*sp+d.z*cp);
+ float cy=cos(yaw),sy=sin(yaw);d=vec3(d.x*cy+d.z*sy,d.y,-d.x*sy+d.z*cy);
+ float u=fract(atan(d.x,-d.z)/6.2831853+1.);float w=.5-(d.y/length(d.xz))/hr;
+ if(w<0.||w>1.){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+ vec3 col=texture2D(t,vec2(u,w)).rgb*lit;col.r*=mix(1.,1.04,1.-lit);vec2 px=vec2(u*${IW}.,w*${IH}.);
+ float pulse=.55+.25*sin(tm*2.2);
+ for(int i=0;i<${MAX};i++){if(float(i)>=cnt)break;float e=box(px,bx[i]);float on=float(i)==hov?1.:0.;
+  float ring=exp(-abs(e)/(3.+2.*on))*(pulse+on*.6);float halo=exp(-max(e,0.)/10.)*step(0.,e)*(.25+on*.35);
+  col+=vec3(1.,.82,.72)*ring*.55+vec3(.95,.25,.3)*halo*.35;if(e<0.)col+=on*.08;}
+ gl_FragColor=vec4(col,1.);}`;
+let U = () => null, tex = null;
+if (gl) {
+  const sh = (ty, src) => { const o = gl.createShader(ty); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  U = n => gl.getUniformLocation(pr, n);
+  tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+}
+const imgCache = {};
+const loadImg = k => imgCache[k] || (imgCache[k] = new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = `vh/${k}.jpg?v=1`; }));
+function setPano(k, img) {
+  const R = PANO[k]; O = R.o;
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
+  const a = new Float32Array(MAX * 4); O.slice(0, MAX).forEach((o, i) => a.set(o.b, i * 4)); gl.uniform4fv(U('bx'), a); gl.uniform1f(U('cnt'), Math.min(O.length, MAX));
+  yaw = R.yaw; pitch = 0; fov = 62; vel = 0; hover = -1; ready = true; dirty = true;
+  $('#rn').textContent = R.n; $('#rf').textContent = R.f;
+  $('#olist').innerHTML = O.map((o, i) => `<button data-i="${i}">${label(o)}</button>`).join('');
+}
+function fit() { fov = Math.max(34, Math.min(VFULL - 2, fov)); const lim = Math.max(0, (VFULL - fov) / 2); pitch = Math.max(-lim, Math.min(lim, pitch)); }
+function frame(tm) {
+  if (gl && !view.hidden && (dirty || !REDUCED)) {
+    const dpr = Math.min(2, devicePixelRatio || 1), w = view.clientWidth, h = view.clientHeight;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    fit(); gl.viewport(0, 0, cv.width, cv.height);
+    gl.uniform1f(U('yaw'), yaw * Math.PI / 180); gl.uniform1f(U('pitch'), pitch * Math.PI / 180); gl.uniform1f(U('tf'), Math.tan(fov * Math.PI / 360));
+    gl.uniform1f(U('asp'), w / h); gl.uniform1f(U('hr'), H_R); gl.uniform1f(U('tm'), REDUCED ? 1 : tm / 1000); gl.uniform1f(U('hov'), hover); gl.uniform1f(U('lit'), LIT);
+    if (ready) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); dirty = false;
+  }
+  if (Math.abs(vel) > .02 && !drag) { yaw += vel; vel *= .92; dirty = true; }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+// Bildschirmpunkt -> Bildpunkt (gleiche Rechnung wie im Shader)
+function pick(cx, cy) {
+  const r = view.getBoundingClientRect(), w = r.width, h = r.height, tf = Math.tan(fov * Math.PI / 360);
+  let x = ((cx - r.left) / w * 2 - 1) * tf * (w / h), y = (1 - (cy - r.top) / h * 2) * tf, z = -1;
+  const P = pitch * Math.PI / 180, Y = yaw * Math.PI / 180;
+  [y, z] = [y * Math.cos(P) - z * Math.sin(P), y * Math.sin(P) + z * Math.cos(P)];
+  [x, z] = [x * Math.cos(Y) + z * Math.sin(Y), -x * Math.sin(Y) + z * Math.cos(Y)];
+  const u = ((Math.atan2(x, -z) / (2 * Math.PI)) % 1 + 1) % 1, wv = .5 - (y / Math.hypot(x, z)) / H_R, px = u * IW, py = wv * IH;
+  return O.findIndex(o => px >= o.b[0] - 6 && px <= o.b[2] + 6 && py >= o.b[1] - 6 && py <= o.b[3] + 6);
+}
+const label = o => o.t + (o.go ? ' → ' + NAME(o.go) : '');
+function useObj(o) {
+  if (o.go) return goRoom(o.go);
+  if (o.app) return toApp();
+  if (o.r) return openPanel(o.r, `${o.t} – ${o.s}`);
+  toast(`${o.t}: ${o.s}`);
+}
+let drag = null, moved = 0;
+view.addEventListener('pointerdown', e => { if (e.target.closest('.zoom,.sr')) return; drag = { x: e.clientX, y: e.clientY, t: performance.now() }; moved = 0; vel = 0; view.classList.add('drag'); view.setPointerCapture(e.pointerId); });
+view.addEventListener('pointermove', e => {
+  if (drag) { const k = fov / view.clientHeight, dx = e.clientX - drag.x, dy = e.clientY - drag.y, now = performance.now();
+    moved += Math.abs(dx) + Math.abs(dy); yaw += dx * k; pitch += dy * k * .8; vel = dx * k / Math.max(8, now - drag.t) * 16; drag = { x: e.clientX, y: e.clientY, t: now }; tip.hidden = true; dirty = true; return; }
+  if (e.target.closest('.zoom')) return;
+  const i = pick(e.clientX, e.clientY);
+  if (i !== hover) { hover = i; view.classList.toggle('hot', i >= 0); dirty = true; }
+  if (i >= 0) { const r = view.getBoundingClientRect(); tip.textContent = label(O[i]); tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top) + 'px'; tip.hidden = false; }
+  else tip.hidden = true;
+});
+view.addEventListener('pointerup', e => { if (!drag) return; const click = moved < 6; drag = null; view.classList.remove('drag');
+  if (click) { vel = 0; const i = pick(e.clientX, e.clientY); if (i >= 0) useObj(O[i]); } else if (REDUCED) vel = 0; });
+view.addEventListener('pointercancel', () => { drag = null; view.classList.remove('drag'); });
+view.addEventListener('pointerleave', () => { if (hover >= 0) { hover = -1; dirty = true; } tip.hidden = true; view.classList.remove('hot'); });
+// Trackpad: zwei Finger seitlich = drehen, hoch/runter = zoomen; Mausrad = zoomen
+view.addEventListener('wheel', e => { e.preventDefault(); const k = fov / view.clientHeight;
+  if (e.ctrlKey) fov += e.deltaY * .25; else { yaw -= e.deltaX * k; fov += e.deltaY * .04; }
+  tip.hidden = true; dirty = true; }, { passive: false });
+$('#zi').onclick = () => { fov -= 6; dirty = true; };
+$('#zo').onclick = () => { fov += 6; dirty = true; };
+$('#olist').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const o = O[+b.dataset.i]; yaw = -((o.b[0] + o.b[2]) / 2 / IW) * 360; dirty = true; useObj(o); });
+
+// ───────── Räume anzeigen ─────────
+let cur = null;
+function showFlat(id) {
+  const R = FLAT[id], el = $('#room');
   el.style.setProperty('--wall', R.pitch ? 'linear-gradient(var(--sky1),var(--sky2))' : '');
   el.style.setProperty('--floor', R.pitch ? 'repeating-linear-gradient(90deg,#3f8a3a 0 120px,#367c32 120px 240px)' : '');
-  const obj = it => it.door
-    ? `<button class="obj door" style="left:${it.x}%;top:${it.y}%" data-room="${it.door}"><div class="ic">${svgIc('door')}</div><b>${it.l}</b><span>Tür</span></button>`
-    : `<button class="obj${it.off ? ' off' : ''}" style="left:${it.x}%;top:${it.y}%" ${it.r ? `data-r="${it.r}" data-t="${it.l} – ${it.s}"` : ''}><div class="ic">${svgIc(it.ic)}</div><b>${it.l}</b><span>${it.s}</span></button>`;
+  const obj = it => `<button class="obj${it.off ? ' off' : ''}" style="left:${it.x}%;top:${it.y}%" ${it.r ? `data-r="${it.r}" data-t="${it.l} – ${it.s}"` : ''}><div class="ic">${svgIc(it.ic)}</div><b>${it.l}</b><span>${it.s}</span></button>`;
   el.innerHTML = `<div class="wall"></div><div class="floor"></div>${R.pitch ? '<div class="flood-room"></div>' : ''}<div class="shade"></div>
     <div class="rtitle"><small>${R.kicker}</small><h2>${R.name}</h2><p>${R.text}</p></div>
     ${R.items.map(obj).join('')}
-    <button class="ghost back" data-room="${R.back}">← ${R.back === 'flur' ? 'Zurück in den Flur' : 'Zurück: ' + ROOMS[R.back].name}</button>`;
+    <button class="ghost back" data-room="${R.back}">← Zurück: ${NAME(R.back)}</button>`;
   el.hidden = false; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
-  document.body.style.overflow = 'hidden';
-  document.querySelectorAll('#rooms button').forEach(b => b.classList.toggle('on', b.dataset.go === id));
 }
-function hideRoom() { curRoom = null; $('#room').hidden = true; document.body.style.overflow = ''; layout(); }
-const jump = (i, smooth = true) => scrollTo({ top: i * innerHeight, behavior: smooth && !REDUCED ? 'smooth' : 'auto' });
+async function showRoom(id) {
+  const same = cur === id; cur = id; tip.hidden = true;
+  document.body.classList.add('inside'); stage.style.visibility = 'hidden'; $('#hint').style.opacity = 0;
+  document.querySelectorAll('#rooms button').forEach(b => b.classList.toggle('on', b.dataset.go === id));
+  if (same) return;
+  if (PANO[id] && gl) {
+    $('#room').hidden = true; view.hidden = false; cv.classList.add('fade');
+    try { const img = await loadImg(id); if (cur !== id) return; setPano(id, img); }
+    catch (_) { toast('Bild konnte nicht geladen werden.'); }
+    requestAnimationFrame(() => cv.classList.remove('fade'));
+    CHIPS.filter(k => PANO[k]).forEach(loadImg);
+  } else if (FLAT[id]) { view.hidden = true; showFlat(id); }
+}
+function hideRooms() {
+  cur = null; entering = false; view.hidden = true; $('#room').hidden = true;
+  document.body.classList.remove('inside'); stage.style.visibility = ''; document.querySelectorAll('#rooms button').forEach(b => b.classList.remove('on'));
+}
 function onHash(first) {
-  const h = location.hash, m = h.match(/^#raum\/(\w+)/);
-  if (m && ROOMS[m[1]]) { if (first) jump(SCENES.length - 1, false); return showRoom(m[1]); }
-  const wasRoom = !!curRoom; hideRoom();
-  if (h === '#flur') jump(2, !first && !wasRoom); else if (h === '#foyer') jump(1, !first); else if (first) jump(0, false);
+  const h = location.hash, m = h.match(/^#raum\/(\w+)/) || (h === '#foyer' && [0, 'foyer']);
+  if (m && (PANO[m[1]] || FLAT[m[1]])) return showRoom(m[1]);
+  hideRooms(); scrollTo({ top: first ? 0 : 0, behavior: 'auto' }); layout();
 }
 addEventListener('hashchange', () => onHash(false));
-const goRoom = id => { if (id === 'flur') location.hash = '#flur'; else location.hash = '#raum/' + id; };
+const goRoom = id => { location.hash = '#raum/' + id; };
 
 // ───────── App-Fenster rechts ─────────
 let frameReady = false, curRoute = '#/heute';
@@ -274,27 +341,26 @@ function openPanel(route, title) {
   f.src = 'index.html?embed=1' + route;
 }
 const toApp = (route = '') => { setMode('app'); location.href = 'index.html' + route; };
+let toastT = 0;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 2600); }
 $('#pclose').onclick = () => { $('#panel').hidden = true; };
 $('#popen').onclick = () => toApp(curRoute);
 $('#toApp').onclick = () => toApp();
-$('#skip').onclick = () => { if (location.hash === '#flur') jump(2); else location.hash = '#flur'; };
-$('#home').onclick = () => { if (location.hash) location.hash = ''; hideRoom(); jump(0); };
+$('#skip').onclick = () => goRoom('foyer');
+$('#home').onclick = () => { location.hash = ''; hideRooms(); scrollTo(0, 0); layout(); };
 
-function act(a) {
-  if (a === 'app') return toApp();
-  if (a.startsWith('scroll:')) return jump(+a.slice(7));
-  if (a.startsWith('room:')) return goRoom(a.slice(5));
-  if (a.startsWith('open:')) { const [r, t] = a.slice(5).split('|'); return openPanel(r, t); }
-}
 document.addEventListener('click', e => {
-  const h = e.target.closest('[data-act]'); if (h) return act(h.dataset.act);
+  const h = e.target.closest('[data-act]'); if (h && h.dataset.act === 'enter') return goRoom('foyer');
   const o = e.target.closest('[data-r]'); if (o) return openPanel(o.dataset.r, o.dataset.t);
   const r = e.target.closest('[data-room]'); if (r) return goRoom(r.dataset.room);
-  const g = e.target.closest('[data-go]'); if (g) { const k = g.dataset.go; if (k === 'foyer') { location.hash = '#foyer'; if (!curRoom) jump(1); } else goRoom(k); }
+  const g = e.target.closest('[data-go]'); if (g) return goRoom(g.dataset.go);
 });
 document.addEventListener('keydown', e => {
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-act]')) { e.preventDefault(); act(e.target.dataset.act); }
-  if (e.key === 'Escape') { if (!$('#panel').hidden) $('#panel').hidden = true; else if (curRoom) goRoom(ROOMS[curRoom].back); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-act]')) { e.preventDefault(); goRoom('foyer'); }
+  if (cur && PANO[cur] && !view.hidden) { const m = { ArrowLeft: [5, 0], ArrowRight: [-5, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] }[e.key];
+    if (m && !e.target.closest('input,textarea')) { yaw += m[0]; pitch += m[1]; dirty = true; e.preventDefault(); } }
+  if (e.key === 'Escape') { if (!$('#panel').hidden) $('#panel').hidden = true; else if (cur && FLAT[cur]) goRoom(FLAT[cur].back); }
 });
 
+light(); setInterval(light, 60e3);
 onHash(true); layout();

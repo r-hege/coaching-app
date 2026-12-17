@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>FC Hennef · Vereinsheim</title>
 <link rel="icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="vereinsheim.css?v=1">
+<link rel="stylesheet" href="vereinsheim.css?v=2">
 </head>
 <body>
 <header id="bar">
@@ -15,7 +15,7 @@
   <nav id="rooms" aria-label="Räume"></nav>
   <div class="right">
     <span id="clock" title="Licht nach Uhrzeit"></span>
-    <button id="skip" class="ghost">Flug überspringen</button>
+    <button id="skip" class="ghost">Direkt ins Foyer</button>
     <button id="toApp" class="solid" title="Zur normalen App">App</button>
   </div>
 </header>
@@ -24,13 +24,23 @@
 <div id="hint">Scrollen zum Reinfliegen</div>
 <div id="spacer"></div>
 
+<section id="pano" hidden tabindex="0" aria-label="Rundumbild – mit Pfeiltasten drehen">
+  <canvas id="gl"></canvas>
+  <div class="ptitle"><h2 id="rn"></h2><small id="rf"></small></div>
+  <div id="tip" hidden></div>
+  <div class="sr" id="olist" aria-label="Gegenstände und Wege"></div>
+  <div class="phint">Zwei Finger links/rechts oder ← → drehen · zwei Finger hoch/runter zoomen · Leuchtendes anklicken</div>
+  <div class="zoom"><button id="zo" aria-label="Weiter weg">−</button><button id="zi" aria-label="Näher ran">+</button></div>
+</section>
+
 <section id="room" hidden></section>
+<div id="toast" hidden role="status"></div>
 
 <aside id="panel" hidden>
   <div class="phead"><b id="ptitle"></b><button id="popen" class="ghost">In der App öffnen</button><button id="pclose" class="x" aria-label="Schließen">✕</button></div>
   <iframe id="pframe" title="Coaching-App"></iframe>
 </aside>
 
-<script src="vereinsheim.js?v=1"></script>
+<script src="vereinsheim.js?v=2"></script>
 </body>
 </html>
