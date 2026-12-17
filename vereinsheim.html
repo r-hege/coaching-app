@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0c11">
+<meta name="robots" content="noindex, nofollow">
+<title>FC Hennef · Vereinsheim</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vereinsheim.css?v=1">
+</head>
+<body>
+<header id="bar">
+  <button id="home" class="brand" title="Zurück nach draußen"><img src="icons/wappen.png" alt=""><span>FC Hennef<small>Vereinsheim</small></span></button>
+  <nav id="rooms" aria-label="Räume"></nav>
+  <div class="right">
+    <span id="clock" title="Licht nach Uhrzeit"></span>
+    <button id="skip" class="ghost">Flug überspringen</button>
+    <button id="toApp" class="solid" title="Zur normalen App">App</button>
+  </div>
+</header>
+
+<div id="stage" aria-live="polite"></div>
+<div id="hint">Scrollen zum Reinfliegen</div>
+<div id="spacer"></div>
+
+<section id="room" hidden></section>
+
+<aside id="panel" hidden>
+  <div class="phead"><b id="ptitle"></b><button id="popen" class="ghost">In der App öffnen</button><button id="pclose" class="x" aria-label="Schließen">✕</button></div>
+  <iframe id="pframe" title="Coaching-App"></iframe>
+</aside>
+
+<script src="vereinsheim.js?v=1"></script>
+</body>
+</html>

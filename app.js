@@ -4,7 +4,11 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '2.4';
+const VERSION = '2.6';
+// Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
+const EMBED = new URLSearchParams(location.search).has('embed');
+const WIDE = () => matchMedia('(min-width: 900px)').matches;
+const heimWanted = () => { try { return localStorage.getItem('ca_mode') === 'heim'; } catch (_) { return false; } };
 
 // ───────────────────────── Hilfsfunktionen ─────────────────────────
 const $ = (s, r = document) => r.querySelector(s);
@@ -2853,7 +2857,8 @@ function viewMehr(parts) {
     ${item('#/mehr/vereine', 'tests', 'Vereine', `${cap(n('club'), 'Verein', 'Vereine')} · ${Store.all('club').filter(c => clubMissing(c).length).length} unvollständig`)}
     ${item('#/mehr/material', 'box', 'Material', need ? `${need} Dinge zu besorgen` : 'Bestand & Einkaufsliste')}
     ${item('#/mehr/scouting', 'eye', 'Scouting', cap(n('scout'), 'Spieler', 'Spieler') + ' auf der Liste')}
-    ${item('#/mehr/einstellungen', 'gear', 'Einstellungen', 'Saisonphasen, Trainingstage, Checkliste, Import/Export')}</div>
+    ${item('#/mehr/einstellungen', 'gear', 'Einstellungen', 'Saisonphasen, Trainingstage, Checkliste, Import/Export')}
+    ${!EMBED && WIDE() ? `<div class="li" data-a="heimOn"><span class="actions"><a>${icon('heute')}</a></span><div class="grow"><div class="t">Vereinsheim-Modus</div><div class="s">Am Laptop durchs Vereinsheim fliegen – zurück über den Fernseher im Foyer</div></div>${icon('chev', 'chev')}</div>` : ''}</div>
     <div class="card small"><div class="row"><span class="grow">${REMOTE ? `Angemeldet als <b>${esc(Store.user?.email || '')}</b>${ROLE === 'viewer' ? '<div class="tiny mute" style="margin-top:4px">Co-Trainer: ändern bei Spielen, Testspielen, Training und Übungen – alles andere ist gesperrt (🔒), löschen darf nur der Trainer.</div>' : ''}` : '<b>Lokaler Testmodus</b> – Daten nur in diesem Browser'}</span></div>
     ${REMOTE ? `<button class="btn sm" data-a="logout" style="margin-top:10px">Abmelden</button>` : ''}</div>
     <div class="tiny mute" style="text-align:center">Coaching-App · Version ${VERSION}</div>`;
@@ -3052,6 +3057,7 @@ const A = {
     else q[f] = v;
     Store.put(id, 'slot', q); render();
   },
+  heimOn: () => { try { localStorage.setItem('ca_mode', 'heim'); } catch (_) { } location.href = 'vereinsheim.html'; },
   back: () => { if (NAV.stack.length) { NAV.back = true; go(NAV.stack.pop()); } else go('#/heute'); },
   syncInfo: () => toast(!REMOTE ? 'Lokaler Testmodus' : Store.error ? 'Fehler: ' + Store.error : Object.keys(Store.pending).length ? 'Speichert…' : 'Alles gespeichert ✓'),
   sheetClose: () => Sheet.close(),
@@ -3458,6 +3464,8 @@ document.addEventListener('visibilitychange', async () => {
   }
 });
 (async function boot() {
+  if (!EMBED && WIDE() && heimWanted()) { location.replace('vereinsheim.html'); return; }
+  if (EMBED) document.body.classList.add('embed');
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
   if (!REMOTE) return startApp(null);
   Store.sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } });
