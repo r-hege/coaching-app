@@ -1544,3 +1544,12 @@ i.bz.orange{background:color-mix(in srgb,#d97706 20%,var(--card))}
 .gtrow .check{padding:9px 0}
 .gtrow .check small{white-space:normal}
 .matrow .t{white-space:normal;line-height:1.2;font-size:13.5px}
+.searchrow{display:flex;gap:8px;align-items:flex-start}
+.searchrow .search{flex:1}
+.addsq{flex:none;width:44px;height:44px;border-radius:12px;border:0;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.addsq svg{width:22px;height:22px;stroke-width:2.4}
+@media (prefers-color-scheme:dark){.addsq{color:#1a1430}}
+.whos{display:inline-flex;align-items:center;gap:3px;flex-wrap:wrap;margin:0 4px}
+.whos .whochip{margin:0}
+.whoplus{width:22px;height:22px;border-radius:50%;border:1.5px dashed var(--line);background:var(--card);color:var(--accent);font-weight:850;font-size:14px;line-height:1;padding:0;cursor:pointer}
+.blk-m{white-space:nowrap}

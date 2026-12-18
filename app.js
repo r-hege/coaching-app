@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '3.0';
+const VERSION = '3.0.1';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -54,7 +54,7 @@ const GP = {
   UBV: { s: 'U−', l: 'Umschalten nach Ballverlust', c: '#ea580c' },
   STD: { s: 'S', l: 'Standards', c: '#c99400' },
   ATH: { s: 'ATH', l: 'Athletik', c: '#475569' },
-  FUN: { s: 'SPASS', l: 'Spaßwoche', c: '#db2777' },
+  FUN: { s: 'SP', l: 'Spaß', c: '#db2777' },
   FREI: { s: 'frei', l: 'Trainingsfrei', c: '#94a3b8' },
 };
 // Hauptschwerpunkte der Saison: je mindestens 18 % der Wochen · Spaßwochen: 2 pro Saison
@@ -887,7 +887,7 @@ function trainingMini(key, d, dd) {
   const bl = dayBlocks(dd).filter(b => (b.items || []).length || (b.k === 'video' && b.text));
   if (!bl.length) return '';
   return `<div class="tmini">${bl.map(b => { const T = tphOf(b.k), names = b.k === 'video' ? [esc(b.text)] : (b.items || []).map(it => { const x = Store.get(it.id); return x ? esc(b.k === 'ath' ? x.name : exName(x)) + (it.min ? ` <small>${esc(it.min)}′</small>` : '') : ''; }).filter(Boolean);
-    return `<div class="tm-r" style="--bc:${T.c}"><b>${esc(T.l)}</b><span>${names.join(' · ')}</span>${b.who ? `<em style="--wc:${staffColor(b.who)}">${esc(firstName(b.who))}</em>` : ''}</div>`; }).join('')}</div>`;
+    return `<div class="tm-r" style="--bc:${T.c}"><b>${esc(T.l)}</b><span>${names.join(' · ')}</span>${b.who ? `<em style="--wc:${staffColor(b.who)}">${[b.who, ...(b.co || [])].map(firstName).map(esc).join(' + ')}</em>` : ''}</div>`; }).join('')}</div>`;
 }
 const tFocus = dd => [...(dd.topics || []).map(id => Store.data(id)?.title).filter(Boolean), ...(dd.fun ? ['Spaß'] : [])];
 function viewWeek(key) {
@@ -1707,7 +1707,7 @@ function dayPlan(key, d, dd) {
     const T = tphOf(b.k);
     const attrs = `data-week="${key}" data-day="${d}" data-b="${i}"`;
     h += `<div class="blk" style="--bc:${T.c}"><div class="blk-h">
-      <span class="blk-t">${esc(T.l)}</span>${coaches().length ? whoChip(b.who, `data-a="blkWho" ${attrs}`) : ''}<span class="blk-m">${blockMin(b) ? blockMin(b) + ' Min' : ''}</span>
+      <span class="blk-t">${esc(T.l)}</span>${coaches().length ? `<span class="whos">${whoChip(b.who, `data-a="blkWho" ${attrs}`)}${(b.co || []).map((c, j) => whoChip(c, `data-a="blkWho" ${attrs} data-j="${j}"`)).join('')}${b.who && coaches().length > 1 + (b.co || []).length ? `<button class="whoplus" data-a="blkWhoAdd" ${attrs} aria-label="Weiteren Trainer hinzufügen" title="Weiterer Trainer">+</button>` : ''}</span>` : ''}<span class="blk-m">${blockMin(b) ? blockMin(b) + ' Min' : ''}</span>
       <button class="iconbtn" data-a="blkMove" ${attrs} data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Nach oben">${icon('up')}</button>
       <button class="iconbtn" data-a="blkMove" ${attrs} data-d="1" ${i === blocks.length - 1 ? 'disabled' : ''} aria-label="Nach unten">${icon('down')}</button>
       <button class="iconbtn" data-a="blkDel" ${attrs} aria-label="Block entfernen">${icon('trash')}</button></div>`;
@@ -1785,7 +1785,7 @@ function periodView() {
   if (!ps.length) return '<div class="empty">Noch keine Saisonphasen angelegt.</div>';
   const allKeys = [...new Set(ps.flatMap(p => weeksOf(p).map(w => w.key)))], hols = holidays(), sl = slots();
   const games = Store.all('game'), alts = games.filter(g => g.alt && !g.cancelled);
-  let h = `<div class="card"><h3>Wochenschwerpunkte der ganzen Saison</h3>${distBar(allKeys)}${seasonHint(true)}
+  let h = `<div class="card"><h3>Wochenschwerpunkte der ganzen Saison</h3>${distBar(allKeys)}${seasonHint()}
     <div class="calleg pleg"><span><i class="pw-sq tr">Di</i> Training</span><span><i class="pw-sq ev">Mo</i> Event</span><span><i class="pwg q">???</i> Spiel offen</span>
     <button class="ferbtn ${FERIEN.on ? 'on' : ''}" data-a="ferienMode">${FERIEN.on ? '✓ Fertig' : '+ Ferien'}</button></div>
     ${FERIEN.on ? '<div class="ferhint">KW antippen = ganze Woche Ferien an/aus. Danach „Fertig“.</div>' : ''}</div>`;
@@ -1848,14 +1848,18 @@ function lexikonView(area) {
   return h;
 }
 // Hinweis Saisonziele: Hauptschwerpunkte je ≥ 18 % der Wochen, 2 Spaßwochen
-function seasonHint(full) {
+// Info Saisonziele (bis jetzt): jede Hauptphase soll über die Saison ≥ 18 % der Wochen ausmachen.
+// Kein Zähler – nur ein Hinweis, wenn eine Phase in den bisherigen Wochen darunter liegt (Spaß: 2 pro Saison, anteilig)
+function seasonHint() {
   const ps = phases(); if (!ps.length) return '';
-  const hols = holidays(), keys = [...new Set(ps.flatMap(p => weeksOf(p).map(w => w.key)))].filter(k => !hols[k]);
-  const N = keys.length, target = Math.ceil(GP_TARGET * N), cnt = {}; for (const k of keys) { const ph = weekData(k).phase; if (ph) cnt[ph] = (cnt[ph] || 0) + 1; }
-  const low = GP_MAIN.filter(k => (cnt[k] || 0) < target), fun = cnt.FUN || 0;
-  const parts = [...low.map(k => `<b style="color:${GP[k].c}">${esc(GP[k].s)}</b> ${cnt[k] || 0}/${target}`), ...(fun < FUN_TARGET ? [`<b style="color:${GP.FUN.c}">Spaßwochen</b> ${fun}/${FUN_TARGET}`] : [])];
-  if (!parts.length) return full ? `<div class="hintline ok">✓ Alle Hauptschwerpunkte ≥ 18 % · ${fun} Spaßwochen</div>` : '';
-  return `<div class="hintline" title="Ziel: jede Hauptphase mindestens 18 % der ${N} Saisonwochen (ohne Ferien), 2 Spaßwochen">Hinweis · Ziel 18 % (${target} Wochen): ${parts.join(' · ')}</div>`;
+  const t = D.today(), hols = holidays(), all = [...new Set(ps.flatMap(p => weeksOf(p).map(w => w.key)))].filter(k => !hols[k]);
+  const sofar = all.filter(k => D.fromKey(k) <= t && weekData(k).phase && weekData(k).phase !== 'FREI'); if (sofar.length < 4) return '';
+  const cnt = {}; for (const k of sofar) { const ph = weekData(k).phase; cnt[ph] = (cnt[ph] || 0) + 1; }
+  const low = GP_MAIN.filter(k => (cnt[k] || 0) / sofar.length < GP_TARGET);
+  const funDue = Math.floor(FUN_TARGET * sofar.length / all.length) > (cnt.FUN || 0);
+  if (!low.length && !funDue) return '';
+  const txt = [...low.map(k => `<b style="color:${GP[k].c}">${esc(GP[k].s)}</b> erst ${Math.round((cnt[k] || 0) / sofar.length * 100)} %`), ...(funDue ? [`noch keine <b style="color:${GP.FUN.c}">Spaßwoche</b>`] : [])];
+  return `<div class="hintline">ℹ︎ Bis jetzt: ${txt.join(' · ')} – Ziel je Schwerpunkt 18 % über die Saison.</div>`;
 }
 function viewTraining(parts) {
   let sub = parts[0] || 'woche';
@@ -1900,7 +1904,7 @@ function trainingWeek(key) {
     <button class="iconbtn" data-a="open" data-h="#/training/woche/${next}" aria-label="Nächste Woche">${icon('right')}</button></div>
     <button class="phpick wk ${wp ? 'set' : ''}" style="--c:${wp ? wp.c : 'var(--mute)'}" data-a="phasePick" data-week="${key}">
       <small>Wochenschwerpunkt</small><span class="wk-main">${wp ? `<span class="phcode">${esc(wp.s)}</span> ${esc(wp.l)}` : 'noch offen – antippen'}</span></button>
-    ${(() => { const sg = weekSuggest(key); return sg && sg.ph !== w.phase ? `<button class="wsug" data-a="weekPhaseSet" data-week="${key}" data-v="${sg.ph}">Vorschlag: <b>${esc(gpS(sg.ph))} ${esc(GP[sg.ph].l)}</b><small>${esc(sg.why)}</small></button>` : ''; })()}</div>`;
+    ${(() => { const sg = weekSuggest(key); return sg && !w.phase ? `<button class="wsug" data-a="weekPhaseSet" data-week="${key}" data-v="${sg.ph}">Vorschlag: <b>${esc(gpS(sg.ph))} ${esc(GP[sg.ph].l)}</b><small>${esc(sg.why)}</small></button>` : ''; })()}</div>`;
   let past = '';
   UI.pastOpen = UI.pastOpen || {};
   for (const d of days) {
@@ -1966,7 +1970,7 @@ function exerciseList() {
   ex.sort(sorts[f.sort] || sorts.fit);
   if (f.sort === 'fit' && f.onlyFit) ex = ex.filter(e => fit(e) > 0);
   const cats = exCats().filter(c => all.some(e => e.cat === c));
-  let h = `<input class="search" type="search" placeholder="Übung suchen (Name, Regeln, Coaching …)" value="${esc(f.q)}" data-a="exQ"><div id="results">
+  let h = `<div class="searchrow"><input class="search" type="search" placeholder="Übung suchen (Name, Regeln, Coaching …)" value="${esc(f.q)}" data-a="exQ"><button class="addsq" data-a="newExercise" aria-label="Neue Übung" title="Neue Übung">${icon('plus')}</button></div><div id="results">
     ${cats.length ? chips([['', 'Alle'], ...cats.map(c => [c, `${c} ${all.filter(e => e.cat === c).length}`]), ...(all.some(e => !e.cat) ? [['-', 'Ohne Kategorie']] : [])], f.cat, 'exCat', 'excats') : ''}
     <div class="filters"><div class="stepper" title="Feldspieler" aria-label="Feldspieler"><button data-a="exN" data-d="-1" aria-label="Weniger Feldspieler">−</button><b>${f.n}</b><button data-a="exN" data-d="1" aria-label="Mehr Feldspieler">+</button></div>
     <select data-a="exSel" data-f="sort"><option value="fit" ${f.sort === 'fit' ? 'selected' : ''}>Passend zuerst</option><option value="name" ${f.sort === 'name' ? 'selected' : ''}>Name</option><option value="diff" ${f.sort === 'diff' ? 'selected' : ''}>Schwierigkeit ↑</option><option value="int" ${f.sort === 'int' ? 'selected' : ''}>Intensität ↓</option><option value="rating" ${f.sort === 'rating' ? 'selected' : ''}>Bewertung</option></select></div>
@@ -3484,7 +3488,12 @@ const A = {
   termNew: el => termForm(el.dataset.week),
   termEdit: el => { const e = (weekData(el.dataset.week).events || []).find(x => x.id === el.dataset.id); if (e) termForm(el.dataset.week, e); },
   dayN: el => { const { week: k, day: d } = el.dataset, dd = ((weekData(k).days || {})[d]) || {}; setDay(k, d, { players: Math.max(1, Math.min(30, dayPlayers(dd) + +el.dataset.d)) }); render(); },
-  blkWho: el => { const { week: k, day: d } = el.dataset, bl = blocksCopy(k, d), b = bl[+el.dataset.b]; b.who = nextCoach(b.who); saveBlocks(k, d, bl); render(); },
+  blkWho: el => { const { week: k, day: d } = el.dataset, bl = blocksCopy(k, d), b = bl[+el.dataset.b], j = el.dataset.j;
+    const used = [b.who, ...(b.co || [])].filter(Boolean), next = cur => { let n = nextCoach(cur); while (n && n !== cur && used.includes(n)) n = nextCoach(n); return n === cur ? '' : n; };
+    if (j === undefined) b.who = next(b.who); else { const co = [...(b.co || [])]; const n = next(co[+j]); if (n) co[+j] = n; else co.splice(+j, 1); b.co = co; }
+    saveBlocks(k, d, bl); render(); },
+  blkWhoAdd: el => { const { week: k, day: d } = el.dataset, bl = blocksCopy(k, d), b = bl[+el.dataset.b], used = [b.who, ...(b.co || [])], free = coaches().find(c => !used.includes(c.id));
+    if (!free) return toast('Alle Trainer sind schon eingeteilt'); b.co = [...(b.co || []), free.id]; saveBlocks(k, d, bl); render(); },
   pickCoaches: el => { const { week: k, day: d } = el.dataset, sel = $$('#sheet [name="sel"]:checked').map(i => i.value); setDay(k, d, { coaches: +el.dataset.v }); blockPick(k, d, +el.dataset.b, sel); },
   comboPick: el => { for (const id of el.dataset.ids.split(',')) { const i = $(`#sheet [name="sel"][value="${CSS.escape(id)}"]`); if (i) i.checked = true; } updateCounts($('#sheet')); toast('Beide Übungen ausgewählt'); },
   evDel: el => { const k = el.dataset.week, w = { ...weekData(k) }; w.events = (w.events || []).filter(e => e.id !== el.dataset.id); Store.put('week:' + k, 'week', w); render(); },
