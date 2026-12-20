@@ -1553,3 +1553,44 @@ i.bz.orange{background:color-mix(in srgb,#d97706 20%,var(--card))}
 .whos .whochip{margin:0}
 .whoplus{width:22px;height:22px;border-radius:50%;border:1.5px dashed var(--line);background:var(--card);color:var(--accent);font-weight:850;font-size:14px;line-height:1;padding:0;cursor:pointer}
 .blk-m{white-space:nowrap}
+
+/* ───── Version 3.1 ───── */
+/* Nächstes Spiel (Kabine) */
+.nxg{background:var(--card);border:1px solid var(--line);border-radius:16px;margin:12px 0;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.nx-top{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer}
+.nx-n{min-width:64px;height:64px;border-radius:14px;background:var(--accent,#55468a);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6px}
+.nx-n b{font-size:24px;line-height:1;font-weight:850}.nx-n small{font-size:10.5px;opacity:.9;margin-top:3px;text-align:center;line-height:1.1}
+.nx-eye{font-size:11.5px;font-weight:700;color:var(--mute);text-transform:none}.nx-opp{font-size:17px;font-weight:800;margin-top:1px}
+.nx-sub{font-size:12.5px;color:var(--mute);margin-top:2px}.nx-sub b{color:#b45309}
+.nx-acts{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
+.nx-acts button{background:none;border:0;border-right:1px solid var(--line);padding:9px 4px;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ink);font-size:11.5px;font-weight:650;cursor:pointer;min-height:52px}
+.nx-acts button:last-child{border-right:0}.nx-acts svg{width:19px;height:19px;stroke:var(--accent,#55468a);fill:none;stroke-width:1.8}
+/* Aufschieben */
+.snz{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--mute);display:grid;place-items:center;cursor:pointer;padding:0}
+.snz svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.9}.snz:hover{color:var(--ink);border-color:var(--mute)}
+.checkwrap .snz,.gtr-r .snz{margin-left:4px}
+.tdh2{display:flex;align-items:center;gap:8px}
+.snzfoot{display:flex;align-items:center;gap:8px;margin-top:14px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:13px;color:var(--mute)}
+.snzfoot svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.9}
+/* Trainings-Abfrage */
+.att-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:15px}.att-top span{color:var(--mute);font-size:13px}
+.att-q{font-size:19px;font-weight:800;margin:14px 0 10px}
+.att-yn{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.att-yn button{min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);font-weight:750;font-size:14.5px;cursor:pointer}
+.att-yn button.on{border-color:var(--accent,#55468a);background:var(--accent,#55468a);color:#fff}
+.att-sub{font-weight:750;margin:16px 0 8px}.att-sub small{color:var(--mute);font-weight:500}
+.att-chips{display:flex;flex-wrap:wrap;gap:6px}
+.attc{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:7px 12px;font-size:14px;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:38px}
+.attc i{font-style:normal;font-size:11px;color:var(--mute);font-weight:800}
+.attc.on{background:#fde8e6;border-color:#c62828;color:#c62828;text-decoration:line-through}.attc.on i{color:#c62828}
+.att-n{display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--soft)}.att-n b{font-size:18px}
+.att-rate{margin-top:0}.att-rate button{width:44px;height:44px;font-size:17px}
+.attrow{display:flex;align-items:center;gap:8px;width:100%;margin-top:8px;padding:8px 10px;border-radius:10px;border:1px dashed var(--line);background:none;color:var(--mute);font-size:13px;text-align:left;cursor:pointer}
+.attrow.set{border-style:solid;color:var(--ink);background:var(--soft)}.attrow svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;flex:none}
+.attrow .grow{flex:1;min-width:0}
+/* WhatsApp-Text & Agenda */
+.wa-prev{white-space:pre-wrap;word-break:break-word;font:13.5px/1.45 system-ui,sans-serif;background:#e7f8ec;color:#0f2a17;border-radius:12px;padding:12px 14px;margin:6px 0 0}
+@media (prefers-color-scheme:dark){.wa-prev{background:#173222;color:#dff5e6}.attc.on{background:#3a1717}}
+:root[data-theme=dark] .wa-prev{background:#173222;color:#dff5e6}
+.btn.wa svg,.agbtn svg{stroke:#16a34a}
+.sheet-foot a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
