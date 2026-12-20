@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '3.1';
+const VERSION = '3.2';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -55,7 +55,7 @@ const GP = {
   STD: { s: 'S', l: 'Standards', c: '#c99400' },
   ATH: { s: 'ATH', l: 'Athletik', c: '#475569' },
   FUN: { s: 'SP', l: 'Spaß', c: '#db2777' },
-  FREI: { s: 'frei', l: 'Trainingsfrei', c: '#94a3b8' },
+  FREI: { s: 'frei', l: 'Frei (kein Training)', c: '#a99cc9' },
 };
 // Hauptschwerpunkte der Saison: je mindestens 18 % der Wochen · Spaßwochen: 2 pro Saison
 const GP_MAIN = ['EBB', 'GBB', 'UBG', 'UBV'], GP_TARGET = 0.18, FUN_TARGET = 2;
@@ -180,6 +180,9 @@ const IC = {
   down: '<path d="m6 9 6 6 6-6"/>',
   star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
+  filter: '<path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/>',
+  skip: '<path d="M5 6l7 6-7 6zM12 6l7 6-7 6z"/>',
   clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 3h6"/>',
   feld: '<rect x="2.5" y="6" width="19" height="12" rx="1.6"/><path d="M12 6v12"/><circle cx="12" cy="12" r="2.4"/><path d="M2.5 9.5h2.6v5H2.5M21.5 9.5h-2.6v5h2.6"/>',
   board: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><circle cx="12" cy="12" r="2.6"/><path d="m6 9 3 3M9 9l-3 3M15.5 15.5l3-5"/>',
@@ -306,6 +309,11 @@ function syncAutoTasks() {
     const done = !nx.some(p => cycleReady(p) && open.some(q => q.date >= p.start && q.date <= p.end && q.date >= D.today()));
     if (!!t.done !== done) { Store.put(t.id, 'ptask', { ...Store.data(t.id), done }, true); ch = true; }
   }
+  // Wochen ohne Training (Ferien oder alles abgesagt) bekommen automatisch den Wochenschwerpunkt „frei“
+  if (players().length) { const hol = holidays();
+    for (const k of [...new Set(ps.flatMap(p => weeksOf(p).map(w => w.key)))]) { const w = weekData(k), nt = !!hol[k] || weekDays(k).every(d => ((w.days || {})[d] || {}).cancelled);
+      if (!w.phase && nt) { Store.put('week:' + k, 'week', { ...w, phase: 'FREI', phaseAuto: true }, true); ch = true; }
+      else if (w.phase === 'FREI' && w.phaseAuto && !nt) { const n = { ...w }; delete n.phase; delete n.phaseAuto; Store.put('week:' + k, 'week', n, true); ch = true; } } }
   Undo.off--; if (ch) Store.flushSoon();
 }
 function render() {
@@ -329,6 +337,7 @@ function render() {
   window.scrollTo(0, sameRoute ? y : 0);
   document.documentElement.style.setProperty('--toph', $('#top').offsetHeight + 'px');
   if (Modal.isOpen() && Modal.kind === 'todo') todoSheet();
+  if (!$('#sheet').hidden && Sheet.kind === 'tday' && UI.tday) dayPopup(UI.tday.key, UI.tday.d);
   Sync.show();
   // Trainings-Abfrage einmal pro App-Start, sobald Daten da sind
   if (!UI.attAsked && players().length && phases().length && $('#sheet').hidden && !Modal.isOpen()) { UI.attAsked = true; const o = attOpen(); if (o.length) setTimeout(() => { if ($('#sheet').hidden && !Modal.isOpen()) attSheet(o[0].key, o[0].wd); }, 600); }
@@ -366,7 +375,8 @@ const Sheet = {
       if (this.pushed) { this._res = res; this.pushed = false; history.back(); } else { this._hide(); res(); }
     });
   },
-  _hide() { this.kind = null; const el = $('#sheet'); el.hidden = true; el.innerHTML = ''; if (!Modal.isOpen()) document.body.classList.remove('noscroll'); const r = this._res; this._res = null; r && r(); },
+  _hide() { const k = this.kind; this.kind = null; const el = $('#sheet'); el.hidden = true; el.innerHTML = ''; if (!Modal.isOpen()) document.body.classList.remove('noscroll'); const r = this._res; this._res = null; r && r();
+    if (k === 'tday') UI.tdayReturn = null; else if (UI.tdayReturn) { const t = UI.tdayReturn; UI.tdayReturn = null; setTimeout(() => { if ($('#sheet').hidden && !Modal.isOpen()) { dayPopup(t.key, t.d); } }, 30); } },
 };
 // Zentrales Pop-up (Version 3.0): liegt unter dem Sheet, schließt nur über das X (oder Zurück)
 const Modal = {
@@ -456,6 +466,7 @@ const confirmDel = what => confirm(`${what} wirklich löschen?`);
 const phases = () => Store.all('phase').sort((a, b) => a.start.localeCompare(b.start));
 const phaseAt = d => phases().find(p => p.start <= d && d <= p.end);
 const nextPhase = d => phases().find(p => p.start > d);
+const phaseAfter = pid => { const p = Store.data(pid); return p ? phases().find(x => x.start > p.end) : null; };
 const phaseName = p => `${MAKRO[p.makro] || p.makro} · ${p.label}`;
 function weeksOf(p) { const o = []; let m = D.week(p.start).monday; while (m <= p.end) { o.push(D.week(m)); m = D.add(m, 7); } return o; }
 const tasksOf = (pid, mode) => Store.all('ptask').filter(t => t.phase === pid && (t.mode || 'meso') === mode).sort(byOrder);
@@ -464,7 +475,8 @@ const gamesBetween = (a, b) => Store.all('game').filter(g => g.date >= a && g.da
 const weekGames = key => { const m = D.fromKey(key); return gamesBetween(m, D.add(m, 6)); };
 
 function taskRow(t, opts = {}) {
-  return `<div class="checkwrap">${check(t.done, t.title, `data-a="ptask" data-id="${esc(t.id)}"`, opts.sub || '')}${opts.snz ? snzBtn(opts.snz) : ''}${opts.edit ? `<button class="iconbtn" data-a="editPtask" data-id="${esc(t.id)}" aria-label="Bearbeiten">${icon('edit')}</button>` : ''}</div>`;
+  const nx = opts.edit && (t.mode || 'meso') === 'meso' && !t.auto && !t.done && phaseAfter(t.phase);
+  return `<div class="checkwrap">${check(t.done, t.title, `data-a="ptask" data-id="${esc(t.id)}"`, opts.sub || '')}${opts.edit && coaches().length ? whoChip(t.who, `data-a="ptaskWho" data-id="${esc(t.id)}"`) : ''}${opts.snz ? snzBtn(opts.snz) : ''}${nx ? `<button class="iconbtn" data-a="ptaskNext" data-id="${esc(t.id)}" aria-label="In den nächsten Zyklus schieben" title="In den nächsten Zyklus: ${esc(nx.label)}">${icon('skip')}</button>` : ''}${opts.edit ? `<button class="iconbtn" data-a="editPtask" data-id="${esc(t.id)}" aria-label="Bearbeiten">${icon('edit')}</button>` : ''}</div>`;
 }
 const weekOver = key => D.add(D.fromKey(key), 6) < D.today();
 function weekTaskRows(p, key) {
@@ -504,8 +516,8 @@ const COACH_ROLES = ['Cheftrainer', 'Co-Trainer', 'Torwarttrainer', 'Athletiktra
 const STAFF_C = ['#55468a', '#0e7490', '#b45309', '#be185d', '#15803d', '#475569', '#7c2d12'];
 const staffAll = () => Store.all('staff').sort((a, b) => STAFF_ROLES.indexOf(a.role) - STAFF_ROLES.indexOf(b.role) || byOrder(a, b) || byName(a, b));
 const coaches = () => staffAll().filter(x => COACH_ROLES.includes(x.role));
-const staffColor = id => { const i = staffAll().findIndex(x => x.id === id); return STAFF_C[(i < 0 ? 0 : i) % STAFF_C.length]; };
-const firstName = id => { const x = Store.data(id); return x ? String(x.name || '').split(' ')[0] : ''; };
+const staffColor = id => { if (id === 'team') return '#8a7bc4'; const i = staffAll().findIndex(x => x.id === id); return STAFF_C[(i < 0 ? 0 : i) % STAFF_C.length]; };
+const firstName = id => { if (id === 'team') return 'Team'; const x = Store.data(id); return x ? String(x.name || '').split(' ')[0] : ''; };
 // Zuständigkeiten im Trainerteam (gelten für die ganze Saison, im Spiel jeweils änderbar)
 const DUTIES = [
   { g: 'Training', a: [['feldTraining', 'Feld aufbauen (Training)'], ['matTraining', 'Bälle & Material zum Training'], ['platz', 'Platzbelegung & Hallenzeiten']] },
@@ -518,7 +530,8 @@ const dutyWho = k => ((Store.data('setting:duties') || {}).who || {})[k] || '';
 // kleiner Trainer-Knopf: antippen = nächster Trainer (… → niemand)
 const whoChip = (id, attrs, ph = 'Wer?') => { const n = id && firstName(id);
   return `<button class="whochip ${n ? 'set' : ''}" style="${n ? `--wc:${staffColor(id)}` : ''}" ${attrs} title="Wer übernimmt das? Antippen wechselt">${n ? `<i>${esc(n[0])}</i>${esc(n)}` : esc(ph)}</button>`; };
-const nextCoach = cur => { const cs = coaches(); if (!cs.length) return ''; const i = cs.findIndex(x => x.id === cur); return i < 0 ? cs[0].id : i + 1 < cs.length ? cs[i + 1].id : ''; };
+// Reihenfolge beim Antippen: Trainer … → Team (Mannschaft übernimmt) → niemand
+const nextCoach = cur => { const cs = [...coaches().map(x => x.id), 'team']; const i = cs.indexOf(cur); return i < 0 ? cs[0] : i + 1 < cs.length ? cs[i + 1] : ''; };
 // Termine in der Woche (week.events): { id, d, title, type, time, note }
 const TERM = {
   event: { l: 'Event', c: '#c2410c', ph: 'z. B. Weihnachtsfeier, Fotoshooting' },
@@ -729,8 +742,9 @@ function waSheet(id) {
     <div class="list checks wa-list">${parts.filter(([k, , t]) => t || k === 'note').map(([k, l, t]) => k === 'note' ? '' : check(!UI.wa.off.has(k), l, `data-a="waTog" data-k="${k}"`, esc(t.split('\n')[0].replace(/^\S+\s/, '').slice(0, 70)))).join('')}</div>
     ${parts.filter(([k, , t]) => !t && k !== 'note' && k !== 'head').length ? `<div class="tiny mute" style="margin:6px 2px">Noch nicht eingetragen: ${parts.filter(([k, , t]) => !t && k !== 'note' && k !== 'head').map(([, l]) => esc(l)).join(', ')}</div>` : ''}
     <div class="f" style="margin-top:10px"><label for="wa-note">Eigener Zusatz (optional)</label><textarea id="wa-note" data-a="waNote" placeholder="z. B. Bitte pünktlich, Schienbeinschoner nicht vergessen!" style="min-height:56px">${esc(UI.wa.note)}</textarea></div>
-    <div class="sub">Vorschau</div><pre class="wa-prev" id="wa-prev">${esc(txt)}</pre>`;
-  Sheet.open('WhatsApp-Text', b, `<a class="btn" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener" id="wa-open">In WhatsApp öffnen</a><button class="btn primary" data-a="waShare">Teilen / Kopieren</button>`);
+    <div class="sub">Vorschau – direkt änderbar</div><textarea class="wa-prev wa-edit" id="wa-prev" data-a="txEdit">${esc(UI.wa.custom ?? txt)}</textarea>
+    <div class="tiny mute">Tippe direkt in den Text. Häkchen ändern baut den Text neu auf.</div>`;
+  Sheet.open('WhatsApp-Text', b, `<a class="btn" href="https://wa.me/?text=${encodeURIComponent(UI.wa.custom ?? txt)}" target="_blank" rel="noopener" id="wa-open">In WhatsApp öffnen</a><button class="btn primary" data-a="txShare">Teilen / Kopieren</button>`);
 }
 // Meeting-Agenda aus den Trainerteam-Themen
 function meetAgenda() {
@@ -754,7 +768,12 @@ function meetAgenda() {
 function agendaSheet() {
   const a = meetAgenda();
   Sheet.open('Meeting-Agenda', `<div class="small mute" style="margin-bottom:8px">Automatisch aus den offenen Trainerteam-Themen, den letzten Ergebnissen, offenen Zyklusaufgaben und den nächsten Spielen.${a.topics ? '' : ' <b>Noch keine offenen Themen</b> – unter „Themen“ sammeln.'}</div>
-    <pre class="wa-prev">${esc(a.text)}</pre>`, `<button class="btn" data-a="todoGo" data-h="#/mehr/team/themen">Themen bearbeiten</button><button class="btn primary" data-a="agendaShare">Teilen / Kopieren</button>`);
+    <textarea class="wa-prev wa-edit" id="wa-prev" data-a="txEdit">${esc(a.text)}</textarea><div class="tiny mute">Vorlage – direkt änderbar.</div>`, `<button class="btn" data-a="todoGo" data-h="#/mehr/team/themen">Themen bearbeiten</button><button class="btn primary" data-a="txShare">Teilen / Kopieren</button>`);
+}
+// Bearbeitbare Text-Vorlage (WhatsApp/Teilen)
+function textSheet(title, txt, hint = '') {
+  Sheet.open(title, `${hint ? `<div class="small mute" style="margin-bottom:8px">${hint}</div>` : ''}<textarea class="wa-prev wa-edit" id="wa-prev" data-a="txEdit">${esc(txt)}</textarea><div class="tiny mute">Vorlage – direkt änderbar.</div>`,
+    `<a class="btn" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener" id="wa-open">In WhatsApp öffnen</a><button class="btn primary" data-a="txShare">Teilen / Kopieren</button>`);
 }
 async function shareText(txt) { try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(txt); toast('Text kopiert'); } catch (e) { toast('Kopieren nicht möglich'); } }
 // Testspieltermine zählen erst, wenn die Ligaspiele des Zyklus feststehen (Vorbereitung ohne Ligaspiele: sofort)
@@ -767,12 +786,14 @@ function cycleReady(p) {
 }
 const openSlots = () => { const t = D.today(); return slots().filter(q => q.date >= t && cycleReady(phaseAt(q.date))); };
 // Zu erledigen – Gruppen (Farbcode: Spieltag Lavendel, Training Petrol, Woche Blau, Zyklus Violett, Testspiele Bernstein, Kader Türkis)
-const TDG = { spiel: { l: 'Spieltag', c: '#55468a', i: 'spiele' }, training: { l: 'Training & Entwicklung', c: '#14918a', i: 'training' }, woche: { l: 'Diese Woche', c: '#2457d6', i: 'saison' },
+const TDG = { erinn: { l: 'Erinnerungen', c: '#7a62c9', i: 'bell' }, spiel: { l: 'Spieltag', c: '#55468a', i: 'spiele' }, training: { l: 'Training & Entwicklung', c: '#14918a', i: 'training' }, woche: { l: 'Diese Woche', c: '#2457d6', i: 'saison' },
   zyklus: { l: 'Zyklus', c: '#5a3fc0', i: 'saison' }, tests: { l: 'Testspiele', c: '#b45309', i: 'tests' }, kader: { l: 'Kader', c: '#0e7490', i: 'kader' } };
 const todoRow = (title, sub, attrs, right = '', skey = '') => `<div class="tdr" ${attrs}><div class="grow"><div class="t">${title}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>${snzBtn(skey)}${right || `<span class="tdgo">${icon('chev')}</span>`}</div>`;
 function todoData() {
   const t = D.today(), cur = phaseAt(t), nxt = nextPhase(t), wk = D.week(t), G = Object.fromEntries(Object.keys(TDG).map(k => [k, { html: '', n: 0 }]));
   const add = (k, html, n = 1) => { G[k].html += html; G[k].n += n; };
+  // Erinnerungen: fällig ab ihrem Tag, bleiben bis abgehakt
+  { const due = rmDue().filter(x => !snoozed(`rm:${x.r.id}:${x.d}`)); if (due.length) add('erinn', `<div class="list checks">${due.map(x => rmRow(x, true)).join('')}</div>`, due.length); }
   // Spieltag: Ergebnisse + fällige Aufgaben je Spiel
   const nr = Store.all('game').filter(needsResult).sort(byDate);
   for (const x of nr) if (!snoozed('res:' + x.id)) add('spiel', todoRow(`Ergebnis: ${esc(shortOpp(x.opponent))}`, D.long(x.date), `data-a="quickResult" data-id="${esc(x.id)}"`, '<span class="link sm">Eintragen</span>', 'res:' + x.id));
@@ -875,7 +896,8 @@ function viewSaison(parts) {
   const t = D.today(), cur = phaseAt(t), nxt = nextPhase(t), wk = D.week(t);
   const seg = `<div class="seg stick">${[['zyklen', 'Zyklen'], ['woche', 'Woche'], ['spiele', 'Spiele'], ['periodisierung', 'Periodisierung']].map(([v, l]) => `<button class="${sub === v ? 'on' : ''}" data-a="open" data-h="#/saison/${v}">${l}</button>`).join('')}</div>`;
   // Periodisierung: Zyklusbalken bleibt beim Scrollen oben stehen (kompakt), sonst verschwindet er mit dem Sprung zur aktuellen Woche
-  let h = sub === 'periodisierung' ? `<div class="stickwrap">${seg.replace('seg stick', 'seg')}${seasonTimeline(t, true)}</div>` : seasonTimeline(t) + seg;
+  // überall gleich: Zyklusbalken oben, darunter die fixierten Reiter
+  let h = seasonTimeline(t) + seg;
   if (sub === 'woche') return { title: 'Saison', html: h + viewWeek(parts[1]) };
   if (sub === 'spiele') {
     const inner = parts[1] === 'tests' ? viewTests(parts.slice(2)) : viewSpiele([]);
@@ -883,7 +905,7 @@ function viewSaison(parts) {
   }
   if (sub === 'periodisierung') {
     h += periodView();
-    setTimeout(() => { const n = document.getElementById('pw-now'); if (n && !periodView._done) { periodView._done = true; n.scrollIntoView({ block: 'center' }); } }, 30);
+    // kein automatischer Sprung mehr: oben bleibt wie bei den anderen Reitern der Zyklusbalken sichtbar
     return { title: 'Saison', html: h };
   }
   h += seasonHead(t, cur, nxt);
@@ -1430,13 +1452,14 @@ function viewGame(id) {
       ${contacts.map(contactRow).join('')}</div>`;
   }
   const wkKey = D.week(g.date).key, before = Store.all('game').filter(x => x.id !== g.id && !x.cancelled && x.date < g.date && sameClub(x.opponent, g.opponent)).sort(byDate).reverse();
-  h += sec('Verknüpft') + `<div class="card list">
-    <div class="li" data-a="open" data-h="#/training/woche/${wkKey}"><span class="ti">${icon('training')}</span><div class="grow"><div class="t">Training in dieser Woche</div><div class="s">KW ${D.week(g.date).week} · ${esc(trainingLineShort(wkKey))}</div></div>${icon('chev', 'chev')}</div>
-    <div class="li" data-a="open" data-h="#/saison/woche/${wkKey}"><span class="ti">${icon('saison')}</span><div class="grow"><div class="t">Saisonwoche</div><div class="s">${esc((phaseAt(g.date) && phaseName(phaseAt(g.date))) || 'keine Phase')}</div></div>${icon('chev', 'chev')}</div>
-    ${club ? '' : `<div class="li" data-a="clubFromGame" data-id="${esc(id)}"><span class="ti">${icon('tests')}</span><div class="grow"><div class="t">In Testspielplanung aufnehmen</div><div class="s">Gegner als Verein anlegen</div></div>${icon('plus', 'chev')}</div>`}
-    ${before.map(x => gameLine(x)).join('')}</div>`;
-  h += sec('Nachbereitung');
-  h += `<div class="card"><div class="f" style="margin:0"><textarea data-a="gameField" data-id="${esc(id)}" data-f="review" placeholder="Was lief gut? Was nehmen wir mit ins Training?">${esc(g.review || '')}</textarea></div></div>`;
+  // Reflexion (früher Nachbereitung): was lief gut, was nehmen wir mit ins Training
+  h += sec('Reflexion') + `<div class="card refl"><div class="f"><label>Was lief gut?</label><textarea data-a="gameField" data-id="${esc(id)}" data-f="review" placeholder="z. B. mutiges Aufbauspiel, gutes Gegenpressing">${esc(g.review || '')}</textarea></div>
+    <div class="f" style="margin:0"><label>Was nehmen wir mit ins Training?</label><textarea data-a="gameField" data-id="${esc(id)}" data-f="reviewTrain" placeholder="z. B. Restverteidigung bei eigenen Ecken">${esc(g.reviewTrain || '')}</textarea></div></div>`;
+  const tile = (attrs, ic, t, s2) => `<button class="lnk" ${attrs}><span class="lnk-i">${icon(ic)}</span><b>${t}</b><small>${s2}</small></button>`;
+  h += sec('Verknüpft') + `<div class="lnkgrid">${tile(`data-a="open" data-h="#/training/woche/${wkKey}"`, 'training', 'Training', `KW ${D.week(g.date).week}`)}
+    ${tile(`data-a="open" data-h="#/saison/woche/${wkKey}"`, 'saison', 'Woche', esc((phaseAt(g.date) || {}).label || '–'))}
+    ${club ? tile(`data-a="openClub" data-id="${esc(club.id)}"`, 'tests', 'Verein', esc(shortOpp(club.name))) : tile(`data-a="clubFromGame" data-id="${esc(id)}"`, 'plus', 'Verein', 'anlegen')}
+    ${before.map(x => tile(`data-a="open" data-h="${gameHref(x)}"`, 'spiele', hasRes(x) ? esc(resText(x)) : 'Spiel', `${D.short(x.date)} · ${esc(x.type || '')}`)).join('')}</div>`;
   return { title: g.opponent || 'Spiel', back: true, html: h };
 }
 // Spieltag im Spiel: Aufgaben nach Zeitpunkt, je mit Trainer (Standard aus dem Trainerteam, antippen wechselt)
@@ -1574,14 +1597,37 @@ function posChips(p, max = 6) {
 const stammChips = p => POSV.filter(P => (p.posv || {})[P.k] === 1).sort((a, b) => (b.k === p.best) - (a.k === p.best)).map(P => `<span class="pos l1">${P.k === p.best ? '★ ' : ''}${esc(P.l)}</span>`).join(' ');
 const posText = p => Object.entries(p.posv || {}).sort((a, b) => a[1] - b[1]).map(([k, l]) => (posvOf(k)?.l || k) + (l === 2 ? '?' : '')).join(' ');
 function viewKader(parts) {
-  const sub = parts[0] || 'tiers';
-  let h = `<div class="seg">${[['tiers', 'Tiers'], ['positionen', 'Positionen'], ['feld', 'Feld'], ['liste', 'Liste'], ['einsatz', 'Einsatz']].map(([v, l]) => `<button class="${sub === v ? 'on' : ''}" data-a="open" data-h="#/kader/${v}">${l}</button>`).join('')}</div>`;
+  const sub = parts[0] || 'tiers', top = ['liste', 'positionen', 'spieler'].includes(sub) ? 'spieler' : sub;
+  let h = `<div class="seg kseg">${[['tiers', 'Tiers'], ['feld', 'Feld'], ['beteiligung', 'Beteiligung'], ['einsatz', 'Einsatz'], ['spieler', 'Spieler']].map(([v, l]) => `<button class="${top === v ? 'on' : ''}" data-a="open" data-h="#/kader/${v}">${l}</button>`).join('')}</div>`;
+  // „Spieler“ = feste Stammdaten: Liste + Positionen
+  if (top === 'spieler') h += chips([['spieler', 'Liste'], ['positionen', 'Positionen']], sub === 'positionen' ? 'positionen' : 'spieler', 'kSub');
   if (sub === 'feld') h += pitchView();
+  else if (sub === 'beteiligung') h += beteiligungView();
+  else if (sub === 'spieler') h += kaderListe();
   else if (sub === 'positionen') h += posMatrix();
   else if (sub === 'liste') h += kaderListe();
   else if (sub === 'einsatz') h += einsatzView();
   else h += tierBoard();
   return { title: 'Kader & Mannschaft', html: h, fab: sub === 'liste' || sub === 'tiers' ? 'newPlayer' : null };
+}
+// Trainingsbeteiligung: gezählt werden nur nachgetragene Trainings (Trainings-Abfrage), in denen mindestens ein Spieler war
+function beteiligungData() {
+  const ps = players(), tr = [];
+  for (const w of Store.all('week')) { const key = w.id.slice(5); if (!/^\d{4}-W\d\d$/.test(key)) continue;
+    for (const [d, dd] of Object.entries(w.days || {})) { if (!dd || !dd.att || dd.cancelled) continue; const ab = new Set(dd.absent || []);
+      if (!ps.some(p => !ab.has(p.id))) continue; tr.push({ key, d: +d, date: D.add(D.fromKey(key), d - 1), ab }); } }
+  const rows = ps.map(p => { const n = tr.filter(x => !x.ab.has(p.id)).length; return { p, n, miss: tr.length - n, share: tr.length ? n / tr.length : 0 }; }).sort((a, b) => b.share - a.share || byName(a.p, b.p));
+  const avg = rows.length ? rows.reduce((x, r) => x + r.share, 0) / rows.length : 0;
+  return { tr: tr.sort((a, b) => a.date.localeCompare(b.date)), rows, avg };
+}
+function beteiligungView() {
+  const { tr, rows, avg } = beteiligungData();
+  let h = `<div class="card"><div class="tiny mute">Gezählt werden nur <b>Trainings</b> (keine Spiele), die nach dem Training nachgetragen wurden und in denen mindestens ein Spieler war. Basis: ${cap(tr.length, 'Training', 'Trainings')}${tr.length ? ` seit ${D.short(tr[0].date)}` : ''}.</div></div>`;
+  if (!tr.length) return h + '<div class="empty">Noch keine nachgetragenen Trainings – nach jedem Training fragt die App „Waren alle da?“.</div>';
+  h += `<div class="card list einsatz">${rows.map(x => `<div class="li" data-a="devPlayer" data-id="${esc(x.p.id)}"><span class="num" style="background:${tierOf(x.p.tier).c}">${esc(x.p.number || '?')}</span>
+    <div class="grow"><div class="t">${esc(x.p.short || x.p.name)}</div><div class="s">${x.n} von ${tr.length} Trainings${x.miss ? ` · ${x.miss}× gefehlt` : ' · immer da'}</div>
+    <div class="esb"><i style="width:${Math.round(x.share * 100)}%;background:${x.share >= 0.85 ? 'var(--accent)' : x.share >= 0.7 ? '#9b8bd8' : '#c9bfe8'}"></i><b style="left:${Math.round(avg * 100)}%"></b></div></div><b class="esp">${Math.round(x.share * 100)}%</b></div>`).join('')}</div>`;
+  return h + `<div class="tiny mute" style="margin:4px">Strich = Mannschaftsschnitt (${Math.round(avg * 100)}%). Kräftiges Lila = ab 85 %, heller = darunter.</div>`;
 }
 const tierLegend = () => `<div class="legend" style="margin:8px 4px 2px">${TIERS.slice(0, 4).map(t => `<span><span class="dot" style="background:${t.c};width:9px;height:9px"></span> ${esc(t.l)}</span>`).join('')}
   <span><span class="pos l1">Stamm</span></span><span><span class="pos l2">in Frage</span> = eine Stufe tiefer</span></div>`;
@@ -1597,9 +1643,9 @@ function pitchView() {
   let h = `<div class="pitch3"><div class="pm pm-touch"></div><div class="pm pm-box top"></div><div class="pm pm-six top"></div>
     <div class="pm pm-box bot"></div><div class="pm pm-six bot"></div>`;
   const half = (rows, cls) => `<div class="phalf ${cls}">${rows.map(row => row.map(([k, a, b]) => {
-    const P = posvOf(k), list = eligible(k), wide = b - a >= 3;
+    const P = posvOf(k), list = eligible(k);
     return `<div class="pbox" style="grid-column:${a}/${b}" data-a="posSheet" data-k="${k}" title="${esc(P.f)}">
-      <div class="pl2"><b>${esc(P.l)}</b><em>${list.length || ''}</em></div>${wide ? `<div class="pfull">${esc(P.f.replace(/ \(.*\)$/, ''))}</div>` : ''}
+      <div class="pl2"><b>${esc(P.l)}</b></div>
       <div class="pchips">${list.map(x => pchip(x.p, x.e)).join('') || '<span class="pnone">–</span>'}</div></div>`;
   }).join('')).join('')}</div>`;
   h += half(PITCH_TOP, 'top') + `<div class="halfway"><i class="hl"></i><i class="cc"></i><i class="cs"></i></div>` + half(PITCH_BOT, 'bot');
@@ -1900,25 +1946,23 @@ function distBar(keys) {
 }
 // Periodisierungsplan: alle Wochen der Saison, gegliedert nach Monaten (Monat = Monat des Montags) und Saisonphasen.
 // Pro Woche: Schwerpunkt, KW, nur die Tage mit Termin (Training ohne Absagen, Zusatztraining, Events), rechts Spiele/??? als Ovale.
+// Periodisierung (Version 3.2): Wochen untereinander, links schmal die Monate, rechts schmal die Zyklen
 function periodView() {
   const ps = phases(), t = D.today(), curKey = D.week(t).key;
   if (!ps.length) return '<div class="empty">Noch keine Saisonphasen angelegt.</div>';
-  const allKeys = [...new Set(ps.flatMap(p => weeksOf(p).map(w => w.key)))], hols = holidays(), sl = slots();
-  const games = Store.all('game'), alts = games.filter(g => g.alt && !g.cancelled);
-  let h = `<div class="card"><h3>Wochenschwerpunkte der ganzen Saison</h3>${distBar(allKeys)}${seasonHint()}
-    <div class="calleg pleg"><span><i class="pw-sq tr">Di</i> Training</span><span><i class="pw-sq ev">Mo</i> Event</span><span><i class="pwg q">???</i> Spiel offen</span>
+  const hols = holidays(), sl = slots(), games = Store.all('game'), alts = games.filter(g => g.alt && !g.cancelled);
+  let h = `<div class="pleg2"><span><i class="pw-sq tr">Di</i>Training</span><span><i class="pw-sq ev">Mo</i>Termin</span><span><i class="pwg q">???</i>offen</span><span class="grow"></span><button class="link sm" data-a="pwNow">↓ aktuelle Woche</button>
     <button class="ferbtn ${FERIEN.on ? 'on' : ''}" data-a="ferienMode">${FERIEN.on ? '✓ Fertig' : '+ Ferien'}</button></div>
-    ${FERIEN.on ? '<div class="ferhint">KW antippen = ganze Woche Ferien an/aus. Danach „Fertig“.</div>' : ''}</div>`;
-  let lastP = null, lastM = null, m = D.week(ps[0].start).monday, open = false;
-  const close = () => { if (open) { h += '</div>'; open = false; } };
+    ${FERIEN.on ? '<div class="ferhint">KW antippen = ganze Woche Ferien an/aus. Danach „Fertig“.</div>' : ''}${seasonHint()}`;
+  const rows = [], months = [], cycles = [];
+  let m = D.week(ps[0].start).monday, i = 0;
   while (m <= ps[ps.length - 1].end) {
-    const w = D.week(m), wd = weekData(w.key), ph = GP[wd.phase], p = phaseAt(m) || phaseAt(D.add(m, 6)), sun = D.add(m, 6), mon = +m.slice(5, 7) - 1;
-    if (p && (!lastP || p.id !== lastP.id)) { close(); h += `<div class="pmeso" style="--pc:${PHC[p.type]}"><div class="pm-h"><b>${MAKRO[p.makro]} · ${esc(p.label)}</b> <span>${D.short(p.start)}–${D.short(p.end)}</span></div>${distBar(weeksOf(p).map(x => x.key))}</div>`; lastP = p; }
-    if (mon !== lastM) { close(); h += `<div class="pmonth"><b>${MONTHS[mon]}</b> <span>ab KW ${w.week}</span></div>`; lastM = mon; }
-    if (!open) { h += `<div class="card list pweeks">`; open = true; }
+    i++; const w = D.week(m), wd = weekData(w.key), ph = GP[wd.phase], p = phaseAt(m) || phaseAt(D.add(m, 6)), sun = D.add(m, 6), mon = +m.slice(5, 7) - 1;
+    const lm = months[months.length - 1]; if (!lm || lm.mon !== mon) months.push({ mon, a: i, b: i }); else lm.b = i;
+    const lc = cycles[cycles.length - 1]; if (p) { if (!lc || lc.p.id !== p.id) cycles.push({ p, a: i, b: i }); else lc.b = i; }
     const wdd = wd.days || {}, evs = weekEvents(w.key), items = [];
     for (const d of weekDays(w.key)) { const dd = wdd[d] || {}; if (dd.cancelled || !p) continue; items.push({ d, k: 'tr', r: RATE[dd.rating], rating: dd.rating }); }
-    for (const e of evs) items.push({ d: e.d, k: 'ev', title: e.title });
+    for (const e of evs) items.push({ d: e.d, k: 'ev', title: termTitle(e) });
     items.sort((x, y) => x.d - y.d || (x.k === 'tr' ? -1 : 1));
     const sq = items.map(x => { const date = D.add(m, x.d - 1);
       return x.k === 'ev' ? `<i class="pw-sq ev" title="${WD[x.d]} ${D.short(date)} · ${esc(x.title)}">${WD[x.d].slice(0, 2)}</i>`
@@ -1930,15 +1974,16 @@ function periodView() {
       const g = x.g, o = outcome(g), q = /offen|\?\?\?/i.test(g.opponent || '');
       return `<span class="pwg ${q ? 'q' : o ? 'o' + o : ''} ${g.cancelled ? 'cx' : ''}" data-a="open" data-h="${gameHref(g)}" title="${esc(g.opponent)} · ${D.long(g.date)}${hasRes(g) ? ' · ' + esc(resText(g)) : ''}">${q ? '???' : esc(shortOpp(g.opponent))}</span>`; }).join('');
     const hol = hols[w.key];
-    h += `<div class="pw ${w.key === curKey ? 'now' : ''} ${sun < t ? 'pastw' : ''} ${hol ? 'hol' : ''}" ${w.key === curKey ? 'id="pw-now"' : ''}>
+    rows.push(`<div class="pw ${w.key === curKey ? 'now' : ''} ${sun < t ? 'pastw' : ''} ${hol ? 'hol' : ''}" style="grid-row:${i}" ${w.key === curKey ? 'id="pw-now"' : ''}>
       <button class="pw-ph ${ph ? 'set' : ''}" style="--c:${ph ? ph.c : 'var(--line)'}" data-a="phasePick" data-week="${w.key}" aria-label="Wochenschwerpunkt wählen">${ph ? esc(ph.s) : '+'}</button>
       <div class="pw-mid" ${FERIEN.on ? `data-a="ferienWeek" data-week="${w.key}"` : `data-a="open" data-h="#/training/woche/${w.key}"`}><div class="pw-kw">KW ${w.week}</div><div class="tiny mute">${hol ? 'Ferien' : D.short(m) + '–' + D.short(sun)}</div></div>
       <div class="pw-sqs" data-a="open" data-h="#/training/woche/${w.key}">${sq || '<span class="tiny mute">–</span>'}</div>
-      <div class="pw-games">${ovals}</div></div>`;
+      <div class="pw-games">${ovals}</div></div>`);
     m = D.add(m, 7);
   }
-  close();
-  return h;
+  const mcol = months.map(x => `<div class="pgm" style="grid-row:${x.a} / ${x.b + 1}"><span>${MONTHS[x.mon]}</span></div>`).join('');
+  const ccol = cycles.map(x => `<div class="pgc ${x.p.type}" style="grid-row:${x.a} / ${x.b + 1};--pc:${PHC[x.p.type]}" data-a="open" data-h="#/saison/phase/${x.p.id}" title="${esc(phaseName(x.p))}"><span>${esc((x.p.makro === 'RR' ? 'RR' : 'HR') + ' · ' + x.p.label)}</span></div>`).join('');
+  return h + `<div class="card pgrid">${mcol}${rows.join('')}${ccol}</div>`;
 }
 // Lexikon (unter dem Wappen): Mannschaftstaktik · Gruppentaktik · Individualtaktik · Individualtechnik – Athletik ist ein eigener Punkt
 // Farbcode 3.0 – Trainingsschwerpunkte: Grün-Verlauf vom Team zum Einzelnen, Spaß = Pink
@@ -2014,57 +2059,63 @@ function rateRow(key, d, dd) {
   return `<div class="rate"><span>Wie war das Training?</span>${[1, 2, 3, 4, 5].map(n => `<button class="${dd.rating === n ? 'on' : ''}" style="--rc:${RATE[n].c}" data-a="rate" data-week="${key}" data-day="${d}" data-v="${n}" aria-label="${n} von 5 – ${RATE[n].l}">${n}</button>`).join('')}</div>
     <button class="attrow ${dd.att ? 'set' : ''}" data-a="attGo" data-week="${key}" data-day="${d}">${icon('users')}<span class="grow">${dd.att ? esc(attLine(dd)) : 'Anwesenheit eintragen – wer hat gefehlt?'}</span>${icon('chev', 'chev')}</button>`;
 }
+// Trainingswoche (Version 3.2): jedes Training und jeder Termin als Kachel – antippen öffnet das Pop-up zum Planen
+const planState = dd => { const bl = dayBlocks(dd); if (!bl.length) return 'open'; const f = bl.filter(b => (b.items || []).length || (b.k === 'video' && b.text)).length; return f === 0 ? 'open' : f === bl.length ? 'full' : 'part'; };
+const PLANL = { open: 'noch offen', part: 'teilweise geplant', full: 'vollständig geplant' };
+const dayExNames = dd => dayBlocks(dd).flatMap(b => b.k === 'video' ? (b.text ? [b.text] : []) : (b.items || []).map(it => { const x = Store.get(it.id); return x ? (b.k === 'ath' ? x.name : exName(x)) : ''; })).filter(Boolean);
+function trainTile(key, d, dd, date) {
+  const t = D.today(), past = date < t, gs = gamesBetween(date, date), tm = trainTime(key, d), head = `<div class="tt-h"><b>${WD[d]}</b><span>${D.short(date)}${tm ? ' · ' + esc(tm) : ''}</span>${date === t ? '<i class="todaytag">heute</i>' : ''}</div>`;
+  if (dd.cancelled) return `<button class="ttile cx" data-a="tdayOpen" data-week="${key}" data-day="${d}">${head}<div class="tt-cx">abgesagt</div></button>`;
+  if (dd.rating) { const nm = dayExNames(dd);
+    return `<button class="ttile rated" data-a="tdayOpen" data-week="${key}" data-day="${d}">${head}<div class="tt-rate"><b>${dd.rating}</b><span>/5 · ${esc(RATE[dd.rating]?.l || '')}</span></div><div class="tt-ex">${nm.map(esc).join(' <i>·</i> ') || '<span class="mute">keine Übungen eingetragen</span>'}</div></button>`; }
+  const st = planState(dd), tf = tFocus(dd), bl = dayBlocks(dd);
+  return `<button class="ttile ${st}" data-a="tdayOpen" data-week="${key}" data-day="${d}">${head}
+    <div class="tt-meta"><span class="tt-st ${st}">${PLANL[st]}</span><span>${dayPlayers(dd)} Spieler</span>${gs.length ? `<span>Spiel: ${esc(shortOpp(gs[0].opponent))}</span>` : ''}</div>
+    ${tf.length ? `<div class="tt-foc">${esc(tf.join(' · '))}</div>` : ''}
+    <div class="tt-bl">${bl.map(b => { const n = (b.items || []).length, who = [b.who, ...(b.co || [])].filter(Boolean).map(firstName);
+      return `<div class="tt-r ${n || (b.k === 'video' && b.text) ? '' : 'nada'}"><span>${esc(tphOf(b.k).l)}</span><em>${b.k === 'video' ? (b.text ? '✓' : '–') : n ? (blockMin(b) ? blockMin(b) + '′' : n + ' Üb.') : '–'}</em><small>${who.length ? esc(who.join(' + ')) : ''}</small></div>`; }).join('')}</div>
+    ${past ? '<div class="tt-hint">Bewertung nachtragen</div>' : ''}</button>`;
+}
+function termTile(key, e, date) { const T = termOf(e);
+  return `<button class="ttile term" data-a="termEdit" data-week="${key}" data-id="${esc(e.id)}"><div class="tt-h"><b>${WD[e.d]}</b><span>${D.short(date)}${e.time ? ' · ' + esc(e.time) : ''}</span></div><div class="tt-type">${esc(T.l)}</div><div class="tt-ti">${esc(termTitle(e))}</div>${e.note ? `<div class="tt-ex">${esc(e.note)}</div>` : ''}</button>`; }
 function trainingWeek(key) {
   const mon = D.fromKey(key), p = phaseAt(mon) || phaseAt(D.add(mon, 6)), w = weekData(key), days = weekDays(key), extra = w.extraDays || [];
-  const prev = D.week(D.add(mon, -7)).key, next = D.week(D.add(mon, 7)).key, wp = GP[w.phase];
-  const mk = p ? phases().filter(x => x.makro === p.makro) : [], cur = D.week(D.today()).key;
-  let h = p ? `<div class="card whdist">${makroDistribution(mk)}${seasonHint()}</div>` : '';
-  h += `<div class="weekhead"><div class="wh-nav"><button class="iconbtn" data-a="open" data-h="#/training/woche/${prev}" aria-label="Vorherige Woche">${icon('left')}</button>
+  const prev = D.week(D.add(mon, -7)).key, next = D.week(D.add(mon, 7)).key, wp = GP[w.phase], cur = D.week(D.today()).key;
+  let h = `<div class="weekhead"><div class="wh-nav"><button class="iconbtn" data-a="open" data-h="#/training/woche/${prev}" aria-label="Vorherige Woche">${icon('left')}</button>
     <div class="grow"><div class="wh-kw">KW ${D.week(mon).week}</div><div class="wh-dates">${D.short(mon)}–${D.short(D.add(mon, 6))}</div><div class="wh-sub">${p ? esc(phaseName(p)) : 'keine Saisonphase'}</div>
     <button class="wh-now ${key === cur ? 'on' : ''}" data-a="open" data-h="#/training/woche/${cur}" ${key === cur ? 'disabled' : ''}>akt. Woche</button></div>
     <button class="iconbtn" data-a="open" data-h="#/training/woche/${next}" aria-label="Nächste Woche">${icon('right')}</button></div>
     <button class="phpick wk ${wp ? 'set' : ''}" style="--c:${wp ? wp.c : 'var(--mute)'}" data-a="phasePick" data-week="${key}">
       <small>Wochenschwerpunkt</small><span class="wk-main">${wp ? `<span class="phcode">${esc(wp.s)}</span> ${esc(wp.l)}` : 'noch offen – antippen'}</span></button>
     ${(() => { const sg = weekSuggest(key); return sg && !w.phase ? `<button class="wsug" data-a="weekPhaseSet" data-week="${key}" data-v="${sg.ph}">Vorschlag: <b>${esc(gpS(sg.ph))} ${esc(GP[sg.ph].l)}</b><small>${esc(sg.why)}</small></button>` : ''; })()}</div>`;
-  let past = '';
-  UI.pastOpen = UI.pastOpen || {};
-  for (const d of days) {
-    const date = D.add(mon, d - 1), dd = (w.days || {})[d] || {}, ph = wp;
-    if (dd.cancelled) {
-      const row = `<div class="pastday cxday"><div class="pd-h"><span class="pd-x">✕</span><b>${WD[d]} ${D.short(date)}</b><span class="grow tiny mute">Training abgesagt</span>
-        <button class="cxbtn on" data-a="trCancel" data-week="${key}" data-day="${d}">abgesagt</button></div></div>`;
-      if (date < D.today()) past += row; else h += `<div class="card pastlist">${row}</div>`;
-      continue;
-    }
-    if (date < D.today() && !UI.pastOpen[key + d]) {
-      const gs = gamesBetween(date, date), r = RATE[dd.rating];
-      past += `<div class="pastday"><div class="pd-h" data-a="togglePast" data-k="${key}${d}"><span class="pd-ok">✓</span><b>${WD[d].slice(0, 2)} ${D.short(date)}</b>
-        <span class="grow tiny mute ell">${gs.length ? 'Spiel: ' + esc(shortOpp(gs[0].opponent)) : (dd.topics || []).length ? esc((dd.topics || []).map(id => Store.data(id)?.title).filter(Boolean).join(', ')) : 'Training'}</span>
-        ${r ? `<span class="ratechip" style="--rc:${r.c}">${dd.rating}/5</span>` : ''}${icon('down', 'chev')}</div>${rateRow(key, d, dd)}</div>`;
-      continue;
-    }
-    const tops = (dd.topics || []).map(id => Store.get(id)).filter(Boolean);
-    const exs = (dd.exercises || []).map(id => Store.get(id)).filter(Boolean);
-    const aths = (dd.athletics || []).map(id => Store.get(id)).filter(Boolean);
-    const games = gamesBetween(date, date);
-    const isToday = date === D.today();
-    h += `<div class="card day ${isToday ? 'today' : ''}" id="tday-${d}" style="--dc:${ph ? ph.c : 'var(--line)'}"><h3><span class="grow">${WD[d]} ${D.short(date)}${isToday ? ' <span class="todaytag">heute</span>' : ''}${extra.includes(d) && !(setting().trainingDays || [2, 4, 5]).includes(d) ? ' <span class="xtag">Zusatztraining</span>' : ''}${trainTime(key, d) ? ` <span class="ttime">${esc(trainTime(key, d))}</span>` : ''}</span>
-      <div class="stepper smini dayn" title="Spieler in diesem Training"><button data-a="dayN" data-week="${key}" data-day="${d}" data-d="-1" aria-label="Weniger Spieler">−</button><b>${dayPlayers(dd)}</b><button data-a="dayN" data-week="${key}" data-day="${d}" data-d="1" aria-label="Mehr Spieler">+</button></div></h3>
-      ${extra.includes(d) && !(setting().trainingDays || [2, 4, 5]).includes(d) ? `<button class="link sm" data-a="xDayDel" data-week="${key}" data-day="${d}">Zusatztraining entfernen</button>` : ''}
-      ${games.map(g => `<div class="gamelink" data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}">${icon('spiele', 'mini')} Spiel: <b>${esc(g.opponent)}</b>${g.kickoff ? ' · ' + esc(g.kickoff) : ''}${icon('chev', 'chev')}</div>`).join('')}
-      ${'' + `
-      <div class="sub"><span class="grow">Trainingsschwerpunkt</span><button class="link" data-a="pickDay" data-what="topics" data-week="${key}" data-day="${d}">+ wählen</button></div>
-      <div>${tops.map(t => `<span class="topicchip" style="--ac:${LEXC[topicArea(t)]}"><span class="dot" style="background:${LEXC[topicArea(t)]};width:7px;height:7px"></span>${esc(t.title)}</span>`).join('')}${dd.fun ? `<span class="topicchip" style="--ac:${LEXC.fun}"><span class="dot" style="background:${LEXC.fun};width:7px;height:7px"></span>Spaß</span>` : ''}${tops.length || dd.fun ? '' : '<span class="tiny mute">Mannschafts-, Gruppen-, Individualtaktik, Technik oder Spaß</span>'}</div>
-      <div class="sub"><span class="grow">Ablauf</span></div>${dayPlan(key, d, dd)}`}
-      <div class="f" style="margin:10px 0 0"><textarea data-a="dayNote" data-week="${key}" data-day="${d}" placeholder="Notiz zum Training…" style="min-height:52px">${esc(dd.note || '')}</textarea></div>
-      ${date <= D.today() ? rateRow(key, d, dd) : ''}${date < D.today() ? `<button class="link" data-a="togglePast" data-k="${key}${d}" style="margin-top:6px">Einklappen</button>` : ''}</div>`;
-  }
-  if (past) h += sec('Schon vorbei') + `<div class="card pastlist">${past}</div>`;
-  const evs = weekEvents(key);
-  if (evs.length) h += sec('Termine & Events dieser Woche') + `<div class="card list">${evs.map(e => `<div class="li evrow" data-a="termEdit" data-week="${key}" data-id="${esc(e.id)}"><span class="evd" style="--tc:${termOf(e).c}">${WD[e.d].slice(0, 2)} ${D.short(D.add(mon, e.d - 1))}</span><div class="grow"><div class="t">${esc(termTitle(e))}</div><div class="s">${esc([termOf(e).l, e.time ? e.time + ' Uhr' : ''].filter(Boolean).join(' · '))}</div></div>${icon('chev', 'chev')}</div>`).join('')}</div>`;
+  if (p) h += seasonHint();
+  const tiles = [...days.map(d => ({ d, o: 0, html: trainTile(key, d, (w.days || {})[d] || {}, D.add(mon, d - 1)) })),
+    ...weekEvents(key).map(e => ({ d: e.d, o: 1, html: termTile(key, e, D.add(mon, e.d - 1)) }))].sort((a, b) => a.d - b.d || a.o - b.o);
+  h += `<div class="ttgrid">${tiles.map(x => x.html).join('')}</div>`;
   h += `<button class="addbox" data-a="weekAdd" data-week="${key}">${icon('plus')}<span><b>Zusatztraining, Termin oder Event</b><small>Tag dieser Woche wählen</small></span></button>`;
-  h += `<div class="tiny mute" style="margin:4px">Feste Trainingstage änderst du über das Wappen oben rechts → Einstellungen.</div>`;
+  h += `<div class="tiny mute" style="margin:4px">Feste Trainingstage und Zeiten änderst du über das Wappen oben rechts → Einstellungen.</div>`;
   return h;
+}
+// Pop-up für ein Training: alles zum Planen, Bewerten, Absagen
+function dayPopup(key, d) {
+  d = +d; const mon = D.fromKey(key), w = weekData(key), dd = (w.days || {})[d] || {}, date = D.add(mon, d - 1), extra = w.extraDays || [];
+  UI.tday = { key, d };
+  const isX = extra.includes(d) && !(setting().trainingDays || [2, 4, 5]).includes(d);
+  let b;
+  if (dd.cancelled) b = `<div class="cxinfo">Dieses Training ist abgesagt.</div><button class="btn" style="width:100%" data-a="trCancel" data-week="${key}" data-day="${d}">Doch stattfinden lassen</button>`;
+  else {
+    const tops = (dd.topics || []).map(id => Store.get(id)).filter(Boolean), games = gamesBetween(date, date);
+    b = `<div class="pop-top"><span class="tiny mute grow">Spieler im Training</span><div class="stepper smini dayn"><button data-a="dayN" data-week="${key}" data-day="${d}" data-d="-1" aria-label="Weniger Spieler">−</button><b>${dayPlayers(dd)}</b><button data-a="dayN" data-week="${key}" data-day="${d}" data-d="1" aria-label="Mehr Spieler">+</button></div></div>
+      ${games.map(g => `<div class="gamelink" data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}">${icon('spiele', 'mini')} Spiel: <b>${esc(g.opponent)}</b>${g.kickoff ? ' · ' + esc(g.kickoff) : ''}${icon('chev', 'chev')}</div>`).join('')}
+      <div class="sub"><span class="grow">Trainingsschwerpunkt</span><button class="link" data-a="pickDay" data-what="topics" data-week="${key}" data-day="${d}">+ wählen</button></div>
+      <div>${tops.map(t => `<span class="topicchip">${esc(t.title)}</span>`).join('')}${dd.fun ? `<span class="topicchip">Spaß</span>` : ''}${tops.length || dd.fun ? '' : '<span class="tiny mute">Mannschafts-, Gruppen-, Individualtaktik, Technik oder Spaß</span>'}</div>
+      <div class="sub"><span class="grow">Ablauf</span></div>${dayPlan(key, d, dd)}
+      <div class="f" style="margin:10px 0 0"><textarea data-a="dayNote" data-week="${key}" data-day="${d}" placeholder="Notiz zum Training…" style="min-height:52px">${esc(dd.note || '')}</textarea></div>
+      ${date <= D.today() ? rateRow(key, d, dd) : ''}
+      ${isX ? `<button class="link sm" data-a="xDayDel" data-week="${key}" data-day="${d}" style="margin-top:8px">Zusatztraining entfernen</button>` : ''}`;
+  }
+  Sheet.open(`${WD[d]} ${D.short(date)}${trainTime(key, d) ? ' · ' + trainTime(key, d) : ''}`, b);
+  Sheet.kind = 'tday';
 }
 const exName = e => e.name + (e.variant ? ' ' + e.variant : '');
 function fitRange(e) { const ks = Object.keys(e.fit || {}).map(Number).filter(n => e.fit[n]); return ks.length ? `${Math.min(...ks)}–${Math.max(...ks)} Spieler` : ''; }
@@ -2091,17 +2142,23 @@ function exerciseList() {
   ex.sort(sorts[f.sort] || sorts.fit);
   if (f.sort === 'fit' && f.onlyFit) ex = ex.filter(e => fit(e) > 0);
   const cats = exCats().filter(c => all.some(e => e.cat === c));
-  let h = `<div class="searchrow"><input class="search" type="search" placeholder="Übung suchen (Name, Regeln, Coaching …)" value="${esc(f.q)}" data-a="exQ"><button class="addsq" data-a="newExercise" aria-label="Neue Übung" title="Neue Übung">${icon('plus')}</button></div><div id="results">
-    ${cats.length ? chips([['', 'Alle'], ...cats.map(c => [c, `${c} ${all.filter(e => e.cat === c).length}`]), ...(all.some(e => !e.cat) ? [['-', 'Ohne Kategorie']] : [])], f.cat, 'exCat', 'excats') : ''}
-    <div class="filters"><div class="stepper" title="Feldspieler" aria-label="Feldspieler"><button data-a="exN" data-d="-1" aria-label="Weniger Feldspieler">−</button><b>${f.n}</b><button data-a="exN" data-d="1" aria-label="Mehr Feldspieler">+</button></div>
-    <select data-a="exSel" data-f="sort"><option value="fit" ${f.sort === 'fit' ? 'selected' : ''}>Passend zuerst</option><option value="name" ${f.sort === 'name' ? 'selected' : ''}>Name</option><option value="diff" ${f.sort === 'diff' ? 'selected' : ''}>Schwierigkeit ↑</option><option value="int" ${f.sort === 'int' ? 'selected' : ''}>Intensität ↓</option><option value="rating" ${f.sort === 'rating' ? 'selected' : ''}>Bewertung</option></select></div>
-    <div class="filters"><select data-a="exSel" data-f="diff"><option value="">Schwierigkeit: alle</option>${LVL3.map(x => `<option ${f.diff === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
-    <select data-a="exSel" data-f="int"><option value="">Intensität: alle</option>${LVL3.map(x => `<option ${f.int === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
-    <select data-a="exSel" data-f="ph"><option value="">Schwerpunkt: alle</option>${Object.entries(FOCUS).map(([k, v]) => `<option value="${k}" ${f.ph === k ? 'selected' : ''}>${v.s} · ${v.l}</option>`).join('')}</select>
-    <select data-a="exSel" data-f="tph"><option value="">Trainingsphase: alle</option>${TPH.map(t => `<option value="${t.k}" ${f.tph === t.k ? 'selected' : ''}>${t.l}</option>`).join('')}<option value="-" ${f.tph === '-' ? 'selected' : ''}>noch nicht zugeordnet</option></select></div>`;
-  h += `<div class="card list">${ex.map(e => { const s = fit(e), im = (e.imgs || [])[0]; return `<div class="li" data-a="exOpen" data-id="${esc(e.id)}">${im ? Img.tag(im.t || im.p, 'exth') : ''}<div class="grow"><div class="t">${esc(exName(e))}</div>
-    <div class="badges">${e.cat ? badge(e.cat, '#55468a') : ''}${(e.tphases || []).map(k => badge(tphOf(k).l, tphOf(k).c)).join('')}${(e.phases || []).map(focusBadge).join('')}${e.diff ? badge('Schwierigkeit ' + e.diff) : ''}${e.intensity ? badge('Intensität ' + e.intensity) : ''}${e.rating ? badge('★'.repeat(e.rating)) : ''}</div>
-    <div class="tiny mute" style="margin-top:4px">${esc(e.players || fitRange(e) || 'Spielerzahl nicht hinterlegt')}</div></div><span class="fitb fit${s}">${FITL[s]}</span></div>`; }).join('') || '<div class="empty">Keine Übungen gefunden.</div>'}</div>`;
+  // aufgeräumt (3.2): Suche + Plus, darunter Spielerzahl, Filter-Knopf, Sortierung; Filter klappen auf
+  const act = [['tph', f.tph, f.tph === '-' ? 'ohne Phase' : f.tph && tphOf(f.tph).l], ['ph', f.ph, f.ph && FOCUS[f.ph]?.s], ['cat', f.cat, f.cat === '-' ? 'ohne Kategorie' : f.cat], ['diff', f.diff, f.diff && 'Schwierigkeit ' + f.diff], ['int', f.int, f.int && 'Intensität ' + f.int]].filter(x => x[1]);
+  const fchips = (k, opts) => `<div class="fgrp">${opts.map(([v, l]) => `<button class="chip ${String(f[k] || '') === String(v) ? 'on' : ''}" data-a="exSetF" data-f="${k}" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
+  let h = `<div class="searchrow"><input class="search" type="search" placeholder="Übung suchen …" value="${esc(f.q)}" data-a="exQ"><button class="addsq" data-a="newExercise" aria-label="Neue Übung" title="Neue Übung">${icon('plus')}</button></div><div id="results">
+    <div class="exbar"><div class="stepper" title="Spieler" aria-label="Spieler"><button data-a="exN" data-d="-1" aria-label="Weniger Spieler">−</button><b>${f.n}</b><button data-a="exN" data-d="1" aria-label="Mehr Spieler">+</button></div>
+      <button class="fbtn ${f.open ? 'on' : ''}" data-a="exFilt">${icon('filter')}Filter${act.length ? ` <i>${act.length}</i>` : ''}</button>
+      <select class="sortsel" data-a="exSel" data-f="sort" aria-label="Sortierung"><option value="fit" ${f.sort === 'fit' ? 'selected' : ''}>passend</option><option value="name" ${f.sort === 'name' ? 'selected' : ''}>A–Z</option><option value="diff" ${f.sort === 'diff' ? 'selected' : ''}>leicht ↑</option><option value="int" ${f.sort === 'int' ? 'selected' : ''}>intensiv ↓</option><option value="rating" ${f.sort === 'rating' ? 'selected' : ''}>★</option></select></div>
+    ${f.open ? `<div class="card fpanel"><div class="fl">Trainingsphase</div>${fchips('tph', [...TPH.map(t => [t.k, t.l]), ['-', 'ohne']])}
+      <div class="fl">Wochenschwerpunkt</div>${fchips('ph', Object.entries(FOCUS).map(([k, v]) => [k, v.s]))}
+      ${cats.length ? `<div class="fl">Kategorie</div>${fchips('cat', [...cats.map(c => [c, c]), ...(all.some(e => !e.cat) ? [['-', 'ohne']] : [])])}` : ''}
+      <div class="two"><div><div class="fl">Schwierigkeit</div>${fchips('diff', LVL3.map(x => [x, x]))}</div><div><div class="fl">Intensität</div>${fchips('int', LVL3.map(x => [x, x]))}</div></div>
+      ${act.length ? `<button class="link sm" data-a="exClear">Alle Filter zurücksetzen</button>` : ''}</div>`
+      : act.length ? `<div class="factive">${act.map(([k, , l]) => `<button class="chip on" data-a="exSetF" data-f="${k}" data-v="">${esc(l)} ×</button>`).join('')}</div>` : ''}
+    <div class="tiny mute" style="margin:2px 4px 6px">${cap(ex.length, 'Übung', 'Übungen')}${f.sort === 'fit' ? ` · passend für ${f.n} Spieler zuerst` : ''}</div>`;
+  h += `<div class="card list exlist">${ex.map(e => { const s = fit(e), im = (e.imgs || [])[0]; return `<div class="li" data-a="exOpen" data-id="${esc(e.id)}">${im ? Img.tag(im.t || im.p, 'exth') : ''}<div class="grow"><div class="t">${esc(exName(e))}</div>
+    <div class="exmeta">${[(e.tphases || []).map(k => tphOf(k).l).join(', '), (e.phases || []).map(k => FOCUS[k]?.s).filter(Boolean).join(' '), e.cat].filter(Boolean).map(esc).join(' · ')}</div>
+    <div class="tiny mute">${esc([e.players || fitRange(e), e.intensity && 'Intensität ' + e.intensity, e.rating && '★'.repeat(e.rating)].filter(Boolean).join(' · ') || 'Spielerzahl nicht hinterlegt')}</div></div><span class="fitb fit${s}">${FITL[s]}</span></div>`; }).join('') || '<div class="empty">Keine Übungen gefunden.</div>'}</div>`;
   const used = Img.used();
   h += `<button class="addbox" data-a="exImport">${icon('plus')}<span><b>Übungen aus PowerPoint übernehmen</b><small>Katalog (.pptx) wählen – Texte und Bilder landen direkt hier</small></span></button>`;
   h += `<div class="tiny mute" style="margin:4px">Bilder: ${fmtBytes(used)} von ${fmtBytes(IMG_QUOTA)} Speicher belegt (${Math.max(0.1, Math.round(used / IMG_QUOTA * 1000) / 10).toString().replace('.', ',')} %).</div></div>`;
@@ -3320,6 +3377,7 @@ function viewMehr(parts) {
   if (sub === 'taktik') return viewTaktik();
   if (sub === 'material') return viewMaterial();
   if (sub === 'team') return viewTeam(parts[1]);
+  if (sub === 'erinnerungen') return viewReminders();
   if (sub === 'lexikon') { UI.lexArea = LEXL[parts[1]] ? parts[1] : 'mt'; return { title: 'Lexikon', back: true, html: lexikonView(parts[1]), fab: 'newTopic' }; }
   if (sub === 'athletik') return { title: 'Athletik', back: true, html: athleticList(), fab: 'newAthletic' };
   if (sub === 'scouting') return viewScouting();
@@ -3329,6 +3387,7 @@ function viewMehr(parts) {
   const item = (h, ic, t, s) => `<div class="li" data-a="open" data-h="${h}"><span class="actions"><a>${icon(ic)}</a></span><div class="grow"><div class="t">${t}</div><div class="s">${s}</div></div>${icon('chev', 'chev')}</div>`;
   const gz = Store.all('goal').filter(g => g.area !== 'ideen'), lr = lastReview();
   const html = `<div class="card list">
+    ${item('#/mehr/erinnerungen', 'bell', 'Erinnerungen', (() => { const n = rmDue().length; return n ? `${n} fällig` : 'Für bestimmte Tage – landen in „Zu erledigen“'; })())}
     ${item('#/mehr/team', 'users', 'Trainerteam', `${cap(staffAll().length, 'Person', 'Personen')} · Aufgaben, Meetings, Themen`)}
     ${item('#/mehr/lexikon', 'training', 'Lexikon', 'Mannschafts-, Gruppen-, Individualtaktik & Technik')}
     ${item('#/mehr/athletik', 'heute', 'Athletik', `${cap(n('athletic'), 'Übung', 'Übungen')} · Einheiten`)}
@@ -3344,6 +3403,59 @@ function viewMehr(parts) {
     ${REMOTE ? `<button class="btn sm" data-a="logout" style="margin-top:10px">Abmelden</button>` : ''}</div>
     <div class="tiny mute" style="text-align:center">Coaching-App · Version ${VERSION}</div>`;
   return { title: 'Mehr', back: true, html };
+}
+// ───────────────────────── Erinnerungen (Version 3.2) ─────────────────────────
+// reminder:<id> { title, date, time, repeat: '' | week | month | training | pregame, note, done: { datum: true }, created }
+// Fällige Erinnerungen stehen ab ihrem Tag in „Zu erledigen“ (Gruppe Erinnerungen) und bleiben, bis sie abgehakt sind.
+const RM_REP = [['', 'einmalig'], ['week', 'jede Woche'], ['month', 'jeden Monat'], ['training', 'an jedem Trainingstag'], ['pregame', 'am Tag vor jedem Spiel']];
+const RM_REPL = Object.fromEntries(RM_REP);
+const reminders = () => Store.all('reminder');
+// Termine einer Erinnerung zwischen a und b
+function rmDates(r, a, b) {
+  const out = [], st = r.date || D.today();
+  if (!r.repeat) return st >= a && st <= b ? [st] : [];
+  if (r.repeat === 'week') { let d = st; while (d < a) d = D.add(d, 7); for (; d <= b; d = D.add(d, 7)) out.push(d); }
+  else if (r.repeat === 'month') { const day = +st.slice(8, 10); let y = +st.slice(0, 4), m = +st.slice(5, 7);
+    for (let i = 0; i < 40; i++) { const last = new Date(y, m, 0).getDate(), d = `${y}-${String(m).padStart(2, '0')}-${String(Math.min(day, last)).padStart(2, '0')}`; if (d > b) break; if (d >= a && d >= st) out.push(d); m++; if (m > 12) { m = 1; y++; } } }
+  else if (r.repeat === 'training') { for (let d = a < st ? st : a; d <= b; d = D.add(d, 1)) { const tr = trainingOn(d); if (tr && !tr.dd.cancelled && phaseAt(d)) out.push(d); } }
+  else if (r.repeat === 'pregame') { for (const g of Store.all('game')) { if (g.cancelled) continue; const d = D.add(g.date, -1); if (d >= a && d <= b && d >= st) out.push(d); } }
+  return [...new Set(out)].sort();
+}
+// fällig: einmalige ab ihrem Tag (ohne Grenze), wiederkehrende der letzten 14 Tage
+function rmDue() {
+  const t = D.today(), out = [];
+  for (const r of reminders()) { const ds = r.repeat ? rmDates(r, D.add(t, -14), t) : (r.date || t) <= t ? [r.date || t] : [];
+    for (const d of ds) if (!(r.done || {})[d]) out.push({ r, d }); }
+  return out.sort((x, y) => x.d.localeCompare(y.d) || (x.r.time || '99').localeCompare(y.r.time || '99'));
+}
+const rmWhen = d => { const t = D.today(); return d === t ? 'heute' : d < t ? `überfällig seit ${D.wd(d)} ${D.short(d)}` : relDay(d); };
+const rmRow = ({ r, d }, todo) => `<div class="checkwrap rmrow">${check(false, r.title, `data-a="rmDone" data-id="${esc(r.id)}" data-d="${d}"`, esc([rmWhen(d), r.time ? r.time + ' Uhr' : '', r.repeat ? '↻ ' + RM_REPL[r.repeat] : '', r.note].filter(Boolean).join(' · ')))}${todo ? snzBtn(`rm:${r.id}:${d}`) : ''}<button class="iconbtn" data-a="rmEdit" data-id="${esc(r.id)}" aria-label="Bearbeiten">${icon('edit')}</button></div>`;
+const nextTrainingDate = () => { const t = D.today(); for (let i = 0; i < 21; i++) { const d = D.add(t, i), tr = trainingOn(d); if (tr && !tr.dd.cancelled && phaseAt(d) && (i > 0 || new Date().getHours() < 17)) return d; } return D.add(t, 1); };
+const nextGameEve = () => { const g = Store.all('game').filter(x => !x.cancelled && x.date > D.add(D.today(), 1)).sort(byDate)[0]; return g ? D.add(g.date, -1) : D.add(D.today(), 1); };
+const RM_QUICK = [['today', 'Heute', () => D.today()], ['tomorrow', 'Morgen', () => D.add(D.today(), 1)], ['training', 'Nächstes Training', nextTrainingDate], ['game', 'Vor dem nächsten Spiel', nextGameEve], ['week', 'In 1 Woche', () => D.add(D.today(), 7)]];
+function viewReminders() {
+  const t = D.today(), due = rmDue(), up = [];
+  for (const r of reminders()) for (const d of rmDates(r, D.add(t, 1), D.add(t, 30)).slice(0, r.repeat ? 3 : 1)) if (!(r.done || {})[d]) up.push({ r, d });
+  up.sort((a, b) => a.d.localeCompare(b.d));
+  let h = `<div class="card rmadd"><input id="rm-q" type="text" placeholder="Woran soll ich dich erinnern?" autocomplete="off">
+    <div class="rmq">${RM_QUICK.map(([k, l, f]) => `<button class="chip" data-a="rmQuick" data-w="${k}">${esc(l)}<small>${D.wd(f())} ${D.short(f())}</small></button>`).join('')}<button class="chip" data-a="rmQuick" data-w="pick">Datum…</button></div></div>`;
+  h += sec(`Fällig · ${due.length}`) + `<div class="card rmlist">${due.length ? `<div class="list checks">${due.map(x => rmRow(x)).join('')}</div>` : '<div class="mute small">Nichts fällig. 👌</div>'}</div>`;
+  if (up.length) { let last = '', b = '';
+    for (const x of up) { if (x.d !== last) { b += `<div class="rmday">${D.wd(x.d)} ${D.short(x.d)} <span>${relDay(x.d)}</span></div>`; last = x.d; } b += `<div class="li rmup" data-a="rmEdit" data-id="${esc(x.r.id)}"><span class="rmdot"></span><div class="grow"><div class="t">${esc(x.r.title)}</div><div class="s">${esc([x.r.time ? x.r.time + ' Uhr' : '', x.r.repeat ? '↻ ' + RM_REPL[x.r.repeat] : ''].filter(Boolean).join(' · '))}</div></div></div>`; }
+    h += sec('Kommende 30 Tage') + `<div class="card list">${b}</div>`; }
+  const rep = reminders().filter(r => r.repeat);
+  if (rep.length) h += sec('Wiederkehrend') + `<div class="card list">${rep.map(r => `<div class="li" data-a="rmEdit" data-id="${esc(r.id)}"><span class="rmrep">↻</span><div class="grow"><div class="t">${esc(r.title)}</div><div class="s">${esc(RM_REPL[r.repeat])} · ab ${D.short(r.date)}${r.time ? ' · ' + r.time + ' Uhr' : ''}</div></div>${icon('chev', 'chev')}</div>`).join('')}</div>`;
+  const done = reminders().filter(r => !r.repeat && (r.done || {})[r.date]).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+  if (done.length) h += sec('Erledigt') + `<div class="card list">${done.map(r => `<div class="li rmdone" data-a="rmEdit" data-id="${esc(r.id)}"><span class="rmok">✓</span><div class="grow"><div class="t">${esc(r.title)}</div><div class="s">${D.short(r.date)}</div></div></div>`).join('')}</div>`;
+  h += `<div class="tiny mute" style="margin:6px 4px">Erinnerungen erscheinen an ihrem Tag in „Zu erledigen“ und bleiben dort, bis du sie abhakst oder mit der Uhr aufschiebst.</div>`;
+  return { title: 'Erinnerungen', back: true, html: h, fab: 'rmNew' };
+}
+function rmForm(r = {}, isNew) {
+  openForm({ title: isNew ? 'Neue Erinnerung' : 'Erinnerung', value: { repeat: '', date: D.today(), ...r },
+    fields: [{ k: 'title', l: 'Woran?', auto: isNew && !r.title }, [{ k: 'date', l: 'Tag (bzw. ab wann)', t: 'date' }, { k: 'time', l: 'Uhrzeit (optional)', t: 'time' }],
+      { k: 'repeat', l: 'Wiederholen', t: 'seg', opts: RM_REP }, { k: 'note', l: 'Notiz', t: 'textarea' }],
+    onSave: async v => { if (!v.title) return toast('Bitte eingeben, woran'); if (!v.date) v.date = D.today(); Store.put(r.id || uid('reminder'), 'reminder', { done: {}, created: D.today(), ...(r.id ? Store.data(r.id) : {}), ...v }); await Sheet.close(); toast('Erinnerung gesetzt'); render(); },
+    onDelete: isNew ? null : async () => { if (!confirmDel('Erinnerung')) return; Store.remove(r.id); await Sheet.close(); render(); } });
 }
 // ───────────────────────── Trainerteam (Version 3.0) ─────────────────────────
 function viewTeam(sub) {
@@ -3593,7 +3705,7 @@ const A = {
     Store.put('devp:' + id, 'devp', p); toast(`${DEVA[k].l}: Level ${p.lv[k]}`); render(); if (UI.dev && UI.dev.sug) devStep(); else devPlayerView(id); },
   devLvNo: el => { const id = el.dataset.id, k = el.dataset.k, p = { ...devP(id) }; p.since = { ...(p.since || {}), [k]: periodKey() }; Store.put('devp:' + id, 'devp', p); render(); if (UI.dev && UI.dev.sug) devStep(); else devPlayerView(id); },
   devSugDone: () => A.devNext(),
-  devShare: async el => { const t = devShareText(el.dataset.id); if (!t) return toast('Keine Baustellen markiert'); try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); toast('Text kopiert – in WhatsApp einfügen'); } } catch (e) {} },
+  devShare: el => { const t = devShareText(el.dataset.id); if (!t) return toast('Keine Baustellen markiert'); textSheet('Übungen schicken', t); },
   devTipEdit: el => { const k = el.dataset.k; openForm({ title: DEVA[k].l, value: { t: devTips(k).join('\n') }, fields: [{ k: 't', l: 'Übungen (eine pro Zeile)', t: 'textarea' }],
     onSave: async v => { const all = { ...(Store.data('setting:devtips') || {}) }; all[k] = String(v.t || '').split('\n').map(x => x.trim()).filter(Boolean); Store.put('setting:devtips', 'setting', all); await Sheet.close(); render(); } }); },
   likeLast: el => { const g = Store.data(el.dataset.id), id = el.dataset.id; if (!g) return;
@@ -3607,6 +3719,17 @@ const A = {
     Store.put(el.dataset.id, 'game', { ...g, allDone: on, checks }); toast(on ? 'Alles abgehakt ✓' : 'Wieder offen'); render(); },
   allWeek: el => { const k = el.dataset.week, w = { ...weekData(k) }, t = { ...(w.tasks || {}) }; tasksOf(el.dataset.phase, 'mikro').forEach(x => t[x.id] = true); Store.put('week:' + k, 'week', { ...w, tasks: t }); render(); },
   allMeso: el => { tasksOf(el.dataset.phase, 'meso').filter(x => !x.done && !x.auto).forEach(x => Store.put(x.id, 'ptask', { ...Store.data(x.id), done: true })); render(); },
+  exFilt: () => { UI.ex.open = !UI.ex.open; render(); },
+  exSetF: el => { const k = el.dataset.f, v = el.dataset.v; UI.ex[k] = UI.ex[k] === v ? '' : v; render(); },
+  exClear: () => { Object.assign(UI.ex, { tph: '', ph: '', cat: '', diff: '', int: '' }); render(); },
+  pwNow: () => { const n = document.getElementById('pw-now'); if (n) n.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
+  rmNew: () => rmForm({}, true),
+  rmEdit: el => rmForm(Store.get(el.dataset.id)),
+  rmQuick: el => { const q = ($('#rm-q')?.value || '').trim(), w = el.dataset.w, f = RM_QUICK.find(x => x[0] === w);
+    if (w === 'pick' || !q) return rmForm({ title: q, date: f ? f[2]() : D.today() }, true);
+    Store.put(uid('reminder'), 'reminder', { title: q, date: f[2](), repeat: '', done: {}, created: D.today() }); toast(`Erinnerung: ${D.wd(f[2]())} ${D.short(f[2]())}`); render(); },
+  rmDone: el => { const id = el.dataset.id, r = Store.data(id), d = el.dataset.d, done = { ...(r.done || {}) }; if (done[d]) delete done[d]; else done[d] = true; Store.patch(id, 'reminder', { done }); render(); },
+  tdayOpen: el => dayPopup(el.dataset.week, el.dataset.day),
   weekAdd: el => termForm(el.dataset.week, {}, { training: true }),
   termNew: el => termForm(el.dataset.week),
   termEdit: el => { const e = (weekData(el.dataset.week).events || []).find(x => x.id === el.dataset.id); if (e) termForm(el.dataset.week, e); },
@@ -3656,6 +3779,7 @@ const A = {
   // WhatsApp-Text & Agenda
   waText: async el => { UI.wa = null; await Modal.close(); waSheet(el.dataset.id); },
   waShare: () => { const g = Store.get(UI.wa.id); shareText(waBuild(g)); },
+  txShare: () => shareText($('#wa-prev')?.value || ''),
   agenda: () => agendaSheet(),
   agendaShare: () => shareText(meetAgenda().text),
   modalClose: () => Modal.close(),
@@ -3797,8 +3921,7 @@ const A = {
   gMatShare: async el => { const g = Store.get(el.dataset.id), m = Object.entries(g.matBy || {}).filter(([, v]) => v);
     if (!m.length) return gMatSheet(el.dataset.id);
     const txt = `Material für ${shortOpp(g.opponent)} (${D.long(g.date)}):\n` + m.map(([k, v]) => `• ${playerName(v)}: ${GMAT.find(x => x[0] === k)?.[1] || k}`).join('\n') + '\nBitte nicht vergessen! 👍';
-    try { if (navigator.share) await navigator.share({ text: txt }); else { await navigator.clipboard.writeText(txt); toast('Text kopiert'); } } catch (e) { }
-    Store.patch(g.id, 'game', { checks: { ...(g.checks || {}), matinfo: true } }); render(); },
+    Store.patch(g.id, 'game', { checks: { ...(g.checks || {}), matinfo: true } }); render(); textSheet('Material-Jungs informieren', txt); },
   gSnacks: el => { const g = Store.get(el.dataset.id), pool = ((g.squad || []).length ? g.squad : players().map(p => p.id)).filter(id => Store.items.has(id));
     openForm({ title: `Verpflegung · ${shortOpp(g.opponent)}`, value: { sel: g.snacks || [] }, saveLabel: 'Übernehmen', top: '<div class="small mute" style="margin-bottom:8px">Wer bringt Snacks und Getränke mit?</div>',
       fields: [{ k: 'sel', t: 'multi', opts: pool.map(id => Store.get(id)).sort(byName).map(p => ({ v: p.id, l: p.short || p.name, r: p.number ? `<span class="tiny mute">#${esc(p.number)}</span>` : '' })) }],
@@ -3809,6 +3932,7 @@ const A = {
       onSave: async v => { Store.patch(g.id, 'game', { opp: v, checks: { ...(g.checks || {}), gegner: Object.values(v).some(Boolean) || !!(g.checks || {}).gegner } }); await Sheet.close(); render(); } }); },
   gcheck: el => { const g = Store.data(el.dataset.id), c = { ...(g.checks || {}) }; c[el.dataset.item] = !c[el.dataset.item]; Store.patch(el.dataset.id, 'game', { checks: c }); render(); },
   // Kader
+  kSub: el => go(el.dataset.v === 'positionen' ? '#/kader/positionen' : '#/kader/spieler'),
   kGrp: el => { UI.kader.grp = el.dataset.v; render(); },
   newPlayer: () => playerForm({}, true),
   editPlayer: el => playerForm(Store.get(el.dataset.id)),
@@ -3823,13 +3947,13 @@ const A = {
   // Training
   phasePick: el => {
     const k = el.dataset.week, d = el.dataset.day, wk = !d, cur = (wk ? weekData(k).phase : ((weekData(k).days || {})[d] || {}).phase) || '';
-    const opts = [...Object.entries(GP).filter(([x]) => !wk || x !== 'FREI'), ['', { s: '–', l: 'Keine Auswahl', c: 'var(--mute)' }]];
+    const opts = [...Object.entries(GP), ['', { s: '–', l: 'Keine Auswahl', c: 'var(--mute)' }]];
     Sheet.open(wk ? `KW ${D.week(D.fromKey(k)).week} · Wochenschwerpunkt` : `${WD[d]} ${D.short(D.add(D.fromKey(k), d - 1))} · Spielphase`, `<div class="phlist">${opts.map(([key, v]) =>
       `<button class="${cur === key ? 'on' : ''}" style="--c:${v.c}" data-a="dayPhase" data-week="${k}" ${wk ? '' : `data-day="${d}"`} data-ph="${key}"><span class="phcode">${esc(v.s)}</span><span class="grow">${esc(v.l)}</span>${cur === key ? '✓' : ''}</button>`).join('')}</div>`);
   },
   dayPhase: async el => {
     const k = el.dataset.week;
-    if (el.dataset.day) setDay(k, el.dataset.day, { phase: el.dataset.ph }); else Store.put('week:' + k, 'week', { ...weekData(k), phase: el.dataset.ph });
+    if (el.dataset.day) setDay(k, el.dataset.day, { phase: el.dataset.ph }); else { const w = { ...weekData(k), phase: el.dataset.ph }; delete w.phaseAuto; Store.put('week:' + k, 'week', w); }
     await Sheet.close(); render();
   },
   pickDay: el => pickDay(el.dataset.what, el.dataset.week, el.dataset.day),
@@ -3874,6 +3998,9 @@ const A = {
   newContact: () => contactForm({}, true),
   cJg: el => { UI.contacts.jg = el.dataset.v; render(); },
   editContact: el => contactForm(Store.get(el.dataset.id)),
+  ptaskNext: el => { const t = Store.data(el.dataset.id), np = phaseAfter(t.phase); if (!np) return toast('Kein nächster Zyklus');
+    const order = Math.max(0, ...tasksOf(np.id, 'meso').map(x => +x.order || 0)) + 1; Store.patch(el.dataset.id, 'ptask', { phase: np.id, order, moved: (t.moved || 0) + 1 }); toast(`→ ${phaseName(np)}`); render(); },
+  ptaskWho: el => { const t = Store.data(el.dataset.id); Store.patch(el.dataset.id, 'ptask', { who: nextCoach(t.who) }); render(); },
   // Trainerteam
   newStaff: el => staffForm({ role: (el && el.dataset && el.dataset.role) || 'Co-Trainer' }, true),
   editStaff: el => staffForm(Store.get(el.dataset.id)),
@@ -3939,7 +4066,8 @@ let qTimer;
 const Q = { kQ: 'kader', exQ: 'ex', athQ: 'ath', tQ: 'tests', cQ: 'contacts', sQ: 'scout', vQ: 'vereine' };
 document.addEventListener('input', e => {
   const el = e.target, a = el.dataset.a;
-  if (a === 'waNote' && UI.wa) { UI.wa.note = el.value; const g = Store.get(UI.wa.id), t = waBuild(g), pv = $('#wa-prev'), ln = $('#wa-open'); if (pv) pv.textContent = t; if (ln) ln.href = 'https://wa.me/?text=' + encodeURIComponent(t); return; }
+  if (a === 'waNote' && UI.wa) { UI.wa.note = el.value; UI.wa.custom = undefined; const g = Store.get(UI.wa.id), t = waBuild(g), pv = $('#wa-prev'), ln = $('#wa-open'); if (pv) pv.value = t; if (ln) ln.href = 'https://wa.me/?text=' + encodeURIComponent(t); return; }
+  if (a === 'txEdit') { if (UI.wa && $('#sheet h2')?.textContent === 'WhatsApp-Text') UI.wa.custom = el.value; const ln = $('#wa-open'); if (ln) ln.href = 'https://wa.me/?text=' + encodeURIComponent(el.value); return; }
   if (el.name === 'bmonth') { const h = el.parentElement.querySelector('.hint'), n = +el.value; if (h) h.textContent = n >= 1 && n <= 12 ? 'Geboren im ' + MONTHS[n - 1] : el.value ? 'Bitte eine Zahl von 1 bis 12' : 'Zahl eintragen – der Monat wird ausgeschrieben angezeigt'; return; }
   if (el.dataset.filter) {
     const q = el.value.toLowerCase().trim(), box = $(`[data-multi="${el.dataset.filter}"]`, $('#sheet'));
@@ -3955,8 +4083,8 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const el = e.target, a = el.dataset.a;
   if (el.closest('#sheet') && el.closest('[data-multi]')) { updateCounts($('#sheet')); return; }
-  if (['ptask', 'wtask', 'gcheck', 'matDone', 'ideaDone', 'stopicDone', 'gtask'].includes(a)) return A[a](el, e);
-  if (a === 'waTog') { const k = el.dataset.k; if (el.checked) UI.wa.off.delete(k); else UI.wa.off.add(k); return waSheet(UI.wa.id); }
+  if (['ptask', 'wtask', 'gcheck', 'matDone', 'ideaDone', 'stopicDone', 'gtask', 'rmDone'].includes(a)) return A[a](el, e);
+  if (a === 'waTog') { const k = el.dataset.k; if (el.checked) UI.wa.off.delete(k); else UI.wa.off.add(k); UI.wa.custom = undefined; return waSheet(UI.wa.id); }
   if (a === 'teamNotes') { Store.put('setting:teamnotes', 'setting', { text: el.value }); return toast('Gespeichert'); }
   if (a === 'oppField') { const g = Store.data(el.dataset.id); Store.patch(el.dataset.id, 'game', { opp: { ...(g.opp || {}), [el.dataset.f]: el.value } }); return toast('Gespeichert'); }
   if (a === 'trTime') { const tt = { ...(setting().trainTimes || {}) }; tt[el.dataset.d] = el.value; Store.patch('setting:main', 'setting', { trainTimes: tt }); return toast('Gespeichert'); }
@@ -3987,6 +4115,9 @@ document.addEventListener('click', e => {
   if (el.tagName === 'LABEL' && el.querySelector('input[type=file]')) return;
   if (el.closest('label.check')) return; // Checkbox -> change-Event
   const fn = A[el.dataset.a]; if (!fn) return;
+  // aus dem Trainings-Pop-up heraus geöffnete Fenster führen danach zurück ins Pop-up
+  if (Sheet.kind === 'tday' && UI.tday && el.closest('#sheet') && !['sheetClose', 'open', 'tdayOpen'].includes(el.dataset.a)) UI.tdayReturn = { ...UI.tday };
+  if (el.dataset.a === 'open' && el.closest('#sheet') && Sheet.kind === 'tday') { UI.tdayReturn = null; Sheet.close().then(() => go(el.dataset.h)); e.preventDefault(); return; }
   e.preventDefault(); fn(el, e);
 });
 

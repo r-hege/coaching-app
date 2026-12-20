@@ -1594,3 +1594,114 @@ i.bz.orange{background:color-mix(in srgb,#d97706 20%,var(--card))}
 :root[data-theme=dark] .wa-prev{background:#173222;color:#dff5e6}
 .btn.wa svg,.agbtn svg{stroke:#16a34a}
 .sheet-foot a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+
+/* ───────────── Version 3.2 ───────────── */
+/* Periodisierung: Monate links, Zyklen rechts */
+.pleg2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--mute);font-weight:650;margin:2px 4px 8px}
+.pleg2>span{display:inline-flex;align-items:center;gap:5px}.pleg2 .grow{flex:1}
+.pleg2 .pw-sq,.pleg2 .pwg{cursor:default;font-size:10px}
+.pgrid{display:grid;grid-template-columns:20px minmax(0,1fr) 20px;grid-auto-rows:minmax(52px,auto);gap:0 8px;padding:6px 8px}
+.pgm{grid-column:1}.pgrid>.pw{grid-column:2}.pgc{grid-column:3}
+.pgm,.pgc{display:flex;align-items:center;justify-content:center;border-radius:8px;margin:3px 0;overflow:hidden}
+.pgm{background:var(--soft)}
+.pgm span,.pgc span{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-size:11px;font-weight:800;letter-spacing:.3px}
+.pgm span{color:var(--mute)}
+.pgc{background:var(--pc);cursor:pointer}
+.pgc span{color:#fff}
+.pgrid>.pw{border-top:1px solid var(--line);padding:6px 0}
+.pgrid>.pw[style="grid-row:1"]{border-top:0}
+.pgrid>.pw.now{margin:0 -4px;padding-left:4px;padding-right:4px}
+/* Kader-Feld: alles mittig, nur Kürzel, etwas Luft zu den Spielern */
+.pitch3 .pbox,.phalf .pbox{text-align:center}
+.pitch3 .pl2,.phalf .pbox .pl2{justify-content:center;margin-bottom:6px}
+.phalf .pbox .pchips,.pitch3 .pbox .pchips{justify-content:center}
+.pitch3 .pl2 em{display:none}
+.kseg button{font-size:13px;padding-left:2px;padding-right:2px}
+/* „Alles erledigt“: lohnendes Flieder statt Grün */
+.alldonebtn.on{border:0;background:linear-gradient(120deg,#6d5bb8,#9a84de);color:#fff;box-shadow:0 6px 18px rgba(109,91,184,.35);font-size:15px}
+.okmark{color:var(--accent)}
+/* Spiel: Reflexion + Verknüpft als 3er-Kacheln */
+.refl label{font-size:12.5px;font-weight:750;color:var(--mute)}
+.refl textarea{min-height:64px}
+.lnkgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.lnk{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 10px;cursor:pointer;text-align:left;color:var(--ink);min-width:0}
+.lnk-i{width:26px;height:26px;border-radius:8px;background:var(--accentSoft);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;margin-bottom:3px}
+.lnk-i svg{width:16px;height:16px}
+.lnk b{font-size:13.5px;font-weight:800;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lnk small{font-size:11px;color:var(--mute);font-weight:650;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* bearbeitbare Textvorlage */
+textarea.wa-edit{width:100%;min-height:220px;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--soft);color:var(--ink);resize:vertical;white-space:pre-wrap}
+/* weniger Farben: abgesagt in Flieder statt Rot */
+.cxbtn{border-color:#9b8bd8;color:#6d5bb8}
+.cxbtn.on,.pd-x{background:#9b8bd8;color:#fff;border-color:#9b8bd8}
+.blk .iconbtn.x{color:var(--mute)}
+
+/* Trainingswoche: Kacheln */
+.ttgrid{display:grid;grid-template-columns:1fr;gap:10px;margin:12px 0}
+@media (min-width:600px){.ttgrid{grid-template-columns:repeat(3,1fr)}}
+.ttile{display:flex;flex-direction:column;gap:7px;text-align:left;width:100%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;cursor:pointer;color:var(--ink);box-shadow:0 1px 3px rgba(40,30,80,.06);position:relative;overflow:hidden}
+.ttile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--accent)}
+.ttile.open::before{background:#c9bfe8}.ttile.part::before{background:#9b8bd8}
+.tt-h{display:flex;align-items:baseline;gap:8px}
+.tt-h b{font-size:17px;font-weight:850}
+.tt-h span{font-size:13px;color:var(--mute);font-weight:650}
+.tt-h .todaytag{margin-left:auto;font-style:normal}
+.tt-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--mute);font-weight:650}
+.tt-meta span{background:var(--soft);border-radius:8px;padding:2px 8px}
+.tt-meta .tt-st.full{background:var(--accent);color:#fff}
+.tt-meta .tt-st.part{background:color-mix(in srgb,var(--accent) 22%,var(--card));color:var(--accent)}
+.tt-meta .tt-st.open{background:none;border:1.5px dashed #b4a6e3;color:#7a68c2}
+@media (prefers-color-scheme:dark){.tt-meta .tt-st.full{color:#1a1430}}
+.tt-foc{font-size:13px;font-weight:700;color:var(--accent)}
+.tt-bl{display:flex;flex-direction:column;gap:3px}
+.tt-r{display:grid;grid-template-columns:1fr auto 70px;gap:8px;align-items:baseline;font-size:13px}
+.tt-r span{font-weight:700}.tt-r em{font-style:normal;font-weight:800;color:var(--accent);font-size:12.5px}
+.tt-r small{font-size:11.5px;color:var(--mute);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt-r.nada span,.tt-r.nada em{color:var(--mute);font-weight:600}
+.tt-hint{font-size:12px;color:#7a68c2;font-weight:700}
+.ttile.rated{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 9%,var(--card)),var(--card))}
+.tt-rate{display:flex;align-items:baseline;gap:6px}
+.tt-rate b{font-size:40px;font-weight:900;line-height:1;color:var(--accent);letter-spacing:-1px}
+.tt-rate span{font-size:13px;font-weight:700;color:var(--mute)}
+.tt-ex{font-size:13px;line-height:1.5;color:var(--ink)}
+.tt-ex i{font-style:normal;color:var(--mute);margin:0 4px}
+.ttile.cx{background:var(--soft);box-shadow:none}.ttile.cx::before{background:#c9bfe8}
+.tt-cx{font-size:13px;font-weight:750;color:#7a68c2}
+.ttile.term::before{background:#c9bfe8}
+.tt-type{font-size:11px;font-weight:800;color:#7a68c2;text-transform:uppercase;letter-spacing:.4px}
+.tt-ti{font-size:15px;font-weight:750}
+.pop-top{display:flex;align-items:center;gap:8px;margin-bottom:6px}.pop-top .grow{flex:1}
+.cxinfo{background:var(--soft);border-radius:12px;padding:14px;text-align:center;font-weight:700;color:#7a68c2;margin-bottom:10px}
+
+/* Übungen: aufgeräumte Leiste */
+.exbar{display:flex;align-items:center;gap:8px;margin:2px 0 8px}
+.exbar .stepper{flex:none}
+.fbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 12px;font-weight:750;font-size:14px;color:var(--ink);cursor:pointer}
+.fbtn svg{width:16px;height:16px}
+.fbtn i{font-style:normal;background:var(--accent);color:#fff;border-radius:8px;padding:0 6px;font-size:12px}
+.fbtn.on{border-color:var(--accent);color:var(--accent)}
+.sortsel{margin-left:auto;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 8px;font-size:14px;color:var(--ink);max-width:110px}
+.fpanel{padding:10px 12px}
+.fl{font-size:11px;font-weight:800;color:var(--mute);text-transform:uppercase;letter-spacing:.4px;margin:8px 0 5px}
+.fl:first-child{margin-top:0}
+.fgrp{display:flex;flex-wrap:wrap;gap:5px}
+.fgrp .chip,.factive .chip{padding:5px 10px;font-size:12.5px}
+.factive{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px}
+.exmeta{font-size:12.5px;color:var(--accent);font-weight:700;margin-top:2px}
+.exlist .li{align-items:center}
+
+/* Erinnerungen */
+.rmadd{padding:10px 12px}
+.rmadd input{width:100%;border:1px solid var(--line);background:var(--soft);border-radius:12px;padding:11px 12px;font-size:16px;color:var(--ink)}
+.rmq{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rmq .chip{display:inline-flex;flex-direction:column;align-items:flex-start;padding:5px 11px;font-size:13px;line-height:1.2}
+.rmq .chip small{font-size:10.5px;color:var(--mute);font-weight:650}
+.rmday{font-size:11.5px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:.3px;padding:10px 0 2px}
+.rmday span{color:var(--mute);text-transform:none;font-weight:650;margin-left:4px}
+.rmup{gap:10px;padding:6px 0}
+.rmdot{width:8px;height:8px;border-radius:50%;background:#9b8bd8;flex:none}
+.rmrep{width:26px;height:26px;border-radius:8px;background:var(--accentSoft);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;font-weight:900;margin-right:10px;flex:none}
+.rmok{color:var(--accent);font-weight:900;margin-right:10px}
+.rmdone .t{color:var(--mute);text-decoration:line-through}
+.rmlist .list.checks{display:block}.rmlist .list.checks>*+*{border-top:1px solid var(--line)}
+.wa-list .check.on .ct{text-decoration:none;color:var(--ink);opacity:1}
