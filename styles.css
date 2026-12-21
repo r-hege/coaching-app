@@ -272,7 +272,7 @@ main{padding:12px 12px calc(var(--nav) + var(--safeB) + 24px)}
 .lvseg button{border:0;background:none;font-size:11.5px;font-weight:700;padding:6px 7px;border-radius:7px;color:var(--mute);cursor:pointer}
 .lvseg button.on{background:var(--accent);color:#fff}
 /* Tier-Board */
-.board{display:grid;grid-template-columns:54px repeat(4,1fr);gap:4px;font-size:12.5px;user-select:none;-webkit-user-select:none}
+.board{display:grid;grid-template-columns:48px repeat(4,minmax(0,1fr));gap:4px;font-size:12.5px;user-select:none;-webkit-user-select:none}
 .board .h{font-weight:800;color:var(--mute);text-align:center;padding:4px 0;font-size:11px}
 .board .h span{display:block;font-weight:600}
 .board .rl{font-weight:800;display:flex;flex-direction:column;justify-content:center;padding:6px;border-radius:9px;color:#fff;font-size:12.5px}
@@ -531,7 +531,6 @@ body{-webkit-font-smoothing:antialiased}
 .phalf .pbox[style*="1/3"] .pl2 b,.phalf .pbox[style*="3/5"] .pl2 b,.phalf .pbox[style*="5/7"] .pl2 b,.phalf .pbox[style*="7/9"] .pl2 b,.phalf .pbox[style*="9/11"] .pl2 b{font-size:12.5px}
 .phalf .pbox .pl2 em{padding:0 5px}
 /* Tiers: Namen mittig */
-.board .nm{text-align:center}
 /* Training: Wochenkopf mit Schwerpunkt */
 .weekhead{background:var(--card);border-radius:20px;padding:12px 12px 12px;margin-bottom:12px;box-shadow:var(--shadow)}
 .wh-nav{display:flex;align-items:center;gap:6px}
@@ -564,7 +563,7 @@ body{-webkit-font-smoothing:antialiased}
 .chip.blank{min-width:38px;padding:7px 0}
 .chip.blank::after{content:"";display:block;height:17px}
 /* Kader: Namen mittig, Matrix ohne Buchstaben */
-.board .nm{text-align:center}
+.board .nm{position:relative;text-align:center;white-space:normal;overflow-wrap:anywhere;padding:6px 2px 4px;font-size:11.5px}
 .board .rl{align-items:center;text-align:center}
 .matrix td.l1{background:var(--tc,#bbb)}
 .matrix td.l2{background:color-mix(in srgb,var(--tc,#bbb) 28%,var(--card));box-shadow:none}
@@ -954,6 +953,7 @@ b.stp{color:var(--accent);font-weight:700}
 .posgrid.pv button.l1 .pstar,.posgrid.pv button.l2 .pstar{-webkit-text-stroke:1px currentColor;opacity:.6}
 .pstar.on{color:#f5b301!important;-webkit-text-stroke:0!important;opacity:1!important;text-shadow:0 1px 2px rgba(0,0,0,.25)}
 .nm .nst{color:#f5b301;font-size:11px;margin-right:2px}
+.board .nm .nst{position:absolute;left:2px;top:0;margin:0;font-size:8px}
 .cw-kw{width:54px;padding-left:6px}
 .cw-kw b{font-size:12px}
 .cw.head{top:calc(var(--toph,60px) + 46px);box-shadow:0 -16px 0 var(--card)}

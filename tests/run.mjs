@@ -190,6 +190,18 @@ await test('15b Neu gefunden: auch nachträglich ergänzte Startziele (s18–s21
   let n = 0; S.onSelect = async () => { if (n++ === 0) for (const k of ['s18', 's19', 's20', 's21', 's01']) await neu('goal:' + k, 'goal', { area: 'entw', title: 'Vom anderen Gerät', impulse: 'bleibt' }); };
   const p = await geraet(); await ruhe(p, 2000); const d = await S.dump(), weg = ['s18', 's19', 's20', 's21', 's01'].filter(k => d['goal:' + k].data.impulse !== 'bleibt'); ok(!weg.length, 'überschrieben: ' + weg.join(', '));
 });
+// ── Zusammenführung mit main (Version 3.2.1 → 3.2.2) ──
+// ALT=/pfad/zur/bisherigen/version: Gerät läuft zuerst mit der alten, danach mit der neuen App
+const ALT = process.env.ALT && path.resolve(process.env.ALT);
+if (ALT) for (const wer of ['T', 'C']) await test(`16 Update von der bisherigen Live-Version (${wer === 'T' ? 'Trainer' : 'Co-Trainer'}): Offenes kommt an, nichts geht verloren`, async () => {
+  await S.reset(DATEN); S.root = ALT; try {
+    const p = await geraet(wer); await wait(800); await S.reset(DATEN); await E(p, () => { Store.pending = {}; Store.persist(); return Store.fetchAll(); }); const v = await S.dump(), w = 'week:' + KW; S.offline = true; await E(p, w => { Store.patch(w, 'week', { note: 'offline mit alter Version' }); }, w); await wait(700); ok(await E(p, () => typeof refresh === 'undefined'), 'ALT ist nicht die alte Version');
+    S.root = ROOT; S.offline = false; await p.reload(); await ruhe(p, 2000); ok(await E(p, () => typeof refresh === 'function'), 'neue Version lädt nicht'); const n = await S.dump(); ok(n[w].data.note === 'offline mit alter Version', 'offene Änderung verloren'); v[w] = n[w]; await gleich(v, n); ok(!Object.keys(await S.dump(C)).length, 'Einträge im Konto des Co-Trainers'); ok(await E(p, () => !Object.keys(Store.pending).length && !Store.rejected.length && !Object.keys(localStorage).some(k => /_p(:|$)/.test(k))), 'Warteschlange nicht sauber umgezogen'); ok(!p.fehler.length, p.fehler.join());
+  } finally { S.root = ROOT; }
+});
+await test('17 Versionsnummern passen zusammen, Zwischenspeicher lädt genau die eingebundenen Dateien', async () => {
+  const l = f => fs.readFileSync(path.join(ROOT, f), 'utf8'), html = l('index.html'), sw = l('sw.js'), refs = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css)(?:\?v=\d+)?)"/g)].map(m => m[1]); ok(refs.length >= 4 && refs.every(r => sw.includes(`'${r}'`)), 'sw.js und index.html verschieden'); ok(!/<<<<<<<|>>>>>>>/.test(l('app.js') + sw + html + l('styles.css')), 'Konfliktreste');
+});
 await test('9 Lokaler Testmodus und Teamwechsel funktionieren weiter', async () => {
   S.local = true; const p = await geraet('T', { local: true }); ok(await E(p, () => Store.all('goal').length) > 50 && !p.fehler.length, 'Testmodus'); await laden(p, datei([{ id: 'topic:l', kind: 'topic', data: { title: 'lokal' } }], [TAFELN[0]])); await klick(p, 'impAdd'); ok(await E(p, async () => !!Store.data('topic:l') && (await Boards.fetch()).length === 1), 'Import im Testmodus'); S.local = false;
   await S.reset([...DATEN, { id: 'herren|player:1', kind: 'player', data: { name: 'Testspieler H' } }]); const q = await geraet(), v = await S.dump(); await E(q, () => A.teamSet({ dataset: { v: 'herren' } })); await ruhe(q); ok(await E(q, () => players().length) === 1 && await E(q, () => !Store.all('goal').length), 'Herren'); await E(q, () => A.teamSet({ dataset: { v: 'u14' } })); await ruhe(q); ok(await E(q, () => players().length) === 20, 'U14'); await gleich(v, await S.dump());

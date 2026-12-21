@@ -31,7 +31,7 @@ grant select, insert, update, delete on public.items to anon; grant select on pu
 insert into public.team_access values ('${T}', '${C}');`;
 export async function start(root) {
   const pg = new PGlite(); await pg.exec(SQL);
-  const S = { pg, offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, onWrite: null, log: [],
+  const S = { pg, root, offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, onWrite: null, log: [],
     async reset(rows = []) { Object.assign(S, { offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, onWrite: null, log: [] }); await pg.exec('delete from public.items');
       for (const r of rows) await pg.query('insert into public.items (user_id,id,kind,data) values ($1,$2,$3,$4)', [r.user || T, r.id, r.kind, r.data]); },
     async dump(user = T) { return Object.fromEntries((await pg.query('select id,kind,data from public.items where user_id=$1 order by id', [user])).rows.map(r => [r.id, { kind: r.kind, data: r.data }])); } };
@@ -42,7 +42,7 @@ export async function start(root) {
     const u = new URL(q.url, 'http://x'), p = decodeURIComponent(u.pathname);
     if (!/^\/(rest|auth|storage)\//.test(p)) {
       if (p === '/config.js') { a.writeHead(200, { 'content-type': 'text/javascript' }); return a.end(S.local ? 'window.APP_CONFIG={}' : `window.APP_CONFIG={supabaseUrl:location.origin,supabaseKey:'test'}`); }
-      const f = path.join(root, p === '/' ? 'index.html' : p); if (!f.startsWith(root) || !fs.existsSync(f)) { a.writeHead(404); return a.end(); }
+      const f = path.join(S.root, p === '/' ? 'index.html' : p); if (!f.startsWith(S.root) || !fs.existsSync(f)) { a.writeHead(404); return a.end(); }
       a.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); return a.end(fs.readFileSync(f));
     }
     if (S.offline) return q.socket.destroy();
