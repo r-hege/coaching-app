@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '3.2';
+const VERSION = '3.2.1';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -2976,7 +2976,6 @@ function migrate24() {
     for (const c of Store.all('contact')) { if (c.jahrgang) continue; const m = /\b(19|20)\d{2}\b/.exec(c.team || ''); if (m) Store.put(c.id, 'contact', { ...Store.data(c.id), jahrgang: m[0] }, true); }
     Store.put('setting:migr24c', 'setting', { done: D.today() }, true);
   }
-  if (players().length) seedLennard();
 }
 function seedZiele() {
   if (Store.data('setting:migr15')) return;
@@ -3159,34 +3158,6 @@ function devPlayerView(pid, tab) {
   b += `<div class="row" style="gap:6px;margin-top:12px"><button class="btn grow" data-a="devOne" data-id="${esc(pid)}" data-mode="base">${dp ? 'Level bearbeiten' : 'Start-Einstufung'}</button>${dp ? `<button class="btn primary grow" data-a="devOne" data-id="${esc(pid)}" data-mode="check">${devCheck(pid, pk) ? 'Check ändern' : 'Check ' + esc(periodName(pk))}</button>` : ''}</div></div>`;
   b = top + b;
   Sheet.open(p.short || p.name, b);
-}
-// Beispiel-Entwicklung (Version 2.4): Lennard seit dem Sommer – technisch und athletisch etwas schwächer gestartet (ca. 20. im Kader), kein Merkmal unter 5
-function seedLennard() {
-  if (Store.data('setting:migr24len')) return;
-  const p = players().find(x => /^lennard\b/i.test((x.short || x.name || '').trim())); if (!p || devIsTW(p.id)) return;
-  const start = { acc: 6, spd: 7, end: 6, str: 6, mob: 6, fs: 7, wf: 5, sp: 6, lp: 6, fin: 6, dist: 6, mark: 7, tack: 7, d1: 7, o1: 6, ctrl: 6,
-    mut: 6, nerv: 7, lead: 6, conc: 7, eff: 8, com: 6, react: 7, vis: 6, posb: 6, posn: 7, dec: 6, learn: 8 };
-  const CH = [['2026-09-01', 'acc', 1], ['2026-09-16', 'end', 1], ['2026-10-01', 'ctrl', 1], ['2026-10-01', 'nerv', -1], ['2026-10-16', 'sp', 1],
-    ['2026-11-01', 'wf', 1], ['2026-11-01', 'nerv', 1], ['2026-11-16', 'mut', 1], ['2026-11-16', 'str', 1], ['2026-10-16', 'fin', 1], ['2026-11-01', 'dec', 1], ['2026-11-16', 'posb', 1], ['2026-12-01', 'o1', 1], ['2026-12-01', 'vis', 1], ['2026-12-01', 'lp', 1], ['2026-12-01', 'com', 1]];
-  const NOTES = { '2026-08-16': 'Annahme unter Druck noch unsauber, schwacher Fuß fast nur Standbein – Wandarbeit 2× pro Woche.', '2026-09-16': 'Sprintblock zeigt Wirkung: kommt deutlich besser weg.',
-    '2026-10-01': 'Nach den Niederlagen etwas verunsichert, versteckt sich im Spiel – braucht Zuspruch.', '2026-11-01': 'Schwacher Fuß wird sicherer, spielt jetzt auch links rum. Wieder selbstbewusster.',
-    '2026-11-16': 'Traut sich ins 1 gegen 1, gewinnt mehr Zweikämpfe.', '2026-12-01': 'Riesenschritt seit dem Sommer – inzwischen eher Platz 8–10 im Kader.' };
-  const PK = []; for (let m = 7; m <= 11; m++) for (const d of ['01', '16']) PK.push(`2026-${String(m + 1).padStart(2, '0')}-${d}`);
-  PK.push('2026-12-01');
-  const lv = { ...start }, since = {}, hist = [{ date: '2026-08-01', note: 'Start-Einstufung (Sommer)' }];
-  for (const [d, a, dir] of CH) { hist.push({ date: d, a, from: lv[a], to: lv[a] + dir }); lv[a] += dir; since[a] = d; }
-  Undo.off++;
-  Store.put('devp:' + p.id, 'devp', { player: p.id, lv, since, hist, start: '2026-08-01' }, true);
-  const pkList = [...new Set(PK)].filter(pk => pk >= '2026-08-01' && pk <= '2026-12-01').sort();
-  for (const pk of pkList) {
-    const id = `devc:${p.id}:${pk}`; if (Store.items.has(id)) continue;
-    const t = {};
-    for (const [d, a, dir] of CH) { const i = pkList.indexOf(d), j = pkList.indexOf(pk); if (j <= i && j >= i - 2 && !t[a]) t[a] = dir > 0 ? 'u' : 'd'; }
-    if (pk >= '2026-11-16') t.wf = 'u';
-    Store.put(id, 'devc', { player: p.id, period: pk, t, focus: pk >= '2026-10-16' ? ['wf'] : ['ctrl', 'wf'], note: NOTES[pk] || '' }, true);
-  }
-  Store.put('setting:migr24len', 'setting', { done: D.today(), player: p.id }, true);
-  Undo.off--;
 }
 // Entwicklungsverlauf: Level-Stände aus den Änderungen (hist: {date, a, from, to}) rückwärts rekonstruiert
 function devTimeline(pid) {
@@ -3558,7 +3529,7 @@ function migrateMaterial() {
 function seedStaff() {
   if (Store.data('setting:migr30staff')) return;
   Undo.off++;
-  if (!Store.all('staff').length) [['Robin Hegendorf', 'Cheftrainer'], ['Kian Zimsek', 'Co-Trainer'], ['Alpa Bakir', 'Sportliche Leitung']].forEach(([name, role], i) => Store.put('staff:s' + i, 'staff', { name, role, order: i }, true));
+  if (!Store.all('staff').length) [['Robin', 'Cheftrainer'], ['Kian', 'Co-Trainer'], ['Alpa', 'Sportliche Leitung']].forEach(([name, role], i) => Store.put('staff:s' + i, 'staff', { name, role, order: i }, true));
   Store.put('setting:migr30staff', 'setting', { done: D.today() }, true);
   Undo.off--;
 }
