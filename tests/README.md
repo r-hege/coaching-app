@@ -13,4 +13,7 @@ Datenbank-Schnittstelle nach, dahinter ein Postgres im Arbeitsspeicher mit den Z
 - Anderer Stand der App: `node run.mjs /pfad/zur/kopie`
 - Namensprüfung: `TESTNAMEN="Name1,Name2" npm test` (Namen nie in Dateien eintragen)
 
-Nicht abgedeckt: Safari/iPhone, die tatsächlich in Supabase eingerichteten Regeln, Bilddateien der Übungen.
+Tests 11–15b gehören zu den Korrekturen aus Prüfbericht 01A (Importkonflikte, Sicherung ohne Team, zwei Fenster,
+erneutes Senden, Reihenfolge der Startdaten).
+
+Nicht abgedeckt: Safari/iPhone, echte Geräte, die tatsächlich in Supabase eingerichteten Regeln, Bilddateien der Übungen.

@@ -31,8 +31,8 @@ grant select, insert, update, delete on public.items to anon; grant select on pu
 insert into public.team_access values ('${T}', '${C}');`;
 export async function start(root) {
   const pg = new PGlite(); await pg.exec(SQL);
-  const S = { pg, offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, log: [],
-    async reset(rows = []) { Object.assign(S, { offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, log: [] }); await pg.exec('delete from public.items');
+  const S = { pg, offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, onWrite: null, log: [],
+    async reset(rows = []) { Object.assign(S, { offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, onWrite: null, log: [] }); await pg.exec('delete from public.items');
       for (const r of rows) await pg.query('insert into public.items (user_id,id,kind,data) values ($1,$2,$3,$4)', [r.user || T, r.id, r.kind, r.data]); },
     async dump(user = T) { return Object.fromEntries((await pg.query('select id,kind,data from public.items where user_id=$1 order by id', [user])).rows.map(r => [r.id, { kind: r.kind, data: r.data }])); } };
   let chain = Promise.resolve(); // eine Verbindung → nacheinander
@@ -57,13 +57,13 @@ export async function start(root) {
         return send(200, (await as(user, tx => tx.query('select owner from public.team_access where member=$1', [sp.get('member').slice(3)]))).rows);
       }
       if (p !== '/rest/v1/items') return send(404, { message: 'nicht nachgebildet' });
-      const args = [], w = []; for (const [k, v] of sp) { if (!['user_id', 'id', 'kind'].includes(k)) continue;
+      const args = [], w = []; for (const [k, v] of sp) { if (!['user_id', 'id', 'kind', 'updated_at'].includes(k)) continue;
         if (v.startsWith('eq.')) { args.push(v.slice(3)); w.push(`${k}=$${args.length}`); } else if (v.startsWith('neq.')) { args.push(v.slice(4)); w.push(`${k}<>$${args.length}`); }
         else if (v.startsWith('in.')) { args.push(JSON.parse('[' + v.slice(4, -1).replace(/(^|,)([^",]+)(?=,|$)/g, '$1"$2"') + ']')); w.push(`${k}=any($${args.length})`); } else throw new Error('Filter? ' + v); }
       const where = w.length ? ' where ' + w.join(' and ') : '';
       if (q.method === 'GET') {
         const off = +(sp.get('offset') || 0), lim = Math.min(+(sp.get('limit') || 1000), S.cap || 1000), ord = sp.get('order') ? ' order by ' + sp.get('order').split(',').map(x => x.split('.')[0]).join(',') : '';
-        const r = await as(user, async tx => ({ n: (await tx.query('select count(*)::int n from public.items' + where, args)).rows[0].n, rows: (await tx.query(`select user_id,id,kind,data from public.items${where}${ord} limit ${lim} offset ${off}`, args)).rows }));
+        const r = await as(user, async tx => ({ n: (await tx.query('select count(*)::int n from public.items' + where, args)).rows[0].n, rows: (await tx.query(`select user_id,id,kind,data,updated_at from public.items${where}${ord} limit ${lim} offset ${off}`, args)).rows }));
         if (S.onSelect) await S.onSelect(off); if (S.delay) await new Promise(z => setTimeout(z, S.delay));
         return send(200, r.rows, { 'content-range': `${r.rows.length ? off + '-' + (off + r.rows.length - 1) : '*'}/${prefer.includes('count=exact') ? S.lieCount ?? r.n : '*'}` });
       }
@@ -71,8 +71,16 @@ export async function start(root) {
         const rows = JSON.parse(body), act = prefer.includes('ignore-duplicates') ? 'do nothing' : 'do update set kind=excluded.kind, data=excluded.data, updated_at=excluded.updated_at';
         S.log.push({ op: act.slice(0, 10), n: rows.length, user, owner: rows[0].user_id });
         // wie PostgREST: eine Anweisung für alle Zeilen – scheitert eine, scheitern alle
-        await as(user, tx => tx.query(`insert into public.items (user_id,id,kind,data,updated_at) select user_id,id,kind,data,updated_at from jsonb_populate_recordset(null::public.items, $1::jsonb) on conflict (user_id,id) ${act}`, [body]));
-        return send(201);
+        if (S.onWrite) await S.onWrite(rows);
+        const back = prefer.includes('return=representation'); // liefert wie PostgREST nur die wirklich geschriebenen Zeilen
+        const out = await as(user, tx => tx.query(`insert into public.items (user_id,id,kind,data,updated_at) select user_id,id,kind,data,updated_at from jsonb_populate_recordset(null::public.items, $1::jsonb) on conflict (user_id,id) ${act}${back ? ' returning id' : ''}`, [body]));
+        return back ? send(201, out.rows) : send(201);
+      }
+      if (q.method === 'PATCH') {
+        if (S.onWrite) await S.onWrite([{ id: (sp.get('id') || '').slice(3) }]);
+        const b = JSON.parse(body), i = args.length; S.log.push({ op: 'update', n: 1, user });
+        const out = await as(user, tx => tx.query(`update public.items set kind=$${i + 1}, data=$${i + 2}::jsonb, updated_at=$${i + 3}${where} returning id`, [...args, b.kind, JSON.stringify(b.data), b.updated_at]));
+        return send(200, out.rows);
       }
       if (q.method === 'DELETE') { await as(user, tx => tx.query('delete from public.items' + where, args)); return send(204); }
     } catch (e) { return send(e.code === '42501' ? (user ? 403 : 401) : 400, { code: e.code, message: e.message }); }

@@ -205,7 +205,7 @@ const Store = {
   // loaded: true, sobald der Datenbestand in dieser Sitzung vollständig geladen ist. Nur dann laufen Startdaten, Migrationen und Automatiken.
   // settled: der erste Ladeversuch ist vorbei (erfolgreich oder nicht)
   ident: !REMOTE, loaded: !REMOTE, settled: !REMOTE, stranded: 0,
-  _seq: 0, _touched: new Map(), _run: 0, _bulk: 0,
+  _seq: 0, _touched: new Map(), _run: 0, _bulk: 0, _saved: new Set(),
   key() { return 'ca_cache_' + (this.user?.id || 'local') + (TEAM === 'u14' ? '' : '_' + TEAM); },
   all(kind) { const o = []; for (const it of this.items.values()) if (it.kind === kind) o.push({ id: it.id, ...it.data }); return o; },
   get(id) { const it = this.items.get(id); return it ? { id, ...it.data } : null; },
@@ -222,7 +222,8 @@ const Store = {
     Undo.record(id, this.items.get(id));
     const clean = { ...data }; delete clean.id;
     this.items.set(id, { id, kind, data: clean });
-    this.mark(id, { op: 'up', kind, data: clean });
+    // ergänzt eine Migration gerade erst angelegte Startdaten, bleiben es Startdaten (nie überschreibend)
+    this.mark(id, { op: this._mig && this.pending[id]?.op === 'seed' ? 'seed' : 'up', kind, data: clean });
     if (!quiet) this.flushSoon();
     return true;
   },
@@ -241,27 +242,50 @@ const Store = {
     this.mark(id, { op: 'del', kind: it?.kind || '' }); this.flushSoon(); return true;
   },
   // Änderung vormerken – immer mit der Eigentümer-id, für die sie gemacht wurde (o)
-  mark(id, p) { this.pending[id] = { ...p, o: this.owner || this.user?.id || 'local' }; this._touched.set(id, ++this._seq); this.persist(); },
+  mark(id, p) { this.pending[id] = { ...p, o: this.owner || this.user?.id || 'local', v: uid('v') }; this._touched.set(id, ++this._seq); this.keep(id); this.persist(); },
+  // Mehrere Fenster: Jede offene (_p:) und jede abgelehnte (_r:) Änderung liegt unter einem eigenen Schlüssel.
+  // So kann kein Fenster die Liste eines anderen überschreiben. v bzw. n kennzeichnen genau diese Änderung.
+  scan(part) { const pre = this.key() + part, o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(pre)) { try { o[k.slice(pre.length)] = JSON.parse(localStorage.getItem(k)); } catch (_) { } } } return o; },
+  save(k, v) { try { localStorage.setItem(this.key() + k, JSON.stringify(v)); return true; } catch (e) { this.full(e); return false; } },
+  keep(id) { const p = this.pending[id]; if (REMOTE && this.save('_p:' + id, p)) this._saved.add(p.v); },
+  drop(id, p) { // erledigt: nur entfernen, wenn dort nicht schon eine neuere Änderung (auch aus einem anderen Fenster) steht
+    if (this.pending[id] === p) delete this.pending[id];
+    try { const k = this.key() + '_p:' + id, q = JSON.parse(localStorage.getItem(k)); if (q && q.v === p.v) localStorage.removeItem(k); } catch (_) { }
+  },
+  // Stand der anderen Fenster übernehmen: Neues dazu, dort Gesendetes weg, spätere Änderung am selben Eintrag gewinnt
+  pull() {
+    if (!REMOTE) return;
+    try {
+      const ps = this.scan('_p:'), rj = Object.values(this.scan('_r:')), intact = localStorage.getItem(this.key()) !== null;
+      for (const [id, p] of Object.entries(ps)) { const m = this.pending[id]; if (m && (m.v === p.v || !this._saved.has(m.v))) continue;
+        this.pending[id] = p; this._saved.add(p.v); this._touched.set(id, ++this._seq); if (p.op === 'del') this.items.delete(id); else this.items.set(id, { id, kind: p.kind, data: p.data }); }
+      if (intact) for (const [id, m] of Object.entries(this.pending)) if (!ps[id] && this._saved.has(m.v)) { delete this.pending[id]; this._touched.set(id, ++this._seq); }
+      const own = this.rejected.filter(x => x.unsaved); this.rejected = [...rj, ...own].sort((a, b) => a.at.localeCompare(b.at));
+    } catch (e) { console.warn(e); }
+  },
+  unreject(n) { this.rejected = this.rejected.filter(x => x.n !== n); try { localStorage.removeItem(this.key() + '_r:' + n); } catch (_) { } },
+  full(e) { console.warn(e); if (!this._full) { this._full = true; this.log('Zwischenspeicher auf diesem Gerät voll oder gesperrt: ' + (e.message || e)); warn('Achtung: Zwischenspeicher auf diesem Gerät ist voll'); } },
   bulk(fn) { this._bulk++; try { return fn(); } finally { this._bulk--; this.persist(); } },
   persist() {
     if (this._bulk) return;
-    try {
-      // erst die ungesendeten und abgelehnten Änderungen sichern, dann den (jederzeit neu ladbaren) Datenbestand
-      localStorage.setItem(this.key() + '_r', JSON.stringify(this.rejected));
-      localStorage.setItem(this.key() + '_p', JSON.stringify(this.pending));
-      localStorage.setItem(this.key(), JSON.stringify([...this.items.values()]));
-      this._full = false;
-    } catch (e) { console.warn(e); if (!this._full) { this._full = true; this.log('Zwischenspeicher auf diesem Gerät voll oder gesperrt: ' + (e.message || e)); warn('Achtung: Zwischenspeicher auf diesem Gerät ist voll'); } }
+    // nur der jederzeit neu ladbare Datenbestand; Offenes und Abgelehntes sind schon einzeln gesichert
+    try { localStorage.setItem(this.key(), JSON.stringify([...this.items.values()])); this._full = false; } catch (e) { this.full(e); }
   },
   restore() {
     const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (_) { return d; } };
     this.items = new Map(read(this.key(), []).map(x => [x.id, x]));
-    this.pending = read(this.key() + '_p', {}); this.rejected = read(this.key() + '_r', []);
+    this.pending = read(this.key() + '_p', {}); this.rejected = []; this._saved = new Set(); // „_p“ in einem Stück: Format bis 3.2
     this._touched = new Map(); this.loaded = this.settled = !REMOTE;
     // Altlast bis 3.2: Startdaten, die vor dem Laden angelegt wurden, dürfen nichts überschreiben
     if (this.pending['setting:migr15'] && !this.pending['setting:migr15'].o)
       for (const [id, p] of Object.entries(this.pending)) if (!p.o && p.op === 'up' && /^(goal:[sin]\d\d$|ex:abschluss-|setting:migr)/.test(id)) p.op = 'seed';
-    for (const [id, p] of Object.entries(this.pending)) { if (p.op === 'del') this.items.delete(id); else if (p.op === 'up' || !this.items.has(id)) this.items.set(id, { id, kind: p.kind, data: p.data }); }
+    if (REMOTE) { // altes Format einmalig in einzelne Plätze umziehen; erst löschen, wenn alles sicher liegt
+      const neu = this.scan('_p:'), alt = Object.entries(this.pending); let all = true;
+      for (const [id, p] of alt) if (!neu[id]) { p.v = p.v || uid('v'); this.keep(id); all = all && this._saved.has(p.v); }
+      if (all) try { localStorage.removeItem(this.key() + '_p'); } catch (_) { }
+      this.pull();
+    }
+    for (const [id, p] of Object.entries(this.pending)) { if (p.op === 'del') this.items.delete(id); else if (p.op !== 'seed' || !this.items.has(id)) this.items.set(id, { id, kind: p.kind, data: p.data }); }
     // gemerkte Rolle: gilt auch ohne Netz weiter
     const id = REMOTE && this.user ? read('ca_ident_' + this.user.id, null) : null;
     if (REMOTE) { this.ident = !!id; this.setIdent(id ? id.owner : null, id ? id.role : 'owner'); }
@@ -309,6 +333,7 @@ const Store = {
   },
   async fetchAll() {
     if (!REMOTE) return true;
+    this.pull();
     const team = TEAM, run = ++this._run, mark = this._seq, open = Object.keys(this.pending);
     await this.session();
     let rows = await this.loadRows(); const id = await this.findIdent(rows);
@@ -325,7 +350,7 @@ const Store = {
     const keep = new Set([...open, ...Object.keys(this.pending)]); for (const [k, n] of this._touched) if (n > mark) keep.add(k);
     for (const k of keep) {
       if (!this.pending[k] && this.rejected.some(r => r.id === k)) continue;
-      const it = this.items.get(k); if (this.pending[k]?.op === 'seed' && m.has(k)) { delete this.pending[k]; continue; }
+      const it = this.items.get(k); if (this.pending[k]?.op === 'seed' && m.has(k)) { this.drop(k, this.pending[k]); continue; }
       if (it) m.set(k, it); else m.delete(k);
     }
     this.items = m; this.loaded = true; this.persist(); return true;
@@ -336,14 +361,15 @@ const Store = {
   // Ablehnung, die sich durch Wiederholen nicht ändert (Rechte, ungültiger Inhalt) – im Gegensatz zu Netz-, Anmelde- und Serverproblemen
   reject(id, p, why) {
     const { op, kind, data, o } = p;
-    if (!this.rejected.some(r => r.id === id && r.op === op && sameJson(r.data, data))) this.rejected.push({ id, op, kind, data, o, why, at: new Date().toISOString() });
+    if (!this.rejected.some(r => r.id === id && r.op === op && sameJson(r.data, data))) { const x = { n: uid('r'), id, op, kind, data, o, why, at: new Date().toISOString() }; if (!this.save('_r:' + x.n, x)) x.unsaved = true; this.rejected.push(x); }
     this.log(`Abgelehnt: ${id} (${kind || '–'}) – ${why}`); this._again = true;
   },
   async _flush() {
     if (!REMOTE) { this.pending = {}; this.persist(); return; }
     if (!this.user || !this.ident) return;
+    this.pull();
     const snap = { ...this.pending }, ids = Object.keys(snap); if (!ids.length) return;
-    const pre = tPre(), done = id => { if (this.pending[id] === snap[id]) delete this.pending[id]; }; let held = '';
+    const pre = tPre(), done = id => this.drop(id, snap[id]); let held = '';
     this.syncing = true; Sync.show();
     const send = async (list, g) => {
       let r;
@@ -364,10 +390,11 @@ const Store = {
       for (const id of ids) {
         const p = snap[id], o = p.o || this.owner || this.user.id;
         if (ROLE === 'viewer' && (p.op === 'del' || !VIEW_EDIT.has(p.kind))) { this.reject(id, p, 'darf nur der Trainer ändern'); done(id); continue; }
-        const k = [p.op, o, p.kind].join('|'); if (!groups.has(k)) groups.set(k, { op: p.op, o, kind: p.kind, ids: [] }); groups.get(k).ids.push(id);
+        const flag = /^setting:migr/.test(id), k = [p.op, o, p.kind, flag].join('|'); if (!groups.has(k)) groups.set(k, { op: p.op, o, kind: p.kind, flag, ids: [] }); groups.get(k).ids.push(id);
       }
       this.persist();
-      for (const g of groups.values()) { const n = g.op === 'del' ? 150 : 400; for (let i = 0; i < g.ids.length; i += n) await send(g.ids.slice(i, i + n), g); }
+      // „erledigt“-Vermerke (setting:migr…) immer zuletzt und nur, wenn alles davor angekommen ist
+      for (const g of [...groups.values()].sort((a, b) => a.flag - b.flag)) { if (g.flag && held) break; const n = g.op === 'del' ? 150 : 400; for (let i = 0; i < g.ids.length; i += n) await send(g.ids.slice(i, i + n), g); }
       this.error = held;
     } catch (e) { const m = e.message || String(e); if (m !== this.error) this.log('Übertragung unterbrochen, Änderungen bleiben vorgemerkt: ' + m); this.error = m; }
     this.syncing = false; Sync.show();
@@ -392,7 +419,7 @@ let migrated = '';
 function migrateAll() {
   if (!Store.loaded || !Store.ident || TEAM !== 'u14' || ROLE === 'viewer' || migrated === TEAM + Store.user?.id) return;
   migrated = TEAM + Store.user?.id;
-  try { Store.bulk(() => { Undo.off++; try { migratePositions(); migrate13(); } finally { Undo.off--; } }); }
+  try { Store.bulk(() => { Undo.off++; Store._mig = true; try { migratePositions(); migrate13(); } finally { Undo.off--; Store._mig = false; } }); }
   catch (e) { console.error(e); Store.log('Migration abgebrochen: ' + e.message); }
 }
 const Sync = {
@@ -410,7 +437,7 @@ function syncSheet() {
   const name = r => { const d = r.data || {}; return d.title || d.name || d.opponent || r.id; };
   Sheet.open('Speichern & Protokoll', `<div class="card"><b>${Store.error ? 'Nicht verbunden' : n ? 'Wird gespeichert' : 'Verbunden'}</b><div class="small mute">${n ? cap(n, 'Änderung wartet', 'Änderungen warten') + ' auf diesem Gerät.' : 'Keine offenen Änderungen.'}${Store.error ? ' ' + esc(Store.error) : ''}</div>
       ${Store.stranded ? `<div class="warnbox">${cap(Store.stranded, 'älterer Eintrag liegt', 'ältere Einträge liegen')} in deinem eigenen Konto statt bei der Mannschaft (Fehler bis Version 3.2). Es wird nichts gelöscht – bitte mit dem Trainer besprechen.</div>` : ''}</div>
-    ${rj.length ? sec(`Abgelehnt · ${rj.length}`) + `<div class="tiny mute" style="margin:0 4px 6px">Diese Änderungen hat die Datenbank nicht angenommen. Sie bleiben hier, bis du sie erneut sendest oder verwirfst.</div><div class="card list">${rj.map((r, i) => `<div class="li"><div class="grow"><div class="t">${esc(name(r))}</div><div class="s">${esc([when(r.at), r.op === 'del' ? 'Löschen' : 'Änderung', r.why].join(' · '))}</div></div><button class="link sm" data-a="rejRetry" data-i="${i}">Erneut</button><button class="link sm" data-a="rejDrop" data-i="${i}">Verwerfen</button></div>`).join('')}</div>` : ''}
+    ${rj.length ? sec(`Abgelehnt · ${rj.length}`) + `<div class="tiny mute" style="margin:0 4px 6px">Diese Änderungen hat die Datenbank nicht angenommen. Sie bleiben hier, bis du sie erneut sendest oder verwirfst.</div><div class="card list">${rj.map(r => `<div class="li"><div class="grow"><div class="t">${esc(name(r))}</div><div class="s">${esc([when(r.at), r.op === 'del' ? 'Löschen' : 'Änderung', r.why].join(' · '))}</div></div><button class="link sm" data-a="rejRetry" data-n="${esc(r.n)}">Erneut</button><button class="link sm" data-a="rejDrop" data-n="${esc(r.n)}">Verwerfen</button></div>`).join('')}</div>` : ''}
     ${lg.length ? sec('Protokoll') + `<div class="card list">${lg.map(l => `<div class="li"><div class="grow"><div class="s">${esc(when(l.t))}</div><div class="small">${esc(l.msg)}</div></div></div>`).join('')}</div>` : ''}`,
     `<button class="btn primary" data-a="syncNow">Jetzt abgleichen</button>`);
 }
@@ -3101,8 +3128,7 @@ function goalAuto(g) {
 }
 function migrate24() {
   if (!Store.data('setting:migr24') && Store.all('goal').length) {
-    for (const [id, [m, auto]] of Object.entries(ZIELE_MESS)) { const g = Store.data('goal:' + id); if (!g || g.measure) continue; const d = { ...g, measure: m, auto: auto || '' };
-      const p = Store.pending['goal:' + id]; if (p && p.op === 'seed') { p.data = d; Store.items.get('goal:' + id).data = d; } else Store.put('goal:' + id, 'goal', d, true); }
+    for (const [id, [m, auto]] of Object.entries(ZIELE_MESS)) { const g = Store.data('goal:' + id); if (g && !g.measure) Store.put('goal:' + id, 'goal', { ...g, measure: m, auto: auto || '' }, true); }
     const have = new Set(Store.all('goal').map(g => (g.title || '').toLowerCase()));
     ZIELE_NEU.forEach(([area, sub, title, text, kw, measure, auto, href, hrefL], i) => {
       if (have.has(title.toLowerCase())) return;
@@ -3911,11 +3937,13 @@ const A = {
   back: () => { if (NAV.stack.length) { NAV.back = true; go(NAV.stack.pop()); } else go('#/heute'); },
   syncInfo: () => !REMOTE ? toast('Lokaler Testmodus') : syncSheet(),
   syncNow: async () => { await refresh(); syncSheet(); toast(Store.error ? 'Noch keine Verbindung' : 'Abgeglichen'); },
-  rejDrop: el => { const r = Store.rejected[+el.dataset.i]; if (!r || !confirm('Diese abgelehnte Änderung endgültig verwerfen?')) return; Store.rejected.splice(+el.dataset.i, 1); Store.persist(); Store.log('Verworfen: ' + r.id); syncSheet(); Sync.show(); },
-  rejRetry: el => { const r = Store.rejected[+el.dataset.i]; if (!r) return;
+  rejDrop: el => { const r = Store.rejected.find(x => x.n === el.dataset.n); if (!r || !confirm('Diese abgelehnte Änderung endgültig verwerfen?')) return; Store.unreject(r.n); Store.log('Verworfen: ' + r.id); syncSheet(); Sync.show(); },
+  rejRetry: async el => { const r = Store.rejected.find(x => x.n === el.dataset.n); if (!r) return;
     if (r.o && r.o !== (Store.owner || Store.user.id)) return warn('Gehört zu einer anderen Mannschaft – nicht gesendet');
-    const now = Store.data(r.id); if ((r.op === 'del' || now && !sameJson(now, r.data)) && !confirm('In der Mannschaft steht inzwischen ein anderer Stand. Mit dieser älteren Änderung ersetzen?')) return;
-    if (r.op === 'del' ? Store.remove(r.id) : Store.put(r.id, r.kind, r.data)) { Store.rejected.splice(Store.rejected.indexOf(r), 1); Store.persist(); render(); syncSheet(); } },
+    try { if (!await Store.fetchAll()) return; } catch (e) { return warn('Aktueller Stand nicht ladbar – nicht gesendet'); } // erst mit dem echten Stand vergleichen
+    const now = Store.data(r.id), q = r.op === 'del' ? (now ? 'Diesen Eintrag jetzt wirklich löschen?' : '') : !now ? 'Diesen Eintrag gibt es in der Mannschaft nicht (nie gespeichert oder inzwischen gelöscht). Neu anlegen?' : sameJson(now, r.data) ? '' : 'In der Mannschaft steht inzwischen ein anderer Stand. Mit dieser älteren Änderung ersetzen?';
+    if (q && !confirm(q)) return;
+    if (r.op === 'del' ? !now || Store.remove(r.id) : Store.put(r.id, r.kind, r.data)) { Store.unreject(r.n); render(); syncSheet(); } },
   sheetClose: () => Sheet.close(),
   quick: el => {
     const ctx = el.dataset.ctx, t = D.today(), cur = phaseAt(t), pend = Store.all('game').filter(needsResult).sort(byDate)[0];
@@ -4148,8 +4176,9 @@ const A = {
   newCheck: () => checkForm({}, true),
   editCheck: el => checkForm(Store.get(el.dataset.id)),
   export: () => exportBackup(),
+  impTeam: el => importTeam(el.dataset.v),
   impAdd: () => importGo(false),
-  impAll: () => { const n = IMP ? IMP.diff.length : 0; if (confirm(`${cap(n, 'vorhandener Eintrag wird', 'vorhandene Einträge werden')} durch den Stand aus der Datei ersetzt. Wirklich überschreiben?`)) importGo(true); },
+  impAll: () => { const n = IMP ? IMP.diff.length : 0; if (confirm(`${cap(n, 'vorhandener Eintrag wird', 'vorhandene Einträge werden')} im Team „${TEAMS[TEAM]}“ durch den Stand aus der Datei ersetzt. Wirklich überschreiben?`)) importGo(true); },
   logout: async () => { if (!confirm('Abmelden?')) return; await Store.sb.auth.signOut(); location.reload(); },
 };
 function ptaskForm(t, isNew) {
@@ -4266,28 +4295,87 @@ async function importFile(file) {
     const all = [...f.items, ...(f.boards || [])];
     if (!all.every(x => x && typeof x.id === 'string' && x.id && !x.id.includes('|') && typeof x.kind === 'string' && x.kind && x.data && typeof x.data === 'object' && !Array.isArray(x.data))) throw new Error('Die Datei ist beschädigt. Es wurde nichts übernommen.');
     if (f.counts && (f.counts.items !== f.items.length || f.counts.boards !== (f.boards || []).length)) throw new Error('Die Datei ist unvollständig. Es wurde nichts übernommen.');
-    if (f.team && f.team !== TEAM) throw new Error(`Die Sicherung gehört zum Team „${TEAMS[f.team] || f.team}“. Bitte erst dorthin wechseln.`);
-    const team = TEAM, hasB = all.some(x => x.kind === 'board'), have = hasB ? new Map((await Boards.fetch()).map(({ id, ...data }) => [id, data])) : new Map();
-    const add = [], diff = [], same = [];
-    for (const x of new Map(all.map(x => [x.id, x])).values()) { const cur = x.kind === 'board' ? have.get(x.id) : Store.data(x.id); (!cur ? add : sameJson(cur, x.data) ? same : diff).push(x); }
-    IMP = { add, diff, team };
-    const nb = l => { const b = l.filter(x => x.kind === 'board').length; return b ? ` <span class="mute">(davon ${cap(b, 'Taktiktafel', 'Taktiktafeln')})</span>` : ''; };
-    Sheet.open('Sicherung wiederherstellen', `<div class="card"><b>Datei vom ${f.created && /^\d{4}-\d\d-\d\d$/.test(f.created) ? D.full(f.created) : 'unbekannten Tag'}</b>
-      <div class="small" style="margin-top:8px">${add.length} fehlen hier und können ergänzt werden${nb(add)}</div><div class="small">${diff.length} gibt es hier mit anderem Inhalt${nb(diff)}</div><div class="small mute">${same.length} sind gleich</div></div>
-      <div class="tiny mute" style="margin:6px 4px">${hasB ? '' : 'Diese Datei enthält keine Taktiktafeln. '}Bilddateien der Übungen sind nie Teil der Sicherung.</div>`,
-      `<button class="btn" data-a="sheetClose">Abbrechen</button><button class="btn primary" data-a="impAdd" ${add.length ? '' : 'disabled'}>Nur Fehlendes ergänzen</button>${diff.length ? `<button class="btn" data-a="impAll">Auch überschreiben</button>` : ''}`);
+    if (typeof f.team === 'string' && f.team) {
+      if (f.team !== TEAM) throw new Error(`Die Sicherung gehört zum Team „${TEAMS[f.team] || f.team}“, geöffnet ist „${TEAMS[TEAM]}“. Es wurde nichts übernommen.`);
+      return await importPreview(f, all);
+    }
+    // Ältere Dateien (bis 3.2) und die Excel-Datei nennen kein Team: niemals raten
+    IMP = { f, all };
+    Sheet.open('Welches Team?', `<div class="warnbox"><b>Achtung:</b> In dieser Datei steht nicht, zu welchem Team sie gehört. Das lässt sich auch nicht sicher erkennen. Im falschen Team würden sich die Daten beider Mannschaften vermischen.</div>
+      <div class="card small">Datei vom ${importDate(f)} · ${cap(all.filter(x => x.kind === 'player').length, 'Spieler', 'Spieler')} · ${cap(all.filter(x => x.kind === 'game').length, 'Spiel', 'Spiele')} · ${cap(all.length, 'Eintrag', 'Einträge')} insgesamt</div>
+      <div class="sub">Bewusst auswählen – geöffnet ist gerade: ${esc(TEAMS[TEAM])}</div>${Object.entries(TEAMS).map(([k, l]) => `<button class="btn block" style="margin-top:8px" data-a="impTeam" data-v="${k}">Diese Sicherung gehört zu: ${esc(l)}</button>`).join('')}`, `<button class="btn" data-a="sheetClose">Abbrechen</button>`);
   } catch (e) { alert('Wiederherstellen nicht möglich: ' + e.message); }
 }
+const importDate = f => typeof f.created === 'string' && /^\d{4}-\d\d-\d\d$/.test(f.created) ? D.full(f.created) : 'unbekanntem Tag';
+async function importTeam(v) {
+  const R = IMP; if (!R || !R.f) return Sheet.close();
+  if (v !== TEAM) { IMP = null; await Sheet.close(); return alert(`Geöffnet ist „${TEAMS[TEAM]}“, die Datei gehört laut deiner Auswahl zu „${TEAMS[v] || v}“. Bitte oben erst das Team wechseln und die Datei dann erneut wählen. Es wurde nichts übernommen.`); }
+  if (!confirm(`Sicher, dass diese Datei zum Team „${TEAMS[TEAM]}“ gehört? Die App kann das nicht prüfen.`)) return;
+  try { await importPreview(R.f, R.all, true); } catch (e) { alert('Wiederherstellen nicht möglich: ' + e.message + ' Es wurde nichts übernommen.'); }
+}
+// Aktueller Stand direkt aus der Datenbank (Einträge + Tafeln). Wirft einen Fehler, wenn er nicht vollständig geladen werden kann.
+async function importState() {
+  if (REMOTE) { await Store.flush(); if (Object.keys(Store.pending).length) throw new Error('Auf diesem Gerät warten noch Änderungen auf die Übertragung.'); if (!await Store.fetchAll()) throw new Error('Der aktuelle Stand konnte nicht geladen werden.'); }
+  const boards = new Map((await Boards.fetch()).map(({ id, ...data }) => [id, data]));
+  return x => x.kind === 'board' ? boards.get(x.id) : Store.data(x.id);
+}
+async function importPreview(f, all, guessed) {
+  const team = TEAM, hasB = all.some(x => x.kind === 'board'), cur = await importState(); if (team !== TEAM) throw new Error('Das Team wurde gewechselt.');
+  const add = [], diff = [], same = [];
+  for (const x of new Map(all.map(x => [x.id, x])).values()) { const c = cur(x); if (!c) add.push(x); else if (sameJson(c, x.data)) same.push(x); else diff.push({ ...x, seen: c }); } // seen = Stand in dieser Vorschau
+  IMP = { add, diff, team };
+  const nb = l => { const b = l.filter(x => x.kind === 'board').length; return b ? ` <span class="mute">(davon ${cap(b, 'Taktiktafel', 'Taktiktafeln')})</span>` : ''; };
+  Sheet.open('Wiederherstellen', `${guessed ? `<div class="warnbox"><b>Achtung:</b> Die Teamzuordnung steht nicht in der Datei, sondern beruht nur auf deiner Auswahl.</div>` : ''}<div class="card"><b>Ziel: Team ${esc(TEAMS[TEAM])}</b><div class="small">Datei vom ${importDate(f)}</div>
+    <div class="small" style="margin-top:8px">${add.length} fehlen hier und können ergänzt werden${nb(add)}</div><div class="small">${diff.length} gibt es hier mit anderem Inhalt${nb(diff)}</div><div class="small mute">${same.length} sind gleich</div></div>
+    <div class="tiny mute" style="margin:6px 4px">${hasB ? '' : 'Diese Datei enthält keine Taktiktafeln. '}Bilddateien der Übungen sind nie Teil der Sicherung.</div>`,
+    `<button class="btn" data-a="sheetClose">Abbrechen</button><button class="btn primary" data-a="impAdd" ${add.length ? '' : 'disabled'}>Nur Fehlendes ergänzen</button>${diff.length ? `<button class="btn" data-a="impAll">Auch überschreiben</button>` : ''}`);
+}
+// Schreibt direkt in die Datenbank (nicht über die Warteschlange), damit sie selbst jeden Konflikt verhindern kann:
+//  · Fehlendes wird nur angelegt, wenn die id in diesem Moment noch frei ist
+//  · Überschrieben wird nur, wenn der Eintrag noch genau so ist wie in der Vorschau
+async function importWrite(add, diff, res) {
+  if (!REMOTE) {
+    for (const x of [...add, ...diff]) { if (x.kind === 'board') await Boards.save(x.id, x.data); else Store.put(x.id, x.kind, x.data, true); res.ok.push(x); } return;
+  }
+  const me = Store.owner || Store.user.id, pre = tPre(), tab = () => Store.sb.from('items'), now = () => new Date().toISOString();
+  const single = e => { const s = e.status || 0; return s && s !== 401 && s !== 408 && s !== 429 && s < 500; }; // liegt am Eintrag, nicht an der Verbindung
+  const ins = async l => {
+    const r = await tab().upsert(l.map(x => ({ user_id: me, id: pre + x.id, kind: x.kind, data: x.data, updated_at: now() })), { onConflict: 'user_id,id', ignoreDuplicates: true }).select('id');
+    if (!r.error) { const got = new Set(r.data.map(y => y.id)); for (const x of l) (got.has(pre + x.id) ? res.ok : res.conflict).push(x); return; }
+    if (!single(r)) throw r.error;
+    if (l.length > 1) { const h = l.length >> 1; await ins(l.slice(0, h)); await ins(l.slice(h)); } else res.bad.push({ ...l[0], why: r.error.message });
+  };
+  for (const board of [false, true]) { const l = add.filter(x => (x.kind === 'board') === board), n = board ? 10 : 200; for (let i = 0; i < l.length; i += n) await ins(l.slice(i, i + n)); }
+  for (let i = 0; i < diff.length; i += 20) {
+    const l = diff.slice(i, i + 20), r = await tab().select('id,data,updated_at').eq('user_id', me).in('id', l.map(x => pre + x.id)); if (r.error) throw r.error;
+    const cur = new Map(r.data.map(y => [y.id, y]));
+    const out = await Promise.allSettled(l.map(async x => { const c = cur.get(pre + x.id);
+      if (!c || !sameJson(c.data, x.seen)) { res.conflict.push(x); return; }
+      const u = await tab().update({ kind: x.kind, data: x.data, updated_at: now() }).eq('user_id', me).eq('id', pre + x.id).eq('updated_at', c.updated_at).select('id');
+      if (u.error) { if (!single(u)) throw u.error; res.bad.push({ ...x, why: u.error.message }); } else (u.data.length ? res.ok : res.conflict).push(x); }));
+    const f = out.find(o => o.status === 'rejected'); if (f) throw f.reason;
+  }
+}
 async function importGo(over) {
-  const R = IMP; IMP = null; if (!R || R.team !== TEAM) return Sheet.close();
-  const list = over ? [...R.add, ...R.diff] : R.add, bad = []; let n = 0;
-  Store.bulk(() => { for (const x of list) if (x.kind !== 'board') { if (Store.put(x.id, x.kind, x.data, true)) n++; else bad.push(x.id); } });
-  await Store.flush();
-  for (const x of list) if (x.kind === 'board') { try { await Boards.save(x.id, x.data); n++; } catch (e) { bad.push(x.id); Store.log(`Taktiktafel nicht wiederhergestellt: ${x.id} – ${e.message || e}`); } }
-  migrated = ''; migrateAll(); await Store.flush(); await Sheet.close(); render();
-  const open = Object.keys(Store.pending).length, rj = Store.rejected.length;
-  if (bad.length || open || rj) alert(`${n} von ${list.length} Einträgen übernommen. ${bad.length ? bad.length + ' nicht übernommen. ' : ''}${open ? open + ' warten noch auf die Übertragung. ' : ''}${rj ? rj + ' wurden abgelehnt. ' : ''}Details: Punkt oben rechts antippen.`);
-  else toast(`${cap(n, 'Eintrag', 'Einträge')} wiederhergestellt`);
+  const R = IMP; IMP = null; if (!R || !R.add || R.team !== TEAM) return Sheet.close();
+  const res = { ok: [], conflict: [], bad: [], same: 0 }, rest = []; let cur, err = '';
+  Sheet.open('Wiederherstellen', '<div class="card"><b>Wird geprüft und übertragen…</b><div class="small mute">Bitte das Fenster offen lassen.</div></div>');
+  // unmittelbar vor dem Schreiben den aktuellen Stand holen; geht das nicht, passiert gar nichts
+  try { cur = await importState(); if (R.team !== TEAM) throw new Error('Das Team wurde gewechselt.'); }
+  catch (e) { await Sheet.close(); return alert('Wiederherstellen abgebrochen: ' + (e.message || e) + ' Es wurde nichts übernommen.'); }
+  const sort = (l, was) => l.filter(x => { const c = cur(x); if (c && sameJson(c, x.data)) { res.same++; return false; } if (was ? c && sameJson(c, x.seen) : !c) return true; res.conflict.push(x); return false; });
+  const add = sort(R.add, false), diff = over ? sort(R.diff, true) : [], prev = new Map([...add, ...diff].filter(x => x.kind !== 'board').map(x => [x.id, Store.items.get(x.id)]));
+  try { await importWrite(add, diff, res); } catch (e) { err = e.message || String(e); }
+  const seen = new Set([...res.ok, ...res.conflict, ...res.bad].map(x => x.id)); rest.push(...[...add, ...diff].filter(x => !seen.has(x.id)));
+  for (const x of res.ok) if (x.kind !== 'board') Undo.record(x.id, prev.get(x.id)); // Rückgängig wie bisher möglich (nicht für Tafeln)
+  Boards.list = null; migrated = ''; await refresh(); render();
+  const kind = x => ({ board: 'Taktiktafel', player: 'Spieler', game: 'Spiel', goal: 'Ziel', exercise: 'Übung', week: 'Woche', topic: 'Thema' })[x.kind] || x.kind, name = x => x.data.title || x.data.name || x.data.opponent || x.id;
+  const list = (l, sub) => `<div class="card list">${l.slice(0, 50).map(x => `<div class="li"><div class="grow"><div class="t">${esc(name(x))}</div><div class="s">${esc(kind(x) + ' · ' + sub(x))}</div></div></div>`).join('')}${l.length > 50 ? `<div class="tiny mute">+ ${l.length - 50} weitere</div>` : ''}</div>`;
+  if (res.conflict.length || res.bad.length || rest.length) Store.log(`Wiederherstellen: ${res.ok.length} übernommen, ${res.conflict.length} Konflikte geschützt, ${res.bad.length} abgelehnt, ${rest.length} offen${err ? ' – ' + err : ''}`);
+  Sheet.open('Ergebnis', `<div class="card"><b>${cap(res.ok.length, 'Eintrag', 'Einträge')} übernommen</b><div class="small mute">Team ${esc(TEAMS[TEAM])}${res.same ? ` · ${res.same} waren inzwischen schon gleich` : ''}</div></div>
+    ${res.conflict.length ? sec(cap(res.conflict.length, 'Konflikt', 'Konflikte') + ' – nicht überschrieben') + `<div class="warnbox">Diese Einträge wurden nach der Vorschau auf einem anderen Gerät angelegt, geändert oder gelöscht. Der Stand der Mannschaft wurde nicht angetastet, der Inhalt aus der Datei nicht übernommen. Zum erneuten Vergleichen die Datei noch einmal wählen.</div>` + list(res.conflict, () => 'geschützt') : ''}
+    ${res.bad.length ? sec(`Abgelehnt · ${res.bad.length}`) + list(res.bad, x => x.why) : ''}
+    ${rest.length ? sec(`Nicht sicher übertragen · ${rest.length}`) + `<div class="warnbox">Die Verbindung ist abgebrochen (${esc(err)}). Bitte die Datei später noch einmal wählen – schon Übernommenes wird dann als „gleich“ erkannt.</div>` : ''}`, `<button class="btn primary" data-a="sheetClose">Fertig</button>`);
 }
 
 // ───────────────────────── Login & Start ─────────────────────────
@@ -4395,6 +4483,8 @@ document.addEventListener('touchend', e => {
   const bs = $$('button', seg), i = bs.findIndex(b => b.classList.contains('on')), j = i + (dx < 0 ? 1 : -1);
   if (i >= 0 && bs[j]) { bs[j].click(); }
 }, { passive: true });
+window.addEventListener('storage', e => { if (!REMOTE || !Store.user || !e.key || !(e.key.startsWith(Store.key() + '_p:') || e.key.startsWith(Store.key() + '_r:'))) return;
+  Store.pull(); Sync.show(); clearTimeout(Store._w); Store._w = setTimeout(() => { if (!editing()) render(); }, 200); });
 window.addEventListener('online', () => { if (REMOTE && Store.user) refresh(); });
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible' && REMOTE && Store.user && $('#sheet').hidden) {
