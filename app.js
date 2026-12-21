@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '3.2';
+const VERSION = '3.2.1';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -200,86 +200,220 @@ let ROLE = 'owner';
 const VIEW_EDIT = new Set(['slot', 'club', 'week', 'exercise', 'athletic', 'athsession', 'topic', 'game', 'lvday']);
 const canEdit = kind => ROLE !== 'viewer' || VIEW_EDIT.has(kind);
 const Store = {
-  items: new Map(), pending: {}, user: null, sb: null, syncing: false, error: '', owner: null,
+  items: new Map(), pending: {}, rejected: [], user: null, sb: null, syncing: false, error: '', owner: null,
+  // ident: true, sobald Rolle und Eigentümer für dieses Konto feststehen (aus der Datenbank, danach auf dem Gerät gemerkt)
+  // loaded: true, sobald der Datenbestand in dieser Sitzung vollständig geladen ist. Nur dann laufen Startdaten, Migrationen und Automatiken.
+  // settled: der erste Ladeversuch ist vorbei (erfolgreich oder nicht)
+  ident: !REMOTE, loaded: !REMOTE, settled: !REMOTE, stranded: 0,
+  _seq: 0, _touched: new Map(), _run: 0, _bulk: 0,
   key() { return 'ca_cache_' + (this.user?.id || 'local') + (TEAM === 'u14' ? '' : '_' + TEAM); },
   all(kind) { const o = []; for (const it of this.items.values()) if (it.kind === kind) o.push({ id: it.id, ...it.data }); return o; },
   get(id) { const it = this.items.get(id); return it ? { id, ...it.data } : null; },
   data(id) { return this.items.get(id)?.data; },
+  // Ohne bekannte Rolle/Eigentümer wird nichts gespeichert und nichts vorgemerkt
+  canWrite(quiet) {
+    if (this.ident) return true;
+    if (!quiet) warn('Nicht gespeichert – die App muss erst einmal mit Internet geladen werden');
+    return false;
+  },
   put(id, kind, data, quiet) {
-    if (!canEdit(kind)) { if (!quiet) toast('🔒 Gesperrt – das darf nur der Trainer ändern'); return; }
+    if (!this.canWrite(quiet)) return false;
+    if (!canEdit(kind)) { if (!quiet) warn('🔒 Gesperrt – das darf nur der Trainer ändern'); return false; }
     Undo.record(id, this.items.get(id));
     const clean = { ...data }; delete clean.id;
     this.items.set(id, { id, kind, data: clean });
-    this.pending[id] = { op: 'up', kind, data: clean };
-    this.persist(); if (!quiet) this.flushSoon();
+    this.mark(id, { op: 'up', kind, data: clean });
+    if (!quiet) this.flushSoon();
+    return true;
   },
-  patch(id, kind, part) { this.put(id, kind, { ...(this.items.get(id)?.data || {}), ...part }); },
-  remove(id) { if (ROLE === 'viewer') { toast('🔒 Gesperrt – löschen darf nur der Trainer'); return; } Undo.record(id, this.items.get(id)); this.items.delete(id); this.pending[id] = { op: 'del' }; this.persist(); this.flushSoon(); },
+  // Startdaten: nur für Einträge, die es nicht gibt. Auch die Datenbank legt sie nur an, wenn die id noch frei ist.
+  seed(id, kind, data) {
+    if (!this.loaded || !this.canWrite(true) || !canEdit(kind) || this.items.has(id)) return false;
+    this.items.set(id, { id, kind, data });
+    this.mark(id, { op: 'seed', kind, data });
+    return true;
+  },
+  patch(id, kind, part) { return this.put(id, kind, { ...(this.items.get(id)?.data || {}), ...part }); },
+  remove(id) {
+    if (!this.canWrite()) return false;
+    if (ROLE === 'viewer') { warn('🔒 Gesperrt – löschen darf nur der Trainer'); return false; }
+    const it = this.items.get(id); Undo.record(id, it); this.items.delete(id);
+    this.mark(id, { op: 'del', kind: it?.kind || '' }); this.flushSoon(); return true;
+  },
+  // Änderung vormerken – immer mit der Eigentümer-id, für die sie gemacht wurde (o)
+  mark(id, p) { this.pending[id] = { ...p, o: this.owner || this.user?.id || 'local' }; this._touched.set(id, ++this._seq); this.persist(); },
+  bulk(fn) { this._bulk++; try { return fn(); } finally { this._bulk--; this.persist(); } },
   persist() {
+    if (this._bulk) return;
     try {
-      localStorage.setItem(this.key(), JSON.stringify([...this.items.values()]));
+      // erst die ungesendeten und abgelehnten Änderungen sichern, dann den (jederzeit neu ladbaren) Datenbestand
+      localStorage.setItem(this.key() + '_r', JSON.stringify(this.rejected));
       localStorage.setItem(this.key() + '_p', JSON.stringify(this.pending));
-    } catch (e) { console.warn(e); }
+      localStorage.setItem(this.key(), JSON.stringify([...this.items.values()]));
+      this._full = false;
+    } catch (e) { console.warn(e); if (!this._full) { this._full = true; this.log('Zwischenspeicher auf diesem Gerät voll oder gesperrt: ' + (e.message || e)); warn('Achtung: Zwischenspeicher auf diesem Gerät ist voll'); } }
   },
   restore() {
-    try {
-      this.items = new Map(JSON.parse(localStorage.getItem(this.key()) || '[]').map(x => [x.id, x]));
-      this.pending = JSON.parse(localStorage.getItem(this.key() + '_p') || '{}');
-    } catch (e) { this.items = new Map(); this.pending = {}; }
+    const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (_) { return d; } };
+    this.items = new Map(read(this.key(), []).map(x => [x.id, x]));
+    this.pending = read(this.key() + '_p', {}); this.rejected = read(this.key() + '_r', []);
+    this._touched = new Map(); this.loaded = this.settled = !REMOTE;
+    // Altlast bis 3.2: Startdaten, die vor dem Laden angelegt wurden, dürfen nichts überschreiben
+    if (this.pending['setting:migr15'] && !this.pending['setting:migr15'].o)
+      for (const [id, p] of Object.entries(this.pending)) if (!p.o && p.op === 'up' && /^(goal:[sin]\d\d$|ex:abschluss-|setting:migr)/.test(id)) p.op = 'seed';
+    for (const [id, p] of Object.entries(this.pending)) { if (p.op === 'del') this.items.delete(id); else if (p.op === 'up' || !this.items.has(id)) this.items.set(id, { id, kind: p.kind, data: p.data }); }
+    // gemerkte Rolle: gilt auch ohne Netz weiter
+    const id = REMOTE && this.user ? read('ca_ident_' + this.user.id, null) : null;
+    if (REMOTE) { this.ident = !!id; this.setIdent(id ? id.owner : null, id ? id.role : 'owner'); }
+  },
+  setIdent(owner, role) { this.owner = owner || null; ROLE = (() => { try { return localStorage.getItem('ca_role_test') || role; } catch (_) { return role; } })(); },
+  log(msg) {
+    const k = 'ca_log_' + (this.user?.id || 'local');
+    try { const l = JSON.parse(localStorage.getItem(k) || '[]'); l.push({ t: new Date().toISOString(), msg }); localStorage.setItem(k, JSON.stringify(l.slice(-60))); } catch (_) { }
+    console.warn('[Speichern]', msg);
+  },
+  logs() { try { return JSON.parse(localStorage.getItem('ca_log_' + (this.user?.id || 'local')) || '[]'); } catch (_) { return []; } },
+  // Ohne gültige Anmeldung liefert die Datenbank eine leere Liste statt eines Fehlers – deshalb vorher und nachher prüfen
+  async session() {
+    if (navigator.onLine === false) throw new Error('Offline');
+    const { data } = await this.sb.auth.getSession();
+    if (!data?.session || data.session.user?.id !== this.user?.id) throw new Error('Keine Verbindung oder Anmeldung abgelaufen');
+  },
+  // Alle Zeilen laden. Gilt nur als vollständig, wenn die Anzahl mit der Zählung der Datenbank übereinstimmt.
+  async loadRows() {
+    for (let run = 0; run < 3; run++) {
+      const got = new Map(); let total = null, same = true;
+      for (let from = 0; ;) {
+        const { data, error, count } = await this.sb.from('items').select('user_id,id,kind,data', { count: 'exact' }).neq('kind', 'board').order('user_id').order('id').range(from, from + 999);
+        if (error) throw error;
+        if (!Array.isArray(data) || typeof count !== 'number') throw new Error('Datenbestand unvollständig geladen');
+        if (total === null) total = count; else if (total !== count) same = false;
+        for (const r of data) got.set(r.user_id + '|' + r.id, r);
+        from += data.length; if (!data.length || from >= count) break;
+      }
+      if (same && got.size === total) return [...got.values()];
+    }
+    throw new Error('Datenbestand unvollständig geladen');
+  },
+  // Wem gehören die Daten? Maßgeblich ist team_access; gibt es die Tabelle nicht, entscheiden die sichtbaren Zeilen.
+  async findIdent(rows) {
+    const me = this.user.id, foreign = [...new Set(rows.map(r => r.user_id).filter(u => u && u !== me))];
+    const { data, error, status } = await this.sb.from('team_access').select('owner').eq('member', me);
+    let owners = foreign;
+    if (!error) owners = [...new Set([...(data || []).map(r => r.owner).filter(o => o !== me), ...foreign])];
+    else if (!(status === 404 || ['42P01', 'PGRST205'].includes(error.code)) && !(error.code === '42501' && status !== 401 && rows.length)) throw error;
+    // „gar nichts sichtbar“ zählt nur, wenn der Server die Anmeldung ausdrücklich bestätigt
+    if (!rows.length && !owners.length) { const u = await this.sb.auth.getUser(); if (u.error || u.data?.user?.id !== me) throw u.error || new Error('Anmeldung nicht bestätigt'); }
+    const owner = owners.includes(this.owner) ? this.owner : owners[0] || null;
+    return { owner, role: owner ? 'viewer' : 'owner' };
   },
   async fetchAll() {
-    if (!REMOTE) return;
-    let from = 0, rows = [];
-    for (;;) {
-      const { data, error } = await this.sb.from('items').select('user_id,id,kind,data').neq('kind', 'board').range(from, from + 999);
-      if (error) throw error;
-      rows = rows.concat(data); if (data.length < 1000) break; from += 1000;
-    }
-    const foreign = rows.filter(r => r.user_id && r.user_id !== this.user.id);
-    if (foreign.length) { this.owner = foreign[0].user_id; ROLE = 'viewer'; rows = rows.filter(r => r.user_id === this.owner); }
-    else { this.owner = null; ROLE = (() => { try { return localStorage.getItem('ca_role_test') || 'owner'; } catch (_) { return 'owner'; } })(); }
-    const pre = tPre(); rows = rows.filter(r => pre ? r.id.startsWith(pre) : !r.id.includes('|')).map(r => ({ ...r, id: r.id.slice(pre.length) }));
+    if (!REMOTE) return true;
+    const team = TEAM, run = ++this._run, mark = this._seq, open = Object.keys(this.pending);
+    await this.session();
+    let rows = await this.loadRows(); const id = await this.findIdent(rows);
+    await this.session();
+    if (team !== TEAM || run !== this._run) return false; // inzwischen Team gewechselt oder neuer geladen
+    if (!rows.length && [...this.items.keys()].some(k => !this.pending[k])) throw new Error('Die Datenbank meldet keine Daten, auf dem Gerät sind aber welche – nichts übernommen');
+    this.stranded = id.owner ? rows.filter(r => r.user_id === this.user.id && VIEW_EDIT.has(r.kind) && !/ex:abschluss-/.test(r.id)).length : 0;
+    this.setIdent(id.owner, id.role); this.ident = true;
+    try { localStorage.setItem('ca_ident_' + this.user.id, JSON.stringify(id)); } catch (_) { }
+    const mine = id.owner || this.user.id, pre = tPre();
+    rows = rows.filter(r => r.user_id === mine && (pre ? r.id.startsWith(pre) : !r.id.includes('|'))).map(r => ({ ...r, id: r.id.slice(pre.length) }));
     const m = new Map(rows.map(r => [r.id, { id: r.id, kind: r.kind, data: r.data }]));
-    for (const [id, p] of Object.entries(this.pending)) { if (p.op === 'del') m.delete(id); else m.set(id, { id, kind: p.kind, data: p.data }); }
-    this.items = m; this.persist();
+    // Vorrang für alles, was hier noch offen ist oder während des Ladens geändert/gesendet wurde (sonst käme ein alter Stand zurück)
+    const keep = new Set([...open, ...Object.keys(this.pending)]); for (const [k, n] of this._touched) if (n > mark) keep.add(k);
+    for (const k of keep) {
+      if (!this.pending[k] && this.rejected.some(r => r.id === k)) continue;
+      const it = this.items.get(k); if (this.pending[k]?.op === 'seed' && m.has(k)) { delete this.pending[k]; continue; }
+      if (it) m.set(k, it); else m.delete(k);
+    }
+    this.items = m; this.loaded = true; this.persist(); return true;
   },
   flushSoon() { clearTimeout(this._t); this._t = setTimeout(() => this.flush(), 350); },
-  async flush() {
+  // läuft schon eine Übertragung, wird auf sie gewartet
+  flush() { return this._fl || (this._fl = this._flush().finally(() => { this._fl = null; })); },
+  // Ablehnung, die sich durch Wiederholen nicht ändert (Rechte, ungültiger Inhalt) – im Gegensatz zu Netz-, Anmelde- und Serverproblemen
+  reject(id, p, why) {
+    const { op, kind, data, o } = p;
+    if (!this.rejected.some(r => r.id === id && r.op === op && sameJson(r.data, data))) this.rejected.push({ id, op, kind, data, o, why, at: new Date().toISOString() });
+    this.log(`Abgelehnt: ${id} (${kind || '–'}) – ${why}`); this._again = true;
+  },
+  async _flush() {
     if (!REMOTE) { this.pending = {}; this.persist(); return; }
-    if (this.syncing || !this.user) return;
-    const snap = { ...this.pending }, ids = Object.keys(snap);
-    if (!ids.length) return;
+    if (!this.user || !this.ident) return;
+    const snap = { ...this.pending }, ids = Object.keys(snap); if (!ids.length) return;
+    const pre = tPre(), done = id => { if (this.pending[id] === snap[id]) delete this.pending[id]; }; let held = '';
     this.syncing = true; Sync.show();
+    const send = async (list, g) => {
+      let r;
+      if (g.op === 'del') r = await this.sb.from('items').delete().eq('user_id', g.o).in('id', list.map(id => pre + id));
+      else r = await this.sb.from('items').upsert(list.map(id => ({ user_id: g.o, id: pre + id, kind: g.kind, data: snap[id].data, updated_at: new Date().toISOString() })), { onConflict: 'user_id,id', ignoreDuplicates: g.op === 'seed' });
+      const e = r.error;
+      if (!e) { list.forEach(done); if (g.op === 'seed') this._again = true; this.persist(); return; }
+      const s = r.status || 0;
+      if (!s || s === 401 || s === 408 || s === 429 || s >= 500) throw e;      // Netz/Anmeldung/Server: alles bleibt vorgemerkt
+      if (list.length > 1) { const h = list.length >> 1; await send(list.slice(0, h), g); await send(list.slice(h), g); return; }
+      const why = e.message || e.code || 'unbekannter Fehler';
+      if (e.code === '42501' || /^2[23]/.test(e.code || '')) { this.reject(list[0], snap[list[0]], why); done(list[0]); this.persist(); }
+      else { held = why; this.log(`Nicht gespeichert, bleibt vorgemerkt: ${list[0]} – ${why}`); }
+    };
     try {
-      const ups = [], dels = [];
+      await this.session();
+      const groups = new Map();
       for (const id of ids) {
-        const p = snap[id];
-        if (p.op === 'del') dels.push(tPre() + id);
-        else ups.push({ user_id: this.owner || this.user.id, id: tPre() + id, kind: p.kind, data: p.data, updated_at: new Date().toISOString() });
+        const p = snap[id], o = p.o || this.owner || this.user.id;
+        if (ROLE === 'viewer' && (p.op === 'del' || !VIEW_EDIT.has(p.kind))) { this.reject(id, p, 'darf nur der Trainer ändern'); done(id); continue; }
+        const k = [p.op, o, p.kind].join('|'); if (!groups.has(k)) groups.set(k, { op: p.op, o, kind: p.kind, ids: [] }); groups.get(k).ids.push(id);
       }
-      for (let i = 0; i < ups.length; i += 400) {
-        const { error } = await this.sb.from('items').upsert(ups.slice(i, i + 400), { onConflict: 'user_id,id' });
-        if (error) throw error;
-      }
-      for (let i = 0; i < dels.length; i += 150) {
-        const { error } = await this.sb.from('items').delete().in('id', dels.slice(i, i + 150));
-        if (error) throw error;
-      }
-      for (const id of ids) if (this.pending[id] === snap[id]) delete this.pending[id];
-      this.error = ''; this.persist();
-    } catch (e) { this.error = e.message || String(e); console.warn('sync', e); }
+      this.persist();
+      for (const g of groups.values()) { const n = g.op === 'del' ? 150 : 400; for (let i = 0; i < g.ids.length; i += n) await send(g.ids.slice(i, i + n), g); }
+      this.error = held;
+    } catch (e) { const m = e.message || String(e); if (m !== this.error) this.log('Übertragung unterbrochen, Änderungen bleiben vorgemerkt: ' + m); this.error = m; }
     this.syncing = false; Sync.show();
-    if (!this.error && Object.keys(this.pending).length) this.flushSoon();
+    if (!this.error && Object.keys(this.pending).some(id => this.pending[id] !== snap[id])) this.flushSoon();
+    // nach Ablehnung oder Startdaten den echten Stand der Datenbank holen
+    if (this._again && !this.error) { this._again = false; setTimeout(() => refresh(), 0); }
   },
 };
+const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => [k, canon(v[k])])) : v;
+const sameJson = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+// Tippt gerade jemand in der Seite? Dann nicht neu zeichnen.
+const editing = () => { const el = document.activeElement; return !$('#sheet').hidden || !!(el && el.matches('input:not([type=checkbox]),textarea,select')); };
+// Laden → (nur beim Trainer, nur bei vollständigem Stand) Migrationen → anzeigen → Offenes senden
+async function refresh() {
+  try { await Store.flush(); if (await Store.fetchAll()) { Store.error = ''; migrateAll(); } }
+  catch (e) { Store.error = e.message || String(e); Store.log('Laden nicht möglich: ' + Store.error); }
+  Store.settled = true;
+  if (!editing()) render(); else Sync.show();
+  if (!Store.error) await Store.flush();
+}
+let migrated = '';
+function migrateAll() {
+  if (!Store.loaded || !Store.ident || TEAM !== 'u14' || ROLE === 'viewer' || migrated === TEAM + Store.user?.id) return;
+  migrated = TEAM + Store.user?.id;
+  try { Store.bulk(() => { Undo.off++; try { migratePositions(); migrate13(); } finally { Undo.off--; } }); }
+  catch (e) { console.error(e); Store.log('Migration abgebrochen: ' + e.message); }
+}
 const Sync = {
   show() {
     const el = $('#sync'); if (!el) return;
-    const n = Object.keys(Store.pending).length;
-    el.className = !REMOTE ? 'local' : Store.syncing ? 'busy' : Store.error ? 'err' : n ? 'busy' : '';
-    el.title = !REMOTE ? 'Lokaler Testmodus' : Store.error ? 'Offline – Änderungen werden später gespeichert' : n ? 'Speichert…' : 'Gespeichert';
+    const n = Object.keys(Store.pending).length, r = Store.rejected.length;
+    el.className = !REMOTE ? 'local' : Store.syncing ? 'busy' : Store.error || r ? 'err' : n ? 'busy' : '';
+    el.title = !REMOTE ? 'Lokaler Testmodus' : r ? `${r} Änderung(en) abgelehnt – antippen` : Store.error ? 'Nicht verbunden – Änderungen werden später gespeichert' : n ? 'Speichert…' : 'Gespeichert';
   },
 };
+// Protokoll hinter dem Sync-Punkt: was ist offen, was wurde abgelehnt, was ist passiert
+function syncSheet() {
+  const n = Object.keys(Store.pending).length, rj = Store.rejected, lg = Store.logs().slice(-12).reverse();
+  const when = t => new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const name = r => { const d = r.data || {}; return d.title || d.name || d.opponent || r.id; };
+  Sheet.open('Speichern & Protokoll', `<div class="card"><b>${Store.error ? 'Nicht verbunden' : n ? 'Wird gespeichert' : 'Verbunden'}</b><div class="small mute">${n ? cap(n, 'Änderung wartet', 'Änderungen warten') + ' auf diesem Gerät.' : 'Keine offenen Änderungen.'}${Store.error ? ' ' + esc(Store.error) : ''}</div>
+      ${Store.stranded ? `<div class="warnbox">${cap(Store.stranded, 'älterer Eintrag liegt', 'ältere Einträge liegen')} in deinem eigenen Konto statt bei der Mannschaft (Fehler bis Version 3.2). Es wird nichts gelöscht – bitte mit dem Trainer besprechen.</div>` : ''}</div>
+    ${rj.length ? sec(`Abgelehnt · ${rj.length}`) + `<div class="tiny mute" style="margin:0 4px 6px">Diese Änderungen hat die Datenbank nicht angenommen. Sie bleiben hier, bis du sie erneut sendest oder verwirfst.</div><div class="card list">${rj.map((r, i) => `<div class="li"><div class="grow"><div class="t">${esc(name(r))}</div><div class="s">${esc([when(r.at), r.op === 'del' ? 'Löschen' : 'Änderung', r.why].join(' · '))}</div></div><button class="link sm" data-a="rejRetry" data-i="${i}">Erneut</button><button class="link sm" data-a="rejDrop" data-i="${i}">Verwerfen</button></div>`).join('')}</div>` : ''}
+    ${lg.length ? sec('Protokoll') + `<div class="card list">${lg.map(l => `<div class="li"><div class="grow"><div class="s">${esc(when(l.t))}</div><div class="small">${esc(l.msg)}</div></div></div>`).join('')}</div>` : ''}`,
+    `<button class="btn primary" data-a="syncNow">Jetzt abgleichen</button>`);
+}
 const setting = () => Store.data('setting:main') || { trainingDays: [2, 4, 5], squadMax: 17, dresscode: {}, exPlayers: 16 };
 
 // ───────────────────────── UI-Grundgerüst ─────────────────────────
@@ -302,6 +436,7 @@ let lastHash = null;
 const NAV = { stack: [], back: false };
 // Zyklusaufgabe „Testspielplanung“ ist automatisch erledigt, wenn in den folgenden 2 Zyklen kein ??? mehr offen ist
 function syncAutoTasks() {
+  if (!Store.loaded || !Store.ident) return; // nie auf Basis eines alten oder unvollständigen Stands automatisch schreiben
   const ps = phases(), open = slots(); if (!ps.length) return; let ch = false;
   Undo.off++;
   for (const t of Store.all('ptask').filter(x => x.auto === 'tests')) {
@@ -340,7 +475,7 @@ function render() {
   if (!$('#sheet').hidden && Sheet.kind === 'tday' && UI.tday) dayPopup(UI.tday.key, UI.tday.d);
   Sync.show();
   // Trainings-Abfrage einmal pro App-Start, sobald Daten da sind
-  if (!UI.attAsked && players().length && phases().length && $('#sheet').hidden && !Modal.isOpen()) { UI.attAsked = true; const o = attOpen(); if (o.length) setTimeout(() => { if ($('#sheet').hidden && !Modal.isOpen()) attSheet(o[0].key, o[0].wd); }, 600); }
+  if (Store.settled && !UI.attAsked && players().length && phases().length && $('#sheet').hidden && !Modal.isOpen()) { UI.attAsked = true; const o = attOpen(); if (o.length) setTimeout(() => { if ($('#sheet').hidden && !Modal.isOpen()) attSheet(o[0].key, o[0].wd); }, 600); }
 }
 
 function renderResults() {
@@ -349,7 +484,9 @@ function renderResults() {
   const nr = $('#results', tmp), cr = $('#results');
   if (nr && cr) cr.replaceWith(nr); else render();
 }
-const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1800); };
+// Warnungen dürfen nicht vom nächsten „Gespeichert“ überdeckt werden
+const warn = msg => { toast.hold = 0; toast(msg, 4000); toast.hold = Date.now() + 2500; };
+const toast = (msg, ms = 1800) => { if (Date.now() < (toast.hold || 0)) return; const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms); };
 const check = (on, label, attrs, sub = '') =>
   `<label class="check ${on ? 'on' : ''}"><input type="checkbox" ${on ? 'checked' : ''} ${attrs}><span class="box"></span><span class="ct">${esc(label)}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
 const badge = (txt, color) => `<span class="badge ${color ? 'c' : ''}" style="${color ? `background:${color}` : ''}">${esc(txt)}</span>`;
@@ -2964,25 +3101,28 @@ function goalAuto(g) {
 }
 function migrate24() {
   if (!Store.data('setting:migr24') && Store.all('goal').length) {
-    for (const [id, [m, auto]] of Object.entries(ZIELE_MESS)) { const g = Store.data('goal:' + id); if (g && !g.measure) Store.put('goal:' + id, 'goal', { ...g, measure: m, auto: auto || '' }, true); }
+    for (const [id, [m, auto]] of Object.entries(ZIELE_MESS)) { const g = Store.data('goal:' + id); if (!g || g.measure) continue; const d = { ...g, measure: m, auto: auto || '' };
+      const p = Store.pending['goal:' + id]; if (p && p.op === 'seed') { p.data = d; Store.items.get('goal:' + id).data = d; } else Store.put('goal:' + id, 'goal', d, true); }
     const have = new Set(Store.all('goal').map(g => (g.title || '').toLowerCase()));
     ZIELE_NEU.forEach(([area, sub, title, text, kw, measure, auto, href, hrefL], i) => {
       if (have.has(title.toLowerCase())) return;
-      Store.put('goal:n' + String(i + 1).padStart(2, '0'), 'goal', { area, sub, title, text, kw, measure, auto: auto || '', href: href || '', hrefL: hrefL || '', pulse: '', impulse: '', ord: 50 + i, ...(ZDEV_NEU[title] ? { dev: ZDEV_NEU[title] } : {}) }, true);
+      Store.seed('goal:n' + String(i + 1).padStart(2, '0'), 'goal', { area, sub, title, text, kw, measure, auto: auto || '', href: href || '', hrefL: hrefL || '', pulse: '', impulse: '', ord: 50 + i, ...(ZDEV_NEU[title] ? { dev: ZDEV_NEU[title] } : {}) });
     });
-    Store.put('setting:migr24', 'setting', { done: D.today() }, true);
+    Store.seed('setting:migr24', 'setting', { done: D.today() });
   }
   if (!Store.data('setting:migr24c') && Store.all('contact').length) {
     for (const c of Store.all('contact')) { if (c.jahrgang) continue; const m = /\b(19|20)\d{2}\b/.exec(c.team || ''); if (m) Store.put(c.id, 'contact', { ...Store.data(c.id), jahrgang: m[0] }, true); }
-    Store.put('setting:migr24c', 'setting', { done: D.today() }, true);
+    Store.seed('setting:migr24c', 'setting', { done: D.today() });
   }
-  if (players().length) seedLennard();
 }
+// Startziele: nur wenn es noch gar keine Ziele gibt. Gibt es welche, wird nur vermerkt, dass nichts mehr anzulegen ist.
 function seedZiele() {
   if (Store.data('setting:migr15')) return;
-  ZIELE_SEED.forEach(([area, sub, title, text, kw, href, hrefL], i) => Store.put('goal:s' + String(i + 1).padStart(2, '0'), 'goal', { area, sub, title, text, kw: kw || [], href: href || '', hrefL: hrefL || '', pulse: '', impulse: '', ord: i }, true));
-  IDEEN_SEED.forEach(([sub, title], i) => Store.put('goal:i' + String(i + 1).padStart(2, '0'), 'goal', { area: 'ideen', sub, title, text: '', done: false, ord: i }, true));
-  Store.put('setting:migr15', 'setting', { done: D.today() }, true);
+  if (!Store.all('goal').length) {
+    ZIELE_SEED.forEach(([area, sub, title, text, kw, href, hrefL], i) => Store.seed('goal:s' + String(i + 1).padStart(2, '0'), 'goal', { area, sub, title, text, kw: kw || [], href: href || '', hrefL: hrefL || '', pulse: '', impulse: '', ord: i }));
+    IDEEN_SEED.forEach(([sub, title], i) => Store.seed('goal:i' + String(i + 1).padStart(2, '0'), 'goal', { area: 'ideen', sub, title, text: '', done: false, ord: i }));
+  }
+  Store.seed('setting:migr15', 'setting', { done: D.today() });
 }
 
 // ───────────────────────── Spielerentwicklung: Level 1–10 + Check am 1. und 16. (Version 2.1) ─────────────────────────
@@ -3160,34 +3300,6 @@ function devPlayerView(pid, tab) {
   b = top + b;
   Sheet.open(p.short || p.name, b);
 }
-// Beispiel-Entwicklung (Version 2.4): Lennard seit dem Sommer – technisch und athletisch etwas schwächer gestartet (ca. 20. im Kader), kein Merkmal unter 5
-function seedLennard() {
-  if (Store.data('setting:migr24len')) return;
-  const p = players().find(x => /^lennard\b/i.test((x.short || x.name || '').trim())); if (!p || devIsTW(p.id)) return;
-  const start = { acc: 6, spd: 7, end: 6, str: 6, mob: 6, fs: 7, wf: 5, sp: 6, lp: 6, fin: 6, dist: 6, mark: 7, tack: 7, d1: 7, o1: 6, ctrl: 6,
-    mut: 6, nerv: 7, lead: 6, conc: 7, eff: 8, com: 6, react: 7, vis: 6, posb: 6, posn: 7, dec: 6, learn: 8 };
-  const CH = [['2026-09-01', 'acc', 1], ['2026-09-16', 'end', 1], ['2026-10-01', 'ctrl', 1], ['2026-10-01', 'nerv', -1], ['2026-10-16', 'sp', 1],
-    ['2026-11-01', 'wf', 1], ['2026-11-01', 'nerv', 1], ['2026-11-16', 'mut', 1], ['2026-11-16', 'str', 1], ['2026-10-16', 'fin', 1], ['2026-11-01', 'dec', 1], ['2026-11-16', 'posb', 1], ['2026-12-01', 'o1', 1], ['2026-12-01', 'vis', 1], ['2026-12-01', 'lp', 1], ['2026-12-01', 'com', 1]];
-  const NOTES = { '2026-08-16': 'Annahme unter Druck noch unsauber, schwacher Fuß fast nur Standbein – Wandarbeit 2× pro Woche.', '2026-09-16': 'Sprintblock zeigt Wirkung: kommt deutlich besser weg.',
-    '2026-10-01': 'Nach den Niederlagen etwas verunsichert, versteckt sich im Spiel – braucht Zuspruch.', '2026-11-01': 'Schwacher Fuß wird sicherer, spielt jetzt auch links rum. Wieder selbstbewusster.',
-    '2026-11-16': 'Traut sich ins 1 gegen 1, gewinnt mehr Zweikämpfe.', '2026-12-01': 'Riesenschritt seit dem Sommer – inzwischen eher Platz 8–10 im Kader.' };
-  const PK = []; for (let m = 7; m <= 11; m++) for (const d of ['01', '16']) PK.push(`2026-${String(m + 1).padStart(2, '0')}-${d}`);
-  PK.push('2026-12-01');
-  const lv = { ...start }, since = {}, hist = [{ date: '2026-08-01', note: 'Start-Einstufung (Sommer)' }];
-  for (const [d, a, dir] of CH) { hist.push({ date: d, a, from: lv[a], to: lv[a] + dir }); lv[a] += dir; since[a] = d; }
-  Undo.off++;
-  Store.put('devp:' + p.id, 'devp', { player: p.id, lv, since, hist, start: '2026-08-01' }, true);
-  const pkList = [...new Set(PK)].filter(pk => pk >= '2026-08-01' && pk <= '2026-12-01').sort();
-  for (const pk of pkList) {
-    const id = `devc:${p.id}:${pk}`; if (Store.items.has(id)) continue;
-    const t = {};
-    for (const [d, a, dir] of CH) { const i = pkList.indexOf(d), j = pkList.indexOf(pk); if (j <= i && j >= i - 2 && !t[a]) t[a] = dir > 0 ? 'u' : 'd'; }
-    if (pk >= '2026-11-16') t.wf = 'u';
-    Store.put(id, 'devc', { player: p.id, period: pk, t, focus: pk >= '2026-10-16' ? ['wf'] : ['ctrl', 'wf'], note: NOTES[pk] || '' }, true);
-  }
-  Store.put('setting:migr24len', 'setting', { done: D.today(), player: p.id }, true);
-  Undo.off--;
-}
 // Entwicklungsverlauf: Level-Stände aus den Änderungen (hist: {date, a, from, to}) rückwärts rekonstruiert
 function devTimeline(pid) {
   const dp = devP(pid); if (!dp || !dp.lv) return [];
@@ -3229,27 +3341,34 @@ const BOARD_MAX = 50;
 const Boards = {
   list: null, loading: false, err: '',
   key: () => 'ca_boards' + (TEAM === 'u14' ? '' : '_' + TEAM),
+  // direkt aus der Datenbank; wirft einen Fehler, wenn das nicht vollständig klappt
+  async fetch() {
+    if (!REMOTE) return JSON.parse(localStorage.getItem(this.key()) || '[]');
+    if (!Store.ident) throw new Error('Rolle noch nicht geladen');
+    await Store.session();
+    const pre = tPre(), { data, error, count } = await Store.sb.from('items').select('id,data', { count: 'exact' }).eq('kind', 'board').eq('user_id', Store.owner || Store.user.id).order('id');
+    if (error) throw error;
+    if (data.length !== count) throw new Error('Taktiktafeln unvollständig geladen');
+    await Store.session();
+    return data.filter(r => pre ? r.id.startsWith(pre) : !r.id.includes('|')).map(r => ({ id: r.id.slice(pre.length), ...r.data }));
+  },
   async load() {
     if (this.loading) return; this.loading = true; this.err = '';
     try {
-      if (!REMOTE) { this.list = JSON.parse(localStorage.getItem(this.key()) || '[]'); }
-      else {
-        const pre = tPre(), { data, error } = await Store.sb.from('items').select('id,data').eq('kind', 'board').eq('user_id', Store.owner || Store.user.id);
-        if (error) throw error;
-        this.list = data.filter(r => pre ? r.id.startsWith(pre) : !r.id.includes('|')).map(r => ({ id: r.id.slice(pre.length), ...r.data }));
-      }
-      this.list.sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
+      const l = await this.fetch();
+      this.list = l.sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
     } catch (e) { this.err = e.message || String(e); this.list = this.list || []; }
     this.loading = false; if (route().parts[0] === 'taktik') render();
   },
   async save(id, data) {
+    if (!Store.canWrite()) throw new Error('Rolle noch nicht geladen');
     if (!REMOTE) { const l = (this.list || []).filter(x => x.id !== id); l.unshift({ id, ...data }); this.list = l; localStorage.setItem(this.key(), JSON.stringify(l)); return; }
     const { error } = await Store.sb.from('items').upsert([{ user_id: Store.owner || Store.user.id, id: tPre() + id, kind: 'board', data, updated_at: new Date().toISOString() }], { onConflict: 'user_id,id' });
     if (error) throw error;
     this.list = [{ id, ...data }, ...(this.list || []).filter(x => x.id !== id)];
   },
   async remove(id) {
-    if (REMOTE) { const { error } = await Store.sb.from('items').delete().eq('id', tPre() + id).eq('kind', 'board'); if (error) throw error; }
+    if (REMOTE) { const { error } = await Store.sb.from('items').delete().eq('user_id', Store.owner || Store.user.id).eq('id', tPre() + id).eq('kind', 'board'); if (error) throw error; }
     this.list = (this.list || []).filter(x => x.id !== id); if (!REMOTE) localStorage.setItem(this.key(), JSON.stringify(this.list));
   },
 };
@@ -3547,19 +3666,11 @@ function matForm(m = {}, isNew) {
 function migrateMaterial() {
   if (Store.data('setting:migr30mat') || !players().length) return;
   Undo.off++;
-  for (const m of Store.all('material')) { if (m.need !== undefined && m.have !== undefined) continue; const q = +m.qty || 0;
+  for (const m of Store.all('material')) { if (m.auto || m.need !== undefined && m.have !== undefined) continue; const q = +m.qty || 0;
     const d = m.list === 'have' ? { need: q, have: q } : { need: q || 1, have: m.done ? (q || 1) : 0 }; Store.put(m.id, 'material', { ...Store.data(m.id), grp: m.grp || 'Sonstiges', ...d }, true); }
   const have = new Set(Store.all('material').map(m => (m.name || '').toLowerCase().trim()));
-  MAT_SEED.forEach(([name, grp, need, auto, note], i) => { if (have.has(name.toLowerCase())) return; const d = { name, grp, have: 0, order: i }; if (note) d.note = note; if (/^Marker /.test(name)) d.note = 'Whiteboard'; if (auto) d.auto = auto; else d.need = need; Store.put('mat:std' + i, 'material', d, true); });
-  Store.put('setting:migr30mat', 'setting', { done: D.today() }, true);
-  Undo.off--;
-}
-// Einmalig: Trainerteam anlegen
-function seedStaff() {
-  if (Store.data('setting:migr30staff')) return;
-  Undo.off++;
-  if (!Store.all('staff').length) [['Robin Hegendorf', 'Cheftrainer'], ['Kian Zimsek', 'Co-Trainer'], ['Alpa Bakir', 'Sportliche Leitung']].forEach(([name, role], i) => Store.put('staff:s' + i, 'staff', { name, role, order: i }, true));
-  Store.put('setting:migr30staff', 'setting', { done: D.today() }, true);
+  MAT_SEED.forEach(([name, grp, need, auto, note], i) => { if (have.has(name.toLowerCase())) return; const d = { name, grp, have: 0, order: i }; if (note) d.note = note; if (/^Marker /.test(name)) d.note = 'Whiteboard'; if (auto) d.auto = auto; else d.need = need; Store.seed('mat:std' + i, 'material', d); });
+  Store.seed('setting:migr30mat', 'setting', { done: D.today() });
   Undo.off--;
 }
 const PRIOS = ['hoch', 'mittel', 'niedrig', 'unauffällig'];
@@ -3610,7 +3721,7 @@ function viewSettings() {
       ${mikro.length ? `<div class="clgrid">${mikro.map(x => `<div class="cli" data-a="editPtask" data-id="${esc(x.id)}"><span class="t">${esc(x.title)}</span></div>`).join('')}</div>` : '<div class="tiny mute">Keine.</div>'}
       <button class="link" data-a="open" data-h="#/saison/phase/${p.id}" style="margin-top:8px">Phase öffnen · Aufgaben bearbeiten</button></div></details>`;
   }).join('');
-  h += sec('Daten') + `<div class="card"><div class="small mute" style="margin-bottom:10px">Import: deine Excel-Daten (Datei <b>coaching-daten.json</b>) einmalig hochladen. Export: Sicherungskopie aller Daten.</div>
+  h += sec('Daten') + `<div class="card"><div class="small mute" style="margin-bottom:10px">Import: deine Excel-Daten (Datei <b>coaching-daten.json</b>) einmalig hochladen. Sicherung: alle Daten dieses Teams samt Taktiktafeln, aber ohne die Bilddateien der Übungen. Beim Import siehst du erst, was sich ändern würde.</div>
     <label class="btn" style="margin-right:6px">Daten importieren<input type="file" accept=".json,application/json" data-a="importFile" hidden></label>
     <button class="btn" data-a="export">Sicherung herunterladen</button>
     <div class="tiny mute" style="margin-top:10px">${Store.items.size} Einträge gespeichert${REMOTE ? '' : ' (lokaler Testmodus)'}.</div></div>`;
@@ -3646,6 +3757,9 @@ function phaseForm(p = {}, isNew) {
   });
 }
 function emptyState() {
+  // Noch nicht (vollständig) geladen heißt nicht „leer“
+  if (!Store.loaded) return `<div class="card" style="text-align:center;padding:26px 16px"><h3 style="justify-content:center">${Store.settled ? 'Daten konnten nicht geladen werden' : 'Daten werden geladen…'}</h3>
+    ${Store.settled ? `<p class="small mute">Es wurde nichts verändert. Bitte Internetverbindung prüfen.<br>${esc(Store.error)}</p><button class="btn primary" data-a="syncNow">Erneut versuchen</button>` : ''}</div>`;
   if (TEAM !== 'u14') return `<div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:40px">📋</div><h3 style="justify-content:center">${esc(TEAMS[TEAM])}: noch leer</h3>
     <p class="small mute">Hier fehlen noch Infos: Saisonphasen, Trainingstage, Spieler und Termine. Leg zuerst die Saisonphasen an – dann füllt sich alles.</p>
     <button class="btn primary" data-a="open" data-h="#/mehr/einstellungen">Saisonphasen anlegen</button></div>`;
@@ -3675,9 +3789,9 @@ const A = {
   subLen: el => { const g = Store.data(el.dataset.id), v = Math.max(10, Math.min(120, gameLen(g) + +el.dataset.d)); Store.patch(el.dataset.id, 'game', { len: v }); subsSheet(el.dataset.id); render(); },
   weekPhaseSet: el => { const k = el.dataset.week; Store.put('week:' + k, 'week', { ...weekData(k), phase: el.dataset.v }); toast('Wochenschwerpunkt gesetzt'); render(); },
   teamPick: () => Sheet.open('Team wechseln', `<div class="list">${Object.entries(TEAMS).map(([k, l]) => `<div class="li teamli ${k === TEAM ? 'on' : ''}" data-a="teamSet" data-v="${k}"><div class="grow"><div class="t">${esc(l)}</div><div class="s">${k === TEAM ? 'aktuell geöffnet' : 'wechseln'}</div></div>${k === TEAM ? '✓' : icon('chev', 'chev')}</div>`).join('')}</div>${ROLE === 'viewer' ? '<div class="tiny mute" style="margin-top:10px">Du bist als Co-Trainer angemeldet: ansehen überall, ändern bei Spielen, Testspielen, Training und Übungen; alles andere ist gesperrt, löschen darf nur der Trainer.</div>' : ''}`),
-  teamSet: async el => { const t = el.dataset.v; if (t === TEAM) return Sheet.close(); clearTimeout(Store._t); await Store.flush(); TEAM = t; try { localStorage.setItem('ca_team', t); } catch (_) { }
+  teamSet: async el => { const t = el.dataset.v; if (t === TEAM) return Sheet.close(); clearTimeout(Store._t); await Store.flush(); if (Object.keys(Store.pending).length) await Store.flush(); TEAM = t; Boards.list = null; try { localStorage.setItem('ca_team', t); } catch (_) { }
     Undo.stack && (Undo.stack.length = 0); NAV.stack.length = 0; Store.restore(); await Sheet.close(); NAV.back = true; go('#/heute'); render(); NAV.stack.length = 0; render(); toast('Team: ' + TEAMS[t]);
-    if (REMOTE) { try { await Store.fetchAll(); render(); } catch (e) { Store.error = e.message; Sync.show(); } } },
+    if (REMOTE) await refresh(); },
   devStart: () => { const ps = players(), pk = periodKey(); const i = ps.findIndex(p => !devCheck(p.id, pk)); UI.dev = { i: i < 0 ? 0 : i }; devStep(); },
   devOne: el => { const ps = players(); UI.dev = { i: ps.findIndex(p => p.id === el.dataset.id), one: true, mode: el.dataset.mode }; devStep(); },
   devPlayer: el => devPlayerView(el.dataset.id),
@@ -3795,7 +3909,13 @@ const A = {
   },
   heimOn: () => { try { localStorage.setItem('ca_mode', 'heim'); } catch (_) { } location.href = 'vereinsheim.html'; },
   back: () => { if (NAV.stack.length) { NAV.back = true; go(NAV.stack.pop()); } else go('#/heute'); },
-  syncInfo: () => toast(!REMOTE ? 'Lokaler Testmodus' : Store.error ? 'Fehler: ' + Store.error : Object.keys(Store.pending).length ? 'Speichert…' : 'Alles gespeichert ✓'),
+  syncInfo: () => !REMOTE ? toast('Lokaler Testmodus') : syncSheet(),
+  syncNow: async () => { await refresh(); syncSheet(); toast(Store.error ? 'Noch keine Verbindung' : 'Abgeglichen'); },
+  rejDrop: el => { const r = Store.rejected[+el.dataset.i]; if (!r || !confirm('Diese abgelehnte Änderung endgültig verwerfen?')) return; Store.rejected.splice(+el.dataset.i, 1); Store.persist(); Store.log('Verworfen: ' + r.id); syncSheet(); Sync.show(); },
+  rejRetry: el => { const r = Store.rejected[+el.dataset.i]; if (!r) return;
+    if (r.o && r.o !== (Store.owner || Store.user.id)) return warn('Gehört zu einer anderen Mannschaft – nicht gesendet');
+    const now = Store.data(r.id); if ((r.op === 'del' || now && !sameJson(now, r.data)) && !confirm('In der Mannschaft steht inzwischen ein anderer Stand. Mit dieser älteren Änderung ersetzen?')) return;
+    if (r.op === 'del' ? Store.remove(r.id) : Store.put(r.id, r.kind, r.data)) { Store.rejected.splice(Store.rejected.indexOf(r), 1); Store.persist(); render(); syncSheet(); } },
   sheetClose: () => Sheet.close(),
   quick: el => {
     const ctx = el.dataset.ctx, t = D.today(), cur = phaseAt(t), pend = Store.all('game').filter(needsResult).sort(byDate)[0];
@@ -4027,10 +4147,9 @@ const A = {
   },
   newCheck: () => checkForm({}, true),
   editCheck: el => checkForm(Store.get(el.dataset.id)),
-  export: () => {
-    const blob = new Blob([JSON.stringify({ app: 'coaching-app', version: 1, created: D.today(), items: [...Store.items.values()] }, null, 1)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `coaching-sicherung-${D.today()}.json`; a.click();
-  },
+  export: () => exportBackup(),
+  impAdd: () => importGo(false),
+  impAll: () => { const n = IMP ? IMP.diff.length : 0; if (confirm(`${cap(n, 'vorhandener Eintrag wird', 'vorhandene Einträge werden')} durch den Stand aus der Datei ersetzt. Wirklich überschreiben?`)) importGo(true); },
   logout: async () => { if (!confirm('Abmelden?')) return; await Store.sb.auth.signOut(); location.reload(); },
 };
 function ptaskForm(t, isNew) {
@@ -4121,17 +4240,54 @@ document.addEventListener('click', e => {
   e.preventDefault(); fn(el, e);
 });
 
+// Sicherung: alle Einträge des geöffneten Teams + Taktiktafeln (eigenes Feld „boards“, damit ältere App-Versionen die Datei weiter lesen).
+// Nicht enthalten: Bilddateien der Übungen (nur die Verweise darauf) und das andere Team.
+async function exportBackup() {
+  let boards = null, why = '';
+  if (REMOTE && !Store.loaded) { if (!confirm('Die Daten sind gerade nicht mit der Datenbank abgeglichen. Trotzdem den Stand dieses Geräts sichern?')) return; }
+  try { boards = await Boards.fetch(); } catch (e) { why = e.message || String(e); }
+  if (!boards && !confirm(`Taktiktafeln konnten nicht geladen werden (${why}). Sicherung OHNE Taktiktafeln erstellen?`)) return;
+  const items = [...Store.items.values()];
+  const out = { app: 'coaching-app', version: 2, created: D.today(), team: TEAM, complete: { db: Store.loaded, boards: !!boards }, counts: { items: items.length, boards: boards ? boards.length : 0 },
+    items, boards: (boards || []).map(({ id, ...data }) => ({ id, kind: 'board', data })), ...(Store.rejected.length ? { rejected: Store.rejected } : {}) };
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
+  a.download = `coaching-sicherung-${TEAM === 'u14' ? '' : TEAM + '-'}${D.today()}${boards ? '' : '-ohne-tafeln'}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast(`Gesichert: ${cap(items.length, 'Eintrag', 'Einträge')}, ${boards ? cap(boards.length, 'Taktiktafel', 'Taktiktafeln') : 'ohne Taktiktafeln'}`);
+}
+// Wiederherstellen: erst vergleichen und zeigen, was passieren würde. Überschrieben wird nur nach ausdrücklicher Bestätigung.
+let IMP = null;
 async function importFile(file) {
-  if (!file) return;
+  if (!file) return; IMP = null;
   try {
-    const data = JSON.parse(await file.text());
-    if (!Array.isArray(data.items)) throw new Error('Unbekanntes Dateiformat');
-    const existing = data.items.filter(it => Store.items.has(it.id)).length;
-    if (existing && !confirm(`${existing} von ${data.items.length} Einträgen gibt es schon. Mit den Werten aus der Datei überschreiben?`)) return;
-    for (const it of data.items) Store.put(it.id, it.kind, it.data, true);
-    if (TEAM === 'u14') { Undo.off++; migratePositions(); Undo.off--; migrate13(); } toast(`${data.items.length} Einträge importiert`);
-    await Store.flush(); render();
-  } catch (e) { alert('Import fehlgeschlagen: ' + e.message); }
+    if (ROLE === 'viewer') throw new Error('Das darf nur der Trainer.');
+    if (!Store.loaded || !Store.ident) throw new Error('Die Daten sind noch nicht vollständig geladen. Bitte mit Internetverbindung erneut versuchen.');
+    const f = JSON.parse(await file.text());
+    if (!f || !Array.isArray(f.items) || (f.boards !== undefined && !Array.isArray(f.boards))) throw new Error('Unbekanntes Dateiformat');
+    const all = [...f.items, ...(f.boards || [])];
+    if (!all.every(x => x && typeof x.id === 'string' && x.id && !x.id.includes('|') && typeof x.kind === 'string' && x.kind && x.data && typeof x.data === 'object' && !Array.isArray(x.data))) throw new Error('Die Datei ist beschädigt. Es wurde nichts übernommen.');
+    if (f.counts && (f.counts.items !== f.items.length || f.counts.boards !== (f.boards || []).length)) throw new Error('Die Datei ist unvollständig. Es wurde nichts übernommen.');
+    if (f.team && f.team !== TEAM) throw new Error(`Die Sicherung gehört zum Team „${TEAMS[f.team] || f.team}“. Bitte erst dorthin wechseln.`);
+    const team = TEAM, hasB = all.some(x => x.kind === 'board'), have = hasB ? new Map((await Boards.fetch()).map(({ id, ...data }) => [id, data])) : new Map();
+    const add = [], diff = [], same = [];
+    for (const x of new Map(all.map(x => [x.id, x])).values()) { const cur = x.kind === 'board' ? have.get(x.id) : Store.data(x.id); (!cur ? add : sameJson(cur, x.data) ? same : diff).push(x); }
+    IMP = { add, diff, team };
+    const nb = l => { const b = l.filter(x => x.kind === 'board').length; return b ? ` <span class="mute">(davon ${cap(b, 'Taktiktafel', 'Taktiktafeln')})</span>` : ''; };
+    Sheet.open('Sicherung wiederherstellen', `<div class="card"><b>Datei vom ${f.created && /^\d{4}-\d\d-\d\d$/.test(f.created) ? D.full(f.created) : 'unbekannten Tag'}</b>
+      <div class="small" style="margin-top:8px">${add.length} fehlen hier und können ergänzt werden${nb(add)}</div><div class="small">${diff.length} gibt es hier mit anderem Inhalt${nb(diff)}</div><div class="small mute">${same.length} sind gleich</div></div>
+      <div class="tiny mute" style="margin:6px 4px">${hasB ? '' : 'Diese Datei enthält keine Taktiktafeln. '}Bilddateien der Übungen sind nie Teil der Sicherung.</div>`,
+      `<button class="btn" data-a="sheetClose">Abbrechen</button><button class="btn primary" data-a="impAdd" ${add.length ? '' : 'disabled'}>Nur Fehlendes ergänzen</button>${diff.length ? `<button class="btn" data-a="impAll">Auch überschreiben</button>` : ''}`);
+  } catch (e) { alert('Wiederherstellen nicht möglich: ' + e.message); }
+}
+async function importGo(over) {
+  const R = IMP; IMP = null; if (!R || R.team !== TEAM) return Sheet.close();
+  const list = over ? [...R.add, ...R.diff] : R.add, bad = []; let n = 0;
+  Store.bulk(() => { for (const x of list) if (x.kind !== 'board') { if (Store.put(x.id, x.kind, x.data, true)) n++; else bad.push(x.id); } });
+  await Store.flush();
+  for (const x of list) if (x.kind === 'board') { try { await Boards.save(x.id, x.data); n++; } catch (e) { bad.push(x.id); Store.log(`Taktiktafel nicht wiederhergestellt: ${x.id} – ${e.message || e}`); } }
+  migrated = ''; migrateAll(); await Store.flush(); await Sheet.close(); render();
+  const open = Object.keys(Store.pending).length, rj = Store.rejected.length;
+  if (bad.length || open || rj) alert(`${n} von ${list.length} Einträgen übernommen. ${bad.length ? bad.length + ' nicht übernommen. ' : ''}${open ? open + ' warten noch auf die Übertragung. ' : ''}${rj ? rj + ' wurden abgelehnt. ' : ''}Details: Punkt oben rechts antippen.`);
+  else toast(`${cap(n, 'Eintrag', 'Einträge')} wiederhergestellt`);
 }
 
 // ───────────────────────── Login & Start ─────────────────────────
@@ -4155,71 +4311,72 @@ const ABSCHLUSS = [11, 10, 9, 8, 7];
 function migrate13() {
   Undo.off++;
   for (const g of Store.all('game')) { const t = g.type === 'Leistungsvergleich' ? 'LV' : g.type === 'Sonstiges' ? '' : g.type; if (t !== g.type) Store.put(g.id, 'game', { ...Store.data(g.id), type: t }, true); }
-  for (const c of Store.all('club')) if (!c.status) Store.put(c.id, 'club', { ...Store.data(c.id), status: clubStatus(c) }, true);
+  for (const c of Store.all('club')) if (!c.status && !c.teams) Store.put(c.id, 'club', { ...Store.data(c.id), status: clubStatus(c) }, true);
   if (!Store.data('setting:migr13')) {
     for (const N of ABSCHLUSS) {
       const id = `ex:abschluss-${N}v${N}`, fp = 2 * (N - 1); if (Store.items.has(id)) continue;
       const fit = { [fp]: 3 }; if (fp - 1 >= 1) fit[fp - 1] = 2; if (fp + 1 <= 21) fit[fp + 1] = 2; if (fp - 2 >= 1) fit[fp - 2] = 1;
-      Store.put(id, 'exercise', { name: `${N} gegen ${N}`, variant: '', expl: `Abschlussspiel ${N} gegen ${N} mit Torhütern.`, fit, tphases: ['abschluss'], phases: [], diff: '', intensity: 'hoch', rating: 0 }, true);
+      Store.seed(id, 'exercise', { name: `${N} gegen ${N}`, variant: '', expl: `Abschlussspiel ${N} gegen ${N} mit Torhütern.`, fit, tphases: ['abschluss'], phases: [], diff: '', intensity: 'hoch', rating: 0 });
     }
-    Store.put('setting:migr13', 'setting', { done: D.today() }, true);
+    Store.seed('setting:migr13', 'setting', { done: D.today() });
   }
   seedZiele();
   if (!Store.data('setting:migr16') && phases().length) {
     for (const p of phases().filter(p => p.type === 'nachb'))
       if (!tasksOf(p.id, 'meso').some(x => /material/i.test(x.title || '') && /prüf|check|kontroll/i.test(x.title || '')))
-        Store.put('ptask:mat-' + p.id.replace(/[^a-z0-9]/gi, ''), 'ptask', { phase: p.id, mode: 'meso', title: 'Material überprüfen', done: false, order: 9e6 }, true);
+        Store.seed('ptask:mat-' + p.id.replace(/[^a-z0-9]/gi, ''), 'ptask', { phase: p.id, mode: 'meso', title: 'Material überprüfen', done: false, order: 9e6 });
     for (const g of Store.all('game')) {
-      if (!/^\d+\. Spieltag/.test(g.opponent || '') || g.date < D.today()) continue;
+      if (!/^\d+\. Spieltag/.test(g.opponent || '') || g.date < D.today() || g.alt) continue;
       const wd = dayIdx(g.date), sat = wd === 7 ? D.add(g.date, -1) : g.date;
       if (dayIdx(sat) === 6) Store.put(g.id, 'game', { ...Store.data(g.id), date: sat, alt: D.add(sat, 1) }, true);
     }
-    Store.put('setting:migr16', 'setting', { done: D.today() }, true);
+    Store.seed('setting:migr16', 'setting', { done: D.today() });
   }
   if (!Store.data('setting:migr18') && phases().length) {
     if (!Store.data('setting:holidays')) {
       const weeks = {}, R = [['2026-07-20', '2026-09-01', 'Sommerferien'], ['2026-10-17', '2026-10-31', 'Herbstferien'], ['2026-12-23', '2027-01-06', 'Weihnachtsferien'], ['2027-03-22', '2027-04-03', 'Osterferien'], ['2027-07-19', '2027-08-31', 'Sommerferien']];
       for (const [a, b, n] of R) for (let m = D.week(a).monday; m <= b; m = D.add(m, 7)) { let c = 0; for (let i = 0; i < 5; i++) { const x = D.add(m, i); if (x >= a && x <= b) c++; } if (c >= 3) weeks[D.week(m).key] = n; }
-      Store.put('setting:holidays', 'setting', { weeks, src: 'NRW 2026/27' }, true);
+      Store.seed('setting:holidays', 'setting', { weeks, src: 'NRW 2026/27' });
     }
     const hv = phases().find(p => p.makro === 'HR' && p.type === 'vorb');
-    if (hv && !tasksOf(hv.id, 'meso').some(x => /ferien/i.test(x.title || ''))) Store.put('ptask:ferien-hr', 'ptask', { phase: hv.id, mode: 'meso', title: 'Ferien für die Saison eintragen (Saison → Kalender → + Ferien)', done: true, order: 1 }, true);
-    Store.put('setting:migr18', 'setting', { done: D.today() }, true);
+    if (hv && !tasksOf(hv.id, 'meso').some(x => /ferien/i.test(x.title || ''))) Store.seed('ptask:ferien-hr', 'ptask', { phase: hv.id, mode: 'meso', title: 'Ferien für die Saison eintragen (Saison → Kalender → + Ferien)', done: true, order: 1 });
+    Store.seed('setting:migr18', 'setting', { done: D.today() });
   }
   if (!Store.data('setting:migr19') && phases().length) {
     for (const p of phases()) {
-      const ts = tasksOf(p.id, 'meso').filter(x => /testspiel/i.test(x.title || ''));
+      const ts = tasksOf(p.id, 'meso').filter(x => /testspiel/i.test(x.title || '') && x.auto !== 'tests');
+      if (tasksOf(p.id, 'meso').some(x => x.auto === 'tests')) continue; // schon umgestellt
       ts.forEach(x => Store.remove(x.id));
-      Store.put('ptask:tests-' + p.id.replace(/[^a-z0-9]/gi, ''), 'ptask', { phase: p.id, mode: 'meso', title: 'Testspielplanung (nächste 2 Zyklen)', auto: 'tests', done: false, order: 2 }, true);
+      Store.seed('ptask:tests-' + p.id.replace(/[^a-z0-9]/gi, ''), 'ptask', { phase: p.id, mode: 'meso', title: 'Testspielplanung (nächste 2 Zyklen)', auto: 'tests', done: false, order: 2 });
     }
     const hw = phases().find(p => p.makro === 'HR' && p.type === 'wettk');
-    if (hw && !tasksOf(hw.id, 'meso').some(x => /turnier/i.test(x.title || ''))) Store.put('ptask:turnier-hr', 'ptask', { phase: hw.id, mode: 'meso', title: 'Turnierplanung', done: false, order: 3 }, true);
-    if (!Store.items.has('goal:s26')) Store.put('goal:s26', 'goal', { area: 'spiel', sub: '', title: 'Outdoor-Turniere', text: 'Regelmäßig auf Outdoor-Turnieren spielen: viele Spiele gegen unbekannte Gegner, Turnierhärte, Teamerlebnis.', kw: ['turnier'], href: '', hrefL: '', pulse: '', impulse: '', ord: 10.5 }, true);
-    const hd = Store.data('setting:holidays'); if (hd) Store.put('setting:holidays', 'setting', { ...hd, days: { ...(hd.days || {}), '2027-05-18': true } }, true);
-    Store.put('setting:migr19', 'setting', { done: D.today() }, true);
+    if (hw && !tasksOf(hw.id, 'meso').some(x => /turnier/i.test(x.title || ''))) Store.seed('ptask:turnier-hr', 'ptask', { phase: hw.id, mode: 'meso', title: 'Turnierplanung', done: false, order: 3 });
+    if (!Store.items.has('goal:s26')) Store.seed('goal:s26', 'goal', { area: 'spiel', sub: '', title: 'Outdoor-Turniere', text: 'Regelmäßig auf Outdoor-Turnieren spielen: viele Spiele gegen unbekannte Gegner, Turnierhärte, Teamerlebnis.', kw: ['turnier'], href: '', hrefL: '', pulse: '', impulse: '', ord: 10.5 });
+    const hd = Store.data('setting:holidays'); if (hd && !('2027-05-18' in (hd.days || {}))) Store.put('setting:holidays', 'setting', { ...hd, days: { ...(hd.days || {}), '2027-05-18': true } }, true);
+    Store.seed('setting:migr19', 'setting', { done: D.today() });
   }
   if (!Store.data('setting:migr21') && Store.all('checkitem').length) {
     const its = Store.all('checkitem').sort(byOrder), grp = (its.find(i => /trikot|kleidung|ausrüst/i.test((i.title || '') + (i.group || ''))) || its[0]).group || '';
-    if (!Store.items.has('checkitem:home-kit')) Store.put('checkitem:home-kit', 'checkitem', { title: 'Heimspiel: Gegner-Trainer fragen, in welchen Trikots sie spielen', group: grp, only: 'H', order: (its[its.length - 1].order || 0) + 1 }, true);
-    Store.put('setting:migr21', 'setting', { done: D.today() }, true);
+    if (!Store.items.has('checkitem:home-kit')) Store.seed('checkitem:home-kit', 'checkitem', { title: 'Heimspiel: Gegner-Trainer fragen, in welchen Trikots sie spielen', group: grp, only: 'H', order: (its[its.length - 1].order || 0) + 1 });
+    Store.seed('setting:migr21', 'setting', { done: D.today() });
   }
   if (!Store.data('setting:migr23') && Store.all('goal').length) {
     const M = { 'goal:s18': ['str'], 'goal:s19': ['end', 'spd', 'acc'], 'goal:s20': DEVG[1].a.map(([k]) => k), 'goal:s21': DEVG[2].a.map(([k]) => k) };
     for (const [id, dev] of Object.entries(M)) { const g = Store.data(id); if (g && !g.dev) Store.put(id, 'goal', { ...g, dev }, true); }
-    Store.put('setting:migr23', 'setting', { done: D.today() }, true);
+    Store.seed('setting:migr23', 'setting', { done: D.today() });
   }
   migrate24();
-  if (phases().length) { seedStaff(); migrateMaterial(); }
+  if (phases().length) migrateMaterial();
   Undo.off--; if (Object.keys(Store.pending).length) Store.flushSoon();
 }
 async function startApp(user) {
   Store.user = user || null; $('#top').style.display = '';
-  try { if (localStorage.getItem('ca_role_test')) ROLE = localStorage.getItem('ca_role_test'); } catch (_) { }
-  Store.restore(); if (TEAM === 'u14' && ROLE !== 'viewer') { Undo.off++; migratePositions(); Undo.off--; migrate13(); } render();
-  if (REMOTE) {
-    try { await Store.fetchAll(); Store.error = ''; if (TEAM === 'u14' && ROLE !== 'viewer') { Undo.off++; migratePositions(); Undo.off--; migrate13(); } } catch (e) { Store.error = e.message; }
-    render(); Store.flush();
-  }
+  if (!REMOTE) Store.setIdent(null, 'owner');
+  Store.restore();
+  // erst anzeigen, dann vollständig laden, erst danach Migrationen/Startdaten (siehe refresh)
+  if (!REMOTE) migrateAll();
+  render();
+  if (REMOTE) await refresh();
 }
 window.addEventListener('hashchange', render);
 // Wischen: links/rechts zwischen Reitern; vom linken Rand nach rechts = zurück
@@ -4238,10 +4395,10 @@ document.addEventListener('touchend', e => {
   const bs = $$('button', seg), i = bs.findIndex(b => b.classList.contains('on')), j = i + (dx < 0 ? 1 : -1);
   if (i >= 0 && bs[j]) { bs[j].click(); }
 }, { passive: true });
-window.addEventListener('online', () => Store.flush());
+window.addEventListener('online', () => { if (REMOTE && Store.user) refresh(); });
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible' && REMOTE && Store.user && $('#sheet').hidden) {
-    try { await Store.flush(); await Store.fetchAll(); render(); } catch (_) { }
+    await refresh();
   }
 });
 (async function boot() {

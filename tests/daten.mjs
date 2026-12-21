@@ -1,0 +1,22 @@
+// Ausschließlich erfundene Daten: Spieler heißen „Spieler 01“ usw.
+const n2 = i => String(i).padStart(2, '0'), R = [], p = (id, kind, data) => R.push({ id, kind, data });
+export const KW = '2026-W52';
+p('phase:a', 'phase', { label: 'Vorbereitung', makro: 'HR', type: 'vorb', start: '2026-07-20', end: '2026-12-06' });
+p('phase:b', 'phase', { label: 'Wettkampf', makro: 'RR', type: 'wettk', start: '2026-12-07', end: '2027-06-13' });
+p('setting:main', 'setting', { trainingDays: [2, 4], squadMax: 17, dresscode: {}, exPlayers: 16 });
+for (let i = 1; i <= 20; i++) p('player:' + n2(i), 'player', { name: 'Spieler ' + n2(i), short: 'Sp ' + n2(i), number: i, tier: 'good', group: '', posv: { ACHT: 1 } });
+for (let i = 1; i <= 25; i++) p('goal:s' + n2(i), 'goal', { area: 'training', sub: '', title: 'Eigenes Ziel ' + i, text: 'eigener Text', pulse: 'more', impulse: 'Eigener Impuls ' + i, kw: [], ord: i });
+for (let i = 1; i <= 26; i++) p('goal:i' + n2(i), 'goal', { area: 'ideen', sub: 'Teamevent', title: 'Eigene Idee ' + i, done: i < 6, doneAt: i < 6 ? '2026-10-01' : '', ord: i });
+for (const N of [11, 10, 9, 8, 7]) p(`ex:abschluss-${N}v${N}`, 'exercise', { name: `${N} gegen ${N}`, expl: 'Mein eigener Abschlusstext', phases: ['EBB'], tphases: ['abschluss'], fit: { 16: 3 }, rating: 5 });
+p('week:' + KW, 'week', { phase: 'EBB', note: 'Testwoche', days: { 2: { note: 'Testtraining' } } });
+p('game:1', 'game', { opponent: 'SV Musterstadt', date: '2027-02-06', type: 'Liga', ha: 'H' });
+p('club:1', 'club', { name: 'SV Musterstadt', teams: { 2013: { level: 'BZL' } } });
+p('staff:x', 'staff', { name: 'Trainer Muster', role: 'Cheftrainer', order: 0 });
+p('ptask:1', 'ptask', { phase: 'phase:b', mode: 'meso', title: 'Testaufgabe', done: false, order: 1 });
+p('material:1', 'material', { name: 'Testhütchen', grp: 'Hütchen', need: 5, have: 5, order: 1 });
+export const FLAGS = ['migr13', 'migr15', 'migr16', 'migr18', 'migr19', 'migr21', 'migr23', 'migr24', 'migr24c', 'migr24len', 'migr30mat', 'migr30staff'];
+export const ohneFlags = structuredClone(R);
+for (const m of FLAGS) p('setting:' + m, 'setting', { done: '2026-12-01' });
+p('setting:holidays', 'setting', { weeks: { '2026-W53': 'Weihnachtsferien' }, days: { '2027-05-18': true } });
+export default R;
+export const TAFELN = [1, 2, 3].map(i => ({ id: 'board:t' + i, kind: 'board', data: { title: 'Testtafel ' + i, field: 'full', shapes: [{ t: 'pen', p: [[0.1, 0.2], [0.3, 0.4 + i / 10]], col: '#fff' }, { t: 'pl', k: 'r', n: i, p: [0.5, 0.5] }], img: 'data:image/jpeg;base64,' + 'QUJD'.repeat(50 * i), created: '2026-12-01T10:00:00Z', updated: `2026-12-0${i}T10:00:00Z` } }));
