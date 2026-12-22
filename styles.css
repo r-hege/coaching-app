@@ -2495,3 +2495,19 @@ body[data-tab=training]{--g1:#2c1f63;--g2:#3f5f9e;--g3:#4fb3a4}
 .spnav{margin:10px 0}.btn.block{width:100%;justify-content:center;min-height:46px}
 .kp3.soft>div{background:var(--soft)}
 @media (prefers-color-scheme:dark){.pill.late{color:#ff9d94}}
+/* ───────── Version 4.2: Videoanalyse ───────── */
+.viddot { flex: none; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: rgba(120, 110, 150, .12); color: #8b83a3; }
+.viddot svg { width: 20px; height: 20px; }
+.viddot.da { background: #55468a; color: #fff; }
+.viddot.ok { background: #15803d; color: #fff; }
+.vidres { font-weight: 800; }
+.vidsc { align-items: center; }
+.vidat { flex: none; min-width: 74px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 10px; border-radius: 11px; background: #55468a; color: #fff; font-weight: 700; font-size: 13.5px; text-decoration: none; font-variant-numeric: tabular-nums; }
+.vidat svg { width: 16px; height: 16px; }
+.vidat.off { background: rgba(120, 110, 150, .14); color: inherit; }
+.vidbar { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+.vidbar .phcode { width: 38px; text-align: center; }
+.vidbar i { flex: 1; height: 10px; border-radius: 5px; background: rgba(120, 110, 150, .14); overflow: hidden; }
+.vidbar b { display: block; height: 100%; border-radius: 5px; }
+.vidbar em { font-style: normal; font-weight: 700; min-width: 20px; text-align: right; }
+a.btn { text-decoration: none; }

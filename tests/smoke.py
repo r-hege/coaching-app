@@ -50,7 +50,7 @@ PAGES = ['heute', 'saison', 'saison/woche', 'saison/spiele', 'saison/spiele/test
          'kader', 'kader/feld', 'kader/beteiligung', 'kader/einsatz', 'kader/spieler', 'kader/positionen',
          'training', 'training/periodisierung', 'training/uebungen', 'mehr', 'mehr/erinnerungen', 'mehr/team',
          'mehr/team/aufgaben', 'mehr/team/themen', 'mehr/lexikon', 'mehr/athletik', 'mehr/ziele', 'mehr/ziele/entw',
-         'mehr/ziele/ideen', 'mehr/taktik', 'mehr/kontakte', 'mehr/vereine', 'mehr/material', 'mehr/scouting', 'mehr/einstellungen',
+         'mehr/ziele/ideen', 'mehr/taktik', 'mehr/kontakte', 'mehr/vereine', 'mehr/material', 'mehr/scouting', 'mehr/video', 'mehr/video/game:t1', 'spiele/naechstes', 'mehr/einstellungen',
          'mehr/kalender', 'mehr/spieltag', 'mehr/einrichtung', 'mehr/spieler', 'mehr/spieler/absagen', 'mehr/spieler/zugaenge']
 
 

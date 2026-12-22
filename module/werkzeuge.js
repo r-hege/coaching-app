@@ -20,6 +20,7 @@ function menuItems() {
     ['vereine', 'tests', 'Vereine', `${cap(n('club'), 'Verein', 'Vereine')} · ${Store.all('club').filter(c => clubMissing(c).length).length} unvollständig`],
     ['material', 'box', 'Material', need ? `${need} Dinge fehlen noch` : 'Alles da ✓'],
     ['scouting', 'eye', 'Scouting', cap(n('scout'), 'Spieler', 'Spieler') + ' auf der Liste'],
+    ['video', 'video', 'Videoanalyse', (() => { const o = vidOpen().length; return o ? `${cap(o, 'Spiel', 'Spiele')} noch nicht besprochen` : 'Veo-Aufnahmen, Szenen, Gegner-Videos'; })()],
     ['einrichtung', 'flag', 'Einrichtung', (() => { const t = setupTasks(); return `${t.filter(x => x.ok).length} von ${t.length} Schritten fertig`; })()],
     ['einstellungen', 'gear', 'Einstellungen', 'Saisonphasen, Trainingstage & -zeiten, Farbcode, Import/Export']];
 }

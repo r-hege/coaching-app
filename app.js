@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '4.1';
+const VERSION = '4.2';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -173,6 +173,7 @@ const IC = {
   trash: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.6 3.2-5.6 6.5-5.6s6 2 6.5 5.6"/>',
   box: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/>',
+  video: '<rect x="3" y="6" width="12.5" height="12" rx="2.5"/><path d="m15.5 10.5 5-3v9l-5-3"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12"/><circle cx="12" cy="12" r="3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -524,7 +525,7 @@ function render() {
   if (!Live.auto()) attAsk();
 }
 function attAsk() {
-  if (!Store.settled || !players().length || !phases().length || !$('#sheet').hidden || Modal.isOpen() || Live.open || liveGame() || route().tab !== 'heute') return; // nur in der Kabine und nie während eines Spiels
+  if (EMBED || !Store.settled || !players().length || !phases().length || !$('#sheet').hidden || Modal.isOpen() || Live.open || liveGame() || route().tab !== 'heute') return; // nur in der Kabine und nie während eines Spiels
   const o = attOpen()[0], k = o && o.key + o.wd; if (!k || UI.attAsked === k) return;
   clearTimeout(attAsk.t); attAsk.t = setTimeout(() => { if ($('#sheet').hidden && !Modal.isOpen() && !Live.open && route().tab === 'heute') { UI.attAsked = k; attSheet(o.key, o.wd); } }, 600);
 }
@@ -753,6 +754,8 @@ function trainingOn(date) {
   return { date, key, wd: dayIdx(date), dd };
 }
 function nextTraining(from) { for (let i = 0; i < 21; i++) { const t = trainingOn(D.add(from, i)); if (t) return t; } return null; }
+// Das Spiel, das als Nächstes ansteht (heute nur, solange noch kein Ergebnis eingetragen ist)
+const upNext = () => Store.all('game').filter(g => !g.cancelled && g.date >= D.today() && !(g.date === D.today() && hasRes(g))).sort(byDate)[0];
 const nextGame = from => Store.all('game').filter(g => !g.cancelled && g.date >= from).sort(byDate)[0];
 const relDay = d => { const n = D.diff(D.today(), d); return n === 0 ? 'heute' : n === 1 ? 'morgen' : n === 2 ? 'übermorgen' : n === -1 ? 'gestern' : n > 0 ? `in ${n} Tagen` : `vor ${-n} Tagen`; };
 function phaseLine(cur, t) {
@@ -1578,6 +1581,8 @@ function viewLvDay(date) {
 const spieleSeg = cur => `<div class="seg sub4">${[['all', 'Alle'], ['next', 'Kommend'], ['past', 'Gespielt']].map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" data-a="gWhen" data-v="${v}">${l}</button>`).join('')}<button class="${cur === 'tests' ? 'on' : ''}" data-a="open" data-h="#/saison/spiele/tests">Testspielplanung</button></div>`;
 function viewSpiele(parts) {
   if (parts[0] === 'lv' && parts[1]) return viewLvDay(parts[1]);
+  if (parts[0] === 'naechstes') { const g = upNext(); if (g) return lvGroup(g) ? viewLvDay(g.date) : viewGame(g.id);
+    return { title: 'Nächstes Spiel', back: true, html: `<div class="card"><h3>Kein Spiel geplant</h3><p class="small mute">Sobald ein Spiel eingetragen ist, steht hier immer das nächste.</p><button class="btn primary" data-a="newGame">Spiel eintragen</button></div>` }; }
   if (parts[0]) return viewGame(parts[0]);
   const t = D.today(), f = UI.games;
   let all = Store.all('game').sort(byDate);
@@ -1640,6 +1645,8 @@ function viewGame(id) {
   if (parseResult(g.result) && (!PLACE_TYPES.includes(g.type) || lvGroup(g))) h += `<div class="linkrow" data-a="goalsEdit" data-id="${esc(id)}"><span class="grow">${g.goals ? `Tore: ${GOAL_F.filter(([k]) => (g.goals.f || {})[k]).map(([k, s2]) => s2 + ' ' + g.goals.f[k]).join(' · ') || '–'} &nbsp;|&nbsp; Gegentore: ${GOAL_A.filter(([k]) => (g.goals.a || {})[k]).map(([k, s2]) => s2 + ' ' + g.goals.a[k]).join(' · ') || '–'}` : '<b>Wie sind die Tore gefallen?</b> eintragen'}</span>${icon('chev', 'chev')}</div>`;
   if (g.date <= D.today() && (g.squad || []).length && !g.cancelled) h += `<div class="linkrow" data-a="subsEdit" data-id="${esc(id)}"><span class="grow">${(g.subs || []).length ? `<b>Wechsel:</b> ${cap(g.subs.length, 'Wechsel', 'Wechsel')} · Spielzeiten verteilt` : (g.start11 || []).length ? '<b>Wechsel eintragen</b> – damit die Spielzeiten stimmen' : '<b>Wechsel & Spielzeiten</b> – erst Startelf aufstellen'}</span>${icon('chev', 'chev')}</div>`;
   h += gameLiveCard(g);
+  if (!g.cancelled) { const v = vidOf(g), n = (v.scenes || []).length, past = g.date <= D.today();
+    h += `<div class="linkrow" data-a="open" data-h="#/mehr/video/${encodeURIComponent(id)}"><span class="grow"><b>${past ? 'Videoanalyse' : 'Gegner-Video'}</b> · ${past ? (n ? cap(n, 'Szene', 'Szenen') + (v.done ? ' · besprochen ✓' : '') : v.url ? 'Aufnahme da, noch keine Szenen' : 'Veo-Link eintragen') : v.opp ? 'Link ist eingetragen' : 'Link eintragen'}</span>${icon('chev', 'chev')}</div>`; }
 
   const squad = sq, start = st0, warn = startWarnings(g), lu = lineupOf(g), on = Object.keys(lu), bank = squad.filter(x => !on.includes(x) && !start.includes(x));
   h += sec('Startelf', `${g.allDone ? '<span class="okmark">✓</span> ' : ''}<span class="tiny">${start.length}/11</span><button class="link" data-a="pickStart" data-id="${esc(id)}">Aufstellen</button>`);
@@ -3582,13 +3589,15 @@ function viewMehr(parts) {
   if (sub === 'lexikon') { UI.lexArea = LEXL[parts[1]] ? parts[1] : 'mt'; return { title: 'Lexikon', back: true, html: lexikonView(parts[1]), fab: 'newTopic' }; }
   if (sub === 'athletik') return { title: 'Athletik', back: true, html: athleticList(), fab: 'newAthletic' };
   if (sub === 'scouting') return viewScouting();
+  if (sub === 'video') return viewVideo(parts[1]);
   if (sub === 'einstellungen') return viewSettings();
   if (sub === 'kalender') return viewKalender();
   if (sub === 'spieler') return viewSpieler(parts);
   if (sub === 'spieltag') return viewSpieltag();
   if (sub === 'einrichtung') return viewSetup();
   const html = `${menuView()}
-    ${!EMBED && WIDE() ? `<div class="card list"><div class="li" data-a="heimOn"><span class="actions"><a>${icon('heute')}</a></span><div class="grow"><div class="t">Vereinsheim-Modus</div><div class="s">Am Laptop durchs Vereinsheim fliegen – zurück über den Fernseher im Foyer</div></div>${icon('chev', 'chev')}</div></div>` : ''}
+    ${!EMBED && WIDE() ? `<div class="card list"><div class="li" data-a="heimOn"><span class="actions"><a>${icon('heute')}</a></span><div class="grow"><div class="t">Vereinsheim-Modus</div><div class="s">Am Laptop durchs Vereinsheim laufen – zurück über „Normale App“ im Menü</div></div>${icon('chev', 'chev')}</div></div>` : ''}
+    ${EMBED && !window.VH_DEMO ? `<div class="card list"><div class="li" data-a="heimOff"><span class="actions"><a>${icon('heute')}</a></span><div class="grow"><div class="t">Normale App</div><div class="s">Vereinsheim verlassen und ohne 3D weiterarbeiten</div></div>${icon('chev', 'chev')}</div></div>` : ''}
     <div class="card small"><div class="row"><span class="grow">${REMOTE ? `Angemeldet als <b>${esc(Store.user?.email || '')}</b>${ROLE === 'viewer' ? '<div class="tiny mute" style="margin-top:4px">Co-Trainer: ändern bei Spielen, Testspielen, Training und Übungen – alles andere ist gesperrt (🔒), löschen darf nur der Trainer.</div>' : ''}` : '<b>Lokaler Testmodus</b> – Daten nur in diesem Browser'}</span></div>
     ${REMOTE ? `<button class="btn sm" data-a="logout" style="margin-top:10px">Abmelden</button>` : ''}</div>
     <div class="tiny mute" style="text-align:center">Coaching-App · Version ${VERSION}</div>`;
@@ -3770,6 +3779,73 @@ function scoutForm(s = {}, isNew) {
     onDelete: isNew ? null : async () => { if (!confirmDel('Eintrag')) return; Store.remove(s.id); await Sheet.close(); render(); },
   });
 }
+// ───────────────────────── Videoanalyse (Version 4.2) ─────────────────────────
+// Liegt beim Spiel: game.video = { url, opp, done, scenes: [{ id, at, title, phase, kind, players, url, note }] }
+// url = eigene Aufnahme (z. B. Veo), opp = Video vom Gegner, at = Zeit im Video. Weil es am Spiel hängt, darf auch der Co-Trainer mitarbeiten.
+const VKIND = { gut: { l: 'Gut gemacht', c: '#15803d' }, besser: { l: 'Verbessern', c: '#b45309' }, gegner: { l: 'Gegner', c: '#475569' } };
+const vidOf = g => (g && g.video) || {};
+const webUrl = u => { u = String(u || '').trim(); if (u && !/^[a-z][a-z0-9+.-]*:/i.test(u) && /^[\w-]+(\.[\w-]+)+/.test(u)) u = 'https://' + u; return /^https?:\/\//i.test(u) ? u : ''; };
+const vidSec = at => { if (!at) return 1e9; const p = String(at || '').split(':').map(Number); return p.some(isNaN) ? 1e9 : p.reduce((a, b) => a * 60 + b, 0) * (p.length === 1 ? 60 : 1); };
+const vidGames = () => Store.all('game').filter(g => !g.cancelled && g.date <= D.today() && (g.date < D.today() || hasRes(g) || vidOf(g).url)).sort(byDate).reverse();
+// noch zu besprechen: Aufnahme oder Szenen da, aber nicht abgehakt (letzte 4 Wochen)
+const vidOpen = () => vidGames().filter(g => (vidOf(g).url || (vidOf(g).scenes || []).length) && !vidOf(g).done && D.diff(g.date, D.today()) <= 28);
+const vidPatch = (id, part) => { const g = Store.data(id); Store.patch(id, 'game', { video: { ...vidOf(g), ...part } }); };
+function viewVideo(id) {
+  if (id) return viewVideoGame(id);
+  const all = vidGames(), open = vidOpen(), nx = upNext(), club = webUrl((Store.data('setting:video') || {}).club), rest = all.filter(g => !open.some(x => x.id === g.id)), n = UI.vidAll ? 200 : 12;
+  const row = g => { const v = vidOf(g), sc = (v.scenes || []).length, o = outcome(g);
+    return `<div class="li" data-a="open" data-h="#/mehr/video/${encodeURIComponent(g.id)}"><span class="viddot ${v.done ? 'ok' : v.url || sc ? 'da' : ''}">${icon('video')}</span><div class="grow"><div class="t ell">${esc(shortOpp(g.opponent))}${o ? ` <span class="vidres" style="color:${OUT[o].c}">${esc(resText(g))}</span>` : ''}</div>
+      <div class="s">${D.wd(g.date)} ${D.short(g.date)} · ${v.done ? 'besprochen' + (sc ? ` · ${cap(sc, 'Szene', 'Szenen')}` : '') : sc ? cap(sc, 'Szene', 'Szenen') : v.url ? 'Aufnahme da, noch keine Szenen' : 'noch kein Video'}</div></div>${icon('chev', 'chev')}</div>`; };
+  let h = `<div class="row" style="gap:8px;margin:0 0 10px;flex-wrap:wrap">${club ? `<a class="btn sm" href="${esc(club)}" target="_blank" rel="noopener">${icon('link')} Veo öffnen</a>` : ''}${canEdit('setting') ? `<button class="btn sm" data-a="vidClub">${club ? 'Veo-Adresse ändern' : `${icon('link')} Veo-Adresse eintragen`}</button>` : ''}</div>`;
+  if (nx) { const v = vidOf(nx); h += sec('Nächster Gegner') + `<div class="card list"><div class="li" data-a="open" data-h="#/mehr/video/${encodeURIComponent(nx.id)}"><span class="viddot ${v.opp ? 'da' : ''}">${icon('eye')}</span><div class="grow"><div class="t ell">${esc(shortOpp(nx.opponent))}</div><div class="s">${D.wd(nx.date)} ${D.short(nx.date)} · ${v.opp ? 'Gegner-Video ist da' : 'noch kein Gegner-Video'}</div></div>${icon('chev', 'chev')}</div></div>`; }
+  if (open.length) h += sec(`Noch besprechen · ${open.length}`) + `<div class="card list">${open.map(row).join('')}</div>`;
+  h += sec(open.length ? 'Weitere Spiele' : 'Spiele') + `<div class="card list">${rest.slice(0, n).map(row).join('') || '<div class="empty">Noch keine gespielten Spiele.</div>'}</div>`;
+  if (rest.length > n) h += `<button class="btn sm block" data-a="vidMore">Alle ${rest.length} Spiele zeigen</button>`;
+  const sc = all.flatMap(g => (vidOf(g).scenes || []).map(x => x.phase)).filter(Boolean);
+  if (sc.length > 4) { const mx = Math.max(...GP5.map(k => sc.filter(x => x === k).length), 1); h += sec('Szenen nach Spielphase') + `<div class="card">${GP5.map(k => { const c = sc.filter(x => x === k).length; return `<div class="vidbar"><span class="phcode sm" style="--c:${GP[k].c}">${esc(GP[k].s)}</span><i><b style="width:${Math.round(c / mx * 100)}%;background:${GP[k].c}"></b></i><em>${c}</em></div>`; }).join('')}</div>`; }
+  return { title: 'Videoanalyse', back: true, html: h };
+}
+function viewVideoGame(id) {
+  const g = Store.get(id); if (!g) return notFound();
+  const v = vidOf(g), url = webUrl(v.url), opp = webUrl(v.opp), past = g.date <= D.today(), f = UI.vidF || '', a = `data-id="${esc(id)}"`, all = (v.scenes || []).slice().sort((x, y) => vidSec(x.at) - vidSec(y.at)), list = f ? all.filter(x => x.phase === f) : all, o = outcome(g);
+  let h = `<div class="card"><div class="row"><div class="grow"><div style="font-size:19px;font-weight:800">${esc(shortOpp(g.opponent))}</div><div class="small mute">${D.long(g.date)}${g.type ? ' · ' + esc(g.type) : ''}</div></div>${o ? `<b style="font-size:20px;color:${OUT[o].c}">${esc(resText(g))}</b>` : ''}</div>
+    <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">${url ? `<a class="btn sm primary" href="${esc(url)}" target="_blank" rel="noopener">${icon('video')} Aufnahme ansehen</a>` : ''}${opp ? `<a class="btn sm ${url ? '' : 'primary'}" href="${esc(opp)}" target="_blank" rel="noopener">${icon('eye')} Gegner-Video</a>` : ''}<button class="btn sm" data-a="vidLinks" ${a}>${icon('link')} ${url || opp ? 'Links ändern' : past ? 'Veo-Link eintragen' : 'Gegner-Video eintragen'}</button></div></div>`;
+  h += sec(`Szenen · ${all.length}`, `<button class="link" data-a="vidScene" ${a}>+ Szene</button>`);
+  if (all.length > 3) h += chips([['', 'Alle'], ...GP5.filter(k => all.some(x => x.phase === k)).map(k => [k, GP[k].s])], f, 'vidF');
+  h += `<div class="card list">${list.map(x => { const l = webUrl(x.url) || url, K = VKIND[x.kind], P = GP[x.phase], names = (x.players || []).filter(p => Store.items.has(p)).map(playerName);
+    return `<div class="li vidsc">${l ? `<a class="vidat" href="${esc(l)}" target="_blank" rel="noopener" aria-label="Szene öffnen">${icon('video')}${esc(x.at || 'ansehen')}</a>` : `<span class="vidat off">${esc(x.at || '–')}</span>`}<div class="grow" data-a="vidScene" ${a} data-s="${esc(x.id)}"><div class="t">${esc(x.title)}</div><div class="s">${[P ? `<span class="phcode sm" style="--c:${P.c}">${esc(P.s)}</span>` : '', K ? `<b style="color:${K.c}">${K.l}</b>` : '', esc(names.join(', ')), esc(x.note || '')].filter(Boolean).join(' · ')}</div></div>${icon('edit')}</div>`; }).join('') || `<div class="empty">${past ? 'Noch keine Szenen. Beim Anschauen Zeit und Stichwort notieren, das reicht.' : 'Szenen vom Gegner sammeln: Aufbau, Standards, Pressing.'}</div>`}</div>`;
+  if (all.length) h += `<div class="row" style="gap:8px;margin:10px 0;flex-wrap:wrap"><button class="btn sm" data-a="vidTrain" ${a}>${icon('training')} Ins Training ${D.wd(nextTrainingDate())} ${D.short(nextTrainingDate())}</button><button class="btn sm wa" data-a="vidShare" ${a}>${icon('chat')} Als Text schicken</button></div>`;
+  if (past) h += `<button class="alldonebtn ${v.done ? 'on' : ''}" data-a="vidDone" ${a}>${v.done ? '✓ Mit den Jungs besprochen' : 'Besprochen abhaken'}</button>`;
+  h += `<div class="linkrow" data-a="open" data-h="${gameHref(g)}"><span class="grow">Zum Spiel: Kader, Aufgaben, Reflexion</span>${icon('chev', 'chev')}</div>
+    <div class="tiny mute" style="margin:8px 4px">In Veo: Aufnahme öffnen, „Teilen“, Link kopieren. Dort lässt sich auch die Startzeit mitgeben, dann springt der Link direkt zur Szene. Aufnahmen am besten privat lassen und nur Mitglieder einladen, weil Kinder zu sehen sind.</div>`;
+  return { title: past ? 'Videoanalyse' : 'Gegner-Video', back: true, html: h, fab: canEdit('game') ? 'vidSceneNew' : '' };
+}
+function vidSceneForm(gid, sid) {
+  const g = Store.data(gid), old = (vidOf(g).scenes || []).find(x => x.id === sid), pool = ((g.squad || []).length ? g.squad.filter(p => Store.items.has(p)).map(p => Store.get(p)) : players()).slice().sort(byName);
+  openForm({ title: old ? 'Szene' : 'Neue Szene', value: { kind: g.date > D.today() ? 'gegner' : 'besser', phase: '', ...(old || {}) },
+    fields: [[{ k: 'at', l: 'Zeit im Video', ph: '23:40' }, { k: 'title', l: 'Was sieht man?', auto: !old, ph: 'z. B. Pressing zu spät' }],
+      { k: 'phase', l: 'Spielphase', t: 'seg', opts: [...GP5.map(k => [k, GP[k].s]), ['', '–']] }, { k: 'kind', l: 'Art', t: 'seg', opts: Object.entries(VKIND).map(([k, x]) => [k, x.l]) },
+      { k: 'note', l: 'Notiz (optional)', t: 'textarea' }, { k: 'url', l: 'Link direkt zur Szene (optional)', t: 'url', ph: 'aus Veo mit Startzeit' },
+      { k: 'players', l: 'Spieler (optional)', t: 'multi', opts: pool.map(p => ({ v: p.id, l: p.short || p.name, s: p.number ? '#' + p.number : '', inline: true })) }],
+    onSave: async v => { if (!v.title) return toast('Bitte kurz eintragen, was man sieht'); if (v.url && !webUrl(v.url)) return toast('Der Link muss mit https:// beginnen'); v.url = webUrl(v.url);
+      const sc = (vidOf(Store.data(gid)).scenes || []).filter(x => x.id !== (old || {}).id); vidPatch(gid, { scenes: [...sc, { id: old ? old.id : uid('sz'), ...v }] }); await Sheet.close(); render(); },
+    onDelete: old ? async () => { if (!confirmDel('Szene')) return; vidPatch(gid, { scenes: (vidOf(Store.data(gid)).scenes || []).filter(x => x.id !== old.id) }); await Sheet.close(); render(); } : null });
+}
+// Alles, was das Vereinsheim (vereinsheim.html) für rote Zahlen und Tafeln braucht. Nur lesen, nichts speichern.
+function heimDaten() {
+  if (!Store.loaded || (!phases().length && !Store.all('game').length)) return { fertig: false };
+  const t = D.today(), wk = D.week(t), g = upNext(), n = f => { try { return f() || 0; } catch (_) { return 0; } };
+  const tr = weekDays(wk.key).map(d => ({ d, date: D.add(wk.monday, d - 1), dd: ((weekData(wk.key).days || {})[d]) || {} })).filter(x => !x.dd.cancelled && phaseAt(x.date));
+  const zahlen = { anzeige: n(() => todoData().n), brett: n(() => rmDue().length), vitrine: n(() => Store.all('game').filter(needsResult).length), anwesend: n(() => attOpen().length), whiteboard: n(() => tr.filter(x => x.date >= t && !trainingPlanned(x.dd)).length),
+    testspiele: n(() => openSlots().length), regale: n(() => Store.all('material').filter(m => !matOk(m)).length), video: n(() => vidOpen().length), spieltag: g ? n(() => gtDue(g).length) : 0 };
+  const tag = i => { const d = D.add(wk.monday, i), x = Store.all('game').find(y => y.date === d && !y.cancelled); if (x) return x.ha === 'H' ? 'Heimspiel' : x.ha === 'A' ? 'Auswärtsspiel' : 'Spiel'; if (tr.some(y => y.date === d)) return 'Training'; const e = eventsOn(d)[0]; return e ? termTitle(e) : 'frei'; };
+  const woche = Array.from({ length: 7 }, (_, i) => { const w = tag(i); if (/spiel$/i.test(w)) return [[w.toUpperCase(), 'rot']]; const x = tr.find(y => y.d === i + 1); return x ? dayBlocks(x.dd).filter(b => (b.items || []).length || b.text).map(b => [tphOf(b.k).l, { akt: '#ffd166', uebung: '#7fb8e6', spiel: '#8fd19e', abschluss: '#e98a94' }[b.k] || '#c9b6ec']) : []; });
+  const last = Store.all('game').filter(x => !x.cancelled && x.date <= t && parseResult(x.result)).sort(byDate).pop(), pos = p => (POSV.find(P => P.k === p.best) || {}).l || '';
+  return { fertig: true, zahlen, tage: Array.from({ length: 7 }, (_, i) => tag(i)), woche, erinnerungen: rmDue().slice(0, 8).map(x => x.r.title),
+    naechstes: g ? { gegner: shortOpp(g.opponent), kurz: `${D.wd(g.date)} ${D.short(g.date)}`, wann: [`${D.wd(g.date)} ${D.short(g.date)}`, g.kickoff && !g.kickoffU ? g.kickoff + ' Uhr' : '', g.ha === 'H' ? 'Heim' : g.ha === 'A' ? 'Auswärts' : ''].filter(Boolean).join(' · '), aufgaben: gtList(g).filter(x => x.t !== 'post').map(x => [x.l, gtDone(g, x) ? 1 : 0]).sort((a, b) => a[1] - b[1]).slice(0, 6) } : null,
+    letztes: last ? { gegner: shortOpp(last.opponent), stand: String(last.result).replace(/\s*:\s*/, ' : ') } : null,
+    stufen: ['top', 'good', 'okay', 'q'].map(k => players().filter(p => (p.tier || 'q') === k).map(p => [p.number || '', pos(p)])) };
+}
 function viewSettings() {
   const s = setting();
   let h = sec('Saisonphasen (Makro- & Mesozyklen)') + `<div class="card list">${phases().map(p => `<div class="li" data-a="editPhase" data-id="${p.id}"><span class="dot" style="background:${PHC[p.type]}"></span><div class="grow"><div class="t">${esc(phaseName(p))}</div><div class="s">${D.full(p.start)} – ${D.full(p.end)}</div></div>${icon('edit', 'chev')}</div>`).join('')}</div>
@@ -3911,6 +3987,20 @@ const A = {
   exSetF: el => { const k = el.dataset.f, v = el.dataset.v; UI.ex[k] = UI.ex[k] === v ? '' : v; render(); },
   exClear: () => { Object.assign(UI.ex, { tph: '', ph: '', cat: '', diff: '', int: '' }); render(); },
   pwNow: () => { const n = document.getElementById('pw-now'); if (n) n.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
+  vidClub: () => openForm({ title: 'Veo-Adresse', value: { club: (Store.data('setting:video') || {}).club || '' }, fields: [{ k: 'club', l: 'Adresse eurer Veo-Seite', t: 'url', ph: 'https://app.veo.co/…', hint: 'In Veo die eigene Mannschaft öffnen und die Adresse oben aus dem Browser kopieren.' }],
+    onSave: async v => { if (v.club && !webUrl(v.club)) return toast('Der Link muss mit https:// beginnen'); Store.put('setting:video', 'setting', { ...(Store.data('setting:video') || {}), club: webUrl(v.club) }); await Sheet.close(); render(); } }),
+  vidMore: () => { UI.vidAll = true; render(); },
+  vidF: el => { UI.vidF = el.dataset.v; render(); },
+  vidLinks: el => { const id = el.dataset.id, v = vidOf(Store.data(id)); openForm({ title: 'Video-Links', value: { url: v.url || '', opp: v.opp || '' }, fields: [{ k: 'url', l: 'Unsere Aufnahme (Veo)', t: 'url', ph: 'https://app.veo.co/…' }, { k: 'opp', l: 'Video vom Gegner', t: 'url', ph: 'Veo, YouTube …' }],
+    onSave: async x => { if ((x.url && !webUrl(x.url)) || (x.opp && !webUrl(x.opp))) return toast('Der Link muss mit https:// beginnen'); const neu = !v.url && webUrl(x.url), g = Store.data(id); vidPatch(id, { url: webUrl(x.url), opp: webUrl(x.opp) }); if (neu && !(g.checks || {}).video) Store.patch(id, 'game', { checks: { ...(g.checks || {}), video: true } }); await Sheet.close(); toast('Gespeichert'); render(); } }); },
+  vidScene: el => vidSceneForm(el.dataset.id, el.dataset.s),
+  vidSceneNew: () => vidSceneForm(route().parts[1]),
+  vidDone: el => { const v = vidOf(Store.data(el.dataset.id)); vidPatch(el.dataset.id, { done: !v.done }); toast(!v.done ? 'Besprochen ✓' : 'Wieder offen'); render(); },
+  vidTrain: el => { const g = Store.data(el.dataset.id), d = nextTrainingDate(), tr = trainingOn(d); if (!tr) return toast('Kein Training gefunden');
+    const sc = (vidOf(g).scenes || []).slice().sort((a, b) => vidSec(a.at) - vidSec(b.at)), txt = `${shortOpp(g.opponent)}: ` + sc.slice(0, 5).map(x => (x.at ? x.at + ' ' : '') + x.title).join(', '), bl = blocksCopy(tr.key, tr.wd), b = bl.find(x => x.k === 'video');
+    if (b && b.text && b.text !== txt && !confirm('Im Training steht schon eine Videoanalyse. Überschreiben?')) return;
+    if (b) b.text = txt; else bl.unshift({ k: 'video', items: [], text: txt, min: 15 }); saveBlocks(tr.key, tr.wd, bl); toast(`Im Training ${D.wd(d)} ${D.short(d)} eingetragen`); go('#/training/woche/' + tr.key); },
+  vidShare: el => { const g = Store.data(el.dataset.id), v = vidOf(g), sc = (v.scenes || []).slice().sort((a, b) => vidSec(a.at) - vidSec(b.at)); textSheet('Szenen schicken', [`Videoanalyse ${shortOpp(g.opponent)} (${D.short(g.date)})`, '', ...sc.map(x => `${x.at ? x.at + ' ' : ''}${x.title}${x.note ? ' – ' + x.note : ''}${webUrl(x.url) ? '\n' + webUrl(x.url) : ''}`), ...(webUrl(v.url) ? ['', 'Aufnahme: ' + webUrl(v.url)] : [])].join('\n')); },
   rmNew: () => rmForm({}, true),
   rmEdit: el => rmForm(Store.get(el.dataset.id)),
   rmQuick: el => { const q = ($('#rm-q')?.value || '').trim(), w = el.dataset.w, f = RM_QUICK.find(x => x[0] === w);
@@ -3983,6 +4073,7 @@ const A = {
     else q[f] = v;
     Store.put(id, 'slot', q); render();
   },
+  heimOff: () => { try { localStorage.setItem('ca_mode', 'app'); } catch (_) { } window.top.location.href = 'index.html#/heute'; },
   heimOn: () => { try { localStorage.setItem('ca_mode', 'heim'); } catch (_) { } location.href = 'vereinsheim.html'; },
   back: () => { if (NAV.stack.length) { NAV.back = true; go(NAV.stack.pop()); } else go('#/heute'); },
   syncInfo: () => !REMOTE ? toast('Lokaler Testmodus') : syncSheet(),

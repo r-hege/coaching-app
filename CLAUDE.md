@@ -25,7 +25,7 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 | `styles.css` | Gestaltung; spätere Abschnitte („Version 1.x“) überschreiben frühere |
 | `sw.js` | Offline-Zwischenspeicher |
 | `config.js` | Supabase-Adresse und öffentlicher Schlüssel (darf öffentlich sein) |
-| `vereinsheim.*`, `vh/` | Vereinsheim-Modus für den Laptop, bettet die App mit `?embed=1` ein |
+| `vereinsheim.html`, `vh/` | 3D-Vereinsheim für den Laptop (Three.js, `vh/lib/` ist fremd und wird nicht geändert). Bettet die App mit `?embed=1` ein und holt Zahlen und Tafel-Inhalte alle 5 s über `heimDaten()` aus `app.js` (nur lesen). `vh/js/app.js` = Ablauf und Licht, `haus.js`/`moebel.js`/`gelaende.js` = Bau, `daten.js` = Gegenstände und ihre App-Seiten: wird eine Seite in der App umbenannt, dort anpassen |
 | `vendor/` | fremde Bibliotheken, nicht ändern |
 | `tests/` | `smoke.py` (Klick-Test), `funktionen.py` (ganze Abläufe durchklicken, mit Bildern), `bump.py` (Versionsnummern), `run.mjs` (Datensicherheit, siehe `tests/README.md`) |
 
