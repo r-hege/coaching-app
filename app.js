@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '3.2.2';
+const VERSION = '3.2.3';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -322,14 +322,16 @@ const Store = {
   // Wem gehören die Daten? Maßgeblich ist team_access; gibt es die Tabelle nicht, entscheiden die sichtbaren Zeilen.
   async findIdent(rows) {
     const me = this.user.id, foreign = [...new Set(rows.map(r => r.user_id).filter(u => u && u !== me))];
-    const { data, error, status } = await this.sb.from('team_access').select('owner').eq('member', me);
+    const { data, error, status } = await this.sb.from('team_access').select('*').eq('member', me);
     let owners = foreign;
     if (!error) owners = [...new Set([...(data || []).map(r => r.owner).filter(o => o !== me), ...foreign])];
     else if (!(status === 404 || ['42P01', 'PGRST205'].includes(error.code)) && !(error.code === '42501' && status !== 401 && rows.length)) throw error;
     // „gar nichts sichtbar“ zählt nur, wenn der Server die Anmeldung ausdrücklich bestätigt
     if (!rows.length && !owners.length) { const u = await this.sb.auth.getUser(); if (u.error || u.data?.user?.id !== me) throw u.error || new Error('Anmeldung nicht bestätigt'); }
     const owner = owners.includes(this.owner) ? this.owner : owners[0] || null;
-    return { owner, role: owner ? 'viewer' : 'owner' };
+    // Zugang mit role = 'full' (Spalte in team_access) arbeitet wie der Trainer, aber mit den Daten des Eigentümers
+    const full = !error && (data || []).some(r => r.owner === owner && r.role === 'full');
+    return { owner, role: owner && !full ? 'viewer' : 'owner' };
   },
   async fetchAll() {
     if (!REMOTE) return true;
