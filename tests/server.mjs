@@ -1,7 +1,7 @@
 // Test-Server: liefert die App aus (config.js wird nur in der Auslieferung ersetzt, nie in der Datei) und
 // spielt die Datenbank-Schnittstelle nach. Dahinter läuft ein echtes Postgres (PGlite, im Arbeitsspeicher)
 // mit den Tabellen und Zugriffsregeln (RLS) aus der Einrichtungsdoku. Keine Verbindung nach außen.
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '@electric-sql/pglite'; import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import http from 'http'; import fs from 'fs'; import path from 'path';
 export const T = '00000000-0000-4000-8000-000000000001', C = '00000000-0000-4000-8000-000000000002';
 const KINDS = `('slot','club','week','exercise','athletic','athsession','topic','game','lvday')`;
@@ -29,8 +29,12 @@ grant select, insert, update, delete on public.items to authenticated; grant sel
 -- strenger Fall: ohne Anmeldung kommt eine leere Liste, kein Fehler
 grant select, insert, update, delete on public.items to anon; grant select on public.team_access to anon;
 insert into public.team_access values ('${T}', '${C}');`;
+// SQL der Spieler-Seite, genau so wie es der Trainer aus der App kopiert
+export const spielerSql = root => { const s = fs.readFileSync(path.join(root, 'module/spieler.js'), 'utf8'), a = s.indexOf('const SP_SQL = `') + 16; return s.slice(a, s.indexOf('`;', a)); };
 export async function start(root) {
-  const pg = new PGlite(); await pg.exec(SQL);
+  const pg = new PGlite({ extensions: { pgcrypto } }); await pg.exec(SQL);
+  // wie bei Supabase: neue Funktionen in public darf zunächst jeder aufrufen – das SQL muss es selbst wieder entziehen
+  await pg.exec('alter default privileges in schema public grant execute on functions to anon, authenticated; alter default privileges in schema public grant all on tables to anon, authenticated;');
   const S = { pg, root, offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, onWrite: null, log: [],
     async reset(rows = []) { Object.assign(S, { offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, onWrite: null, log: [] }); await pg.exec('delete from public.items');
       for (const r of rows) await pg.query('insert into public.items (user_id,id,kind,data) values ($1,$2,$3,$4)', [r.user || T, r.id, r.kind, r.data]); },
@@ -55,6 +59,12 @@ export async function start(root) {
       if (p === '/rest/v1/team_access') {
         if (S.noAccessTable) return send(404, { code: 'PGRST205', message: 'Could not find the table' });
         return send(200, (await as(user, tx => tx.query('select owner from public.team_access where member=$1', [sp.get('member').slice(3)]))).rows);
+      }
+      if (p.startsWith('/rest/v1/rpc/')) { // Funktionen mit benannten Angaben, wie PostgREST
+        const fn = p.slice(13), a = JSON.parse(body || '{}'), k = Object.keys(a), f = (await pg.query(`select proargnames n, (select array_agg(format_type(x, null) order by o) from unnest(proargtypes::oid[]) with ordinality u(x, o)) t from pg_proc where pronamespace = 'public'::regnamespace and proname = $1`, [fn])).rows[0];
+        if (!f || k.some(x => !f.n.includes(x))) return send(404, { code: 'PGRST202', message: 'Could not find the function ' + fn });
+        S.log.push({ op: 'rpc', fn, user });
+        const r = await as(user, tx => tx.query(`select public.${fn}(${k.map((x, i) => `${x} => $${i + 1}::${f.t[f.n.indexOf(x)]}`).join(', ')}) r`, k.map(x => a[x] !== null && typeof a[x] === 'object' ? JSON.stringify(a[x]) : a[x]))); return send(200, r.rows[0].r);
       }
       if (p !== '/rest/v1/items') return send(404, { message: 'nicht nachgebildet' });
       const args = [], w = []; for (const [k, v] of sp) { if (!['user_id', 'id', 'kind', 'updated_at'].includes(k)) continue;

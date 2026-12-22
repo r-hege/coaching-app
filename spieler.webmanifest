@@ -1,0 +1,13 @@
+{
+  "name": "Mein Team",
+  "short_name": "Mein Team",
+  "start_url": "spieler.html",
+  "scope": "spieler.html",
+  "display": "standalone",
+  "background_color": "#f5f4f9",
+  "theme_color": "#3b2b86",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

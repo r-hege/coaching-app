@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '4.0';
+const VERSION = '4.1';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -519,7 +519,7 @@ function render() {
   if (!$('#sheet').hidden && Sheet.kind === 'tday' && UI.tday) dayPopup(UI.tday.key, UI.tday.d);
   Sync.show();
   if (Live.open) Live.draw();
-  Kal.soon();
+  Kal.soon(); Sp.soon();
   // Während eines Spiels hat der Live-Modus Vorrang, sonst fragt die App nach dem Training (jedes Training nur einmal pro App-Start)
   if (!Live.auto()) attAsk();
 }
@@ -868,7 +868,7 @@ const attLine = dd => { if (!dd.att) return ''; const st = (dd.best || []).filte
   return `${n} im Training${ab.length ? ' · gefehlt: ' + ab.map(playerName).join(', ') : ' · alle da'}${+dd.guests ? ` · ${cap(+dd.guests, 'Gast', 'Gäste')}` : ''}${st.length ? ' · stark: ' + st.map(playerName).join(', ') : ''}`; };
 function attSheet(key, wd) {
   const date = D.add(D.fromKey(key), wd - 1), dd = ((weekData(key).days || {})[wd]) || {}, ps = players();
-  if (!UI.att || UI.att.k !== key + wd) UI.att = { k: key + wd, key, wd, step: dd.att ? ((dd.absent || []).length ? 'who' : 'all') : '', absent: new Set(dd.absent || []), guests: +dd.guests || 0, rating: dd.rating || 0, best: [...(dd.best || [])], push: [...(dd.push || [])], mark: 'best' };
+  if (!UI.att || UI.att.k !== key + wd) UI.att = { k: key + wd, key, wd, step: dd.att ? ((dd.absent || []).length ? 'who' : 'all') : spAb(spTid(date)).length ? 'who' : '', absent: new Set(dd.att ? dd.absent || [] : spAb(spTid(date))), guests: +dd.guests || 0, rating: dd.rating || 0, best: [...(dd.best || [])], push: [...(dd.push || [])], mark: 'best' };
   const A = UI.att, n = ps.length - [...A.absent].filter(id => ps.some(p => p.id === id)).length + A.guests;
   let b = `<div class="att-top"><b>${WD[wd]}, ${D.short(date)}</b><span>${esc(relDay(date))}${trainTime(key, wd) ? ' · ' + esc(trainTime(key, wd)) + ' Uhr' : ''}</span></div>
     <div class="att-q">Waren alle ${ps.length} Spieler da?</div>
@@ -1048,7 +1048,7 @@ function todoSheet() {
 function viewHeute() {
   if (!phases().length && !Store.all('game').length) return { title: 'Kabine', html: emptyState() };
   const t = D.today();
-  let h = liveTile() + weekCal(t) + todoBig() + countdownTile(t);
+  let h = liveTile() + spSignale() + weekCal(t) + todoBig() + countdownTile(t);
   const ag = agenda(t);
   if (ag) h += sec('Als Nächstes') + ag;
 
@@ -1255,9 +1255,9 @@ function viewWeek(key) {
   if (X.tr && X.dd.cancelled) { any = true; h += `<div class="card dcard f" data-a="tdayOpen" data-week="${key}" data-day="${X.d}"><div class="dc-h"><div class="grow"><small>${wdn}</small><b>Training abgesagt</b></div></div></div>`; }
   else if (X.tr) { any = true; const dd = X.dd, pl = trainingPlanned(dd), tf = tFocus(dd), min = dayBlocks(dd).reduce((q, b) => q + blockMin(b), 0), bl = dayBlocks(dd).filter(b => (b.items || []).length || (b.k === 'video' && b.text));
     h += `<div class="card dcard" data-a="tdayOpen" data-week="${key}" data-day="${X.d}"><div class="dc-h"><div class="grow"><small>${wdn}</small><b>Training</b></div><span class="tm">${esc(trainTime(key, X.d))}</span></div>
-      <div class="dc-b"><div class="kp3" style="--kc:#48c4ae"><div><small>Thema</small><b>${esc(tf[0] || '–')}</b></div><div><small>Spieler</small><b>${dayPlayers(dd)}</b></div><div><small>Minuten</small><b>${min}<i>/ ${trainingDur(dd)}</i></b></div></div>
+      <div class="dc-b"><div class="kp3" style="--kc:#48c4ae"><div><small>Thema</small><b>${esc(tf[0] || '–')}</b></div><div><small>Spieler</small><b>${dayPlayers(dd)}${spZu(spTid(X.date)) !== '' ? `<i>${spZu(spTid(X.date))}</i>` : ''}</b></div><div><small>Minuten</small><b>${min}<i>/ ${trainingDur(dd)}</i></b></div></div>
       ${pl ? `<div class="tflow">${bl.map(b => `<i style="flex:${blockMin(b) || 10};--bc:${tphOf(b.k).c}"></i>`).join('')}</div>${bl.flatMap(b => b.k === 'video' ? [{ n: b.text, b, m: b.min }] : b.items.map(it2 => { const q = Store.get(it2.id); return q ? { n: b.k === 'ath' ? q.name : exName(q), b, m: it2.min } : null; }).filter(Boolean)).map(r => `<div class="tfr" style="--bc:${tphOf(r.b.k).c}"><i></i><div class="grow"><b class="ell">${esc(r.n)}</b><small>${esc(tphOf(r.b.k).l)}${r.b.who ? ' · ' + [r.b.who, ...(r.b.co || [])].map(firstName).map(esc).join(' + ') : ''}</small></div>${r.m ? `<em>${esc(r.m)} Min</em>` : ''}</div>`).join('')}` : ''}
-      <div class="two2 one"><button class="btn" data-a="tdayOpen" data-week="${key}" data-day="${X.d}">${pl ? 'Bearbeiten' : 'Planen'}</button></div></div></div>`; }
+      <div class="two2 ${spConfBtn(key, X.d, dd, X.date) ? '' : 'one'}"><button class="btn" data-a="tdayOpen" data-week="${key}" data-day="${X.d}">${pl ? 'Bearbeiten' : 'Planen'}</button>${spConfBtn(key, X.d, dd, X.date)}</div></div></div>`; }
   for (const e of X.ev) { any = true; const T = termOf(e);
     h += `<div class="card dcard e" style="--tc:${T.c}" data-a="termEdit" data-week="${key}" data-id="${esc(e.id)}"><div class="dc-h"><div class="grow"><small>${wdn}${T.l !== termTitle(e) ? ' · ' + esc(T.l) : ''}</small><b>${esc(termTitle(e))}</b></div><span class="tm">${esc(e.time || '')}</span></div>${e.note ? `<div class="dc-b">${esc(e.note)}</div>` : ''}</div>`; }
   if (!any) h += `<div class="card dcard f" style="cursor:default"><div class="dc-h"><div class="grow"><small>${wdn}</small><b>Frei</b></div></div></div>`;
@@ -2279,7 +2279,7 @@ function trainTile(key, d, dd, date) {
     return `<button class="ttile rated" data-a="tdayOpen" data-week="${key}" data-day="${d}">${head}<div class="tt-rate"><b>${dd.rating}</b><span>/5 · ${esc(RATE[dd.rating]?.l || '')}</span></div><div class="tt-ex">${nm.map(esc).join(' <i>·</i> ') || '<span class="mute">keine Übungen eingetragen</span>'}</div></button>`; }
   const st = planState(dd), tf = tFocus(dd), bl = dayBlocks(dd);
   return `<button class="ttile ${st}" data-a="tdayOpen" data-week="${key}" data-day="${d}">${head}
-    <div class="tt-meta"><span class="tt-st ${st}">${PLANL[st]}</span><span>${dayPlayers(dd)} Spieler</span>${gs.length ? `<span>Spiel: ${esc(shortOpp(gs[0].opponent))}</span>` : ''}</div>
+    <div class="tt-meta"><span class="tt-st ${st}">${PLANL[st]}</span><span>${dayPlayers(dd)} Spieler${spZu(spTid(date)) !== '' ? ` <i class="spzu">${spZu(spTid(date))}</i>` : ''}</span>${spOn() && spConfState(dd, date) === 'ok' ? '<span>✓ bestätigt</span>' : ''}${gs.length ? `<span>Spiel: ${esc(shortOpp(gs[0].opponent))}</span>` : ''}</div>
     ${tf.length ? `<div class="tt-foc">${esc(tf.join(' · '))}</div>` : ''}
     <div class="tt-bl">${bl.map(b => { const n = (b.items || []).length, who = [b.who, ...(b.co || [])].filter(Boolean).map(firstName);
       return `<div class="tt-r ${n || (b.k === 'video' && b.text) ? '' : 'nada'}" style="--bc:${tphOf(b.k).c}"><span>${esc(tphOf(b.k).l)}</span><em>${b.k === 'video' ? (b.text ? '✓' : '–') : n ? (blockMin(b) ? blockMin(b) + '′' : n + ' Üb.') : '–'}</em><small>${who.length ? esc(who.join(' + ')) : ''}</small></div>`; }).join('')}</div>
@@ -2313,12 +2313,13 @@ function dayPopup(key, d) {
   if (dd.cancelled) b = `<div class="cxinfo">Dieses Training ist abgesagt.</div><button class="btn" style="width:100%" data-a="trCancel" data-week="${key}" data-day="${d}">Doch stattfinden lassen</button>`;
   else {
     const tops = (dd.topics || []).map(id => Store.get(id)).filter(Boolean), games = gamesBetween(date, date);
-    b = `<div class="pop-top"><span class="grow" style="font-weight:750">Spieler</span><div class="stepper smini dayn"><button data-a="dayN" data-week="${key}" data-day="${d}" data-d="-1" aria-label="Weniger Spieler">−</button><b>${dayPlayers(dd)}</b><button data-a="dayN" data-week="${key}" data-day="${d}" data-d="1" aria-label="Mehr Spieler">+</button></div></div>
+    b = `<div class="pop-top"><span class="grow" style="font-weight:750">Spieler${spZu(spTid(date)) !== '' ? ` <span class="mute" style="font-weight:650">${spZu(spTid(date))}</span>` : ''}</span><div class="stepper smini dayn"><button data-a="dayN" data-week="${key}" data-day="${d}" data-d="-1" aria-label="Weniger Spieler">−</button><b>${dayPlayers(dd)}</b><button data-a="dayN" data-week="${key}" data-day="${d}" data-d="1" aria-label="Mehr Spieler">+</button></div></div>
       ${games.map(g => `<div class="gamelink" data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}">${icon('spiele', 'mini')} Spiel: <b>${esc(g.opponent)}</b>${g.kickoff ? ' · ' + esc(g.kickoff) : ''}${icon('chev', 'chev')}</div>`).join('')}
       <div class="sub"><span class="grow">Trainingsschwerpunkt</span><button class="link" data-a="pickDay" data-what="topics" data-week="${key}" data-day="${d}">+ wählen</button></div>
       <div>${tops.map(t => `<button class="topicchip" data-a="topicOpen" data-id="${esc(t.id)}">${esc(t.title)}${topicCues(t).length ? '<i class="hc">3</i>' : ''}</button>`).join('')}${dd.fun ? `<span class="topicchip">Spaß</span>` : ''}${tops.length || dd.fun ? '' : '<span class="tiny mute">Mannschafts-, Gruppen-, Individualtaktik, Technik oder Spaß</span>'}</div>
       <div class="sub"><span class="grow">Ablauf</span></div>${dayPlan(key, d, dd)}
       <div class="f" style="margin:10px 0 0"><textarea data-a="dayNote" data-week="${key}" data-day="${d}" placeholder="Notiz zum Training…" style="min-height:52px">${esc(dd.note || '')}</textarea></div>
+      ${spConfBtn(key, d, dd, date, 'block')}
       ${date <= D.today() ? rateRow(key, d, dd) : ''}
       ${isX ? `<button class="link sm" data-a="xDayDel" data-week="${key}" data-day="${d}" style="margin-top:8px">Zusatztraining entfernen</button>` : ''}`;
   }
@@ -3362,7 +3363,7 @@ function devPlayerView(pid, tab) {
   const dp = devP(pid), pk = periodKey(), sug = devSuggest(pid), bau = devBau(pid), f = bau.map(x => x.k), vs = devVs(pid);
   const tabs = `<div class="seg ptabs">${[['entw', 'Entwicklung'], ['training', 'Training'], ['einsatz', 'Einsatz']].map(([v, l]) => `<button class="${tab === v ? 'on' : ''}" data-a="pTab" data-id="${esc(pid)}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const top = `<div class="pcardx" style="--tc:${tierOf(p.tier).c}"><span class="no">${esc(p.number || '–')}</span><div class="grow"><div class="f">${esc(GROUPL[pgroup(p)] || '')}${p.stp ? ' · Stützpunkt' : ''}${playerFacts(p) ? ' · ' + esc(playerFacts(p)) : ''}</div>${stammChips(p)}</div>${vs ? `<div class="av"><b>${vs.a.toFixed(1).replace('.', ',')}</b><small>${vs.l}</small></div>` : ''}<button class="iconbtn" data-a="editPlayerFromDev" data-id="${esc(pid)}" aria-label="Spieler bearbeiten">${icon('edit')}</button></div>` + tabs;
-  if (tab === 'training') return Sheet.open(p.short || p.name, top + `<div class="dvp">${trainPlayer(pid)}</div>`);
+  if (tab === 'training') return Sheet.open(p.short || p.name, top + `<div class="dvp">${trainPlayer(pid)}${spProfil(pid)}</div>`);
   if (tab === 'einsatz') return Sheet.open(p.short || p.name, top + `<div class="dvp">${einsatzPlayer(pid)}</div>`);
   let b = `<div class="dvp">`;
   if (!dp) b += `<div class="mute small" style="margin-bottom:10px">Noch keine Start-Einstufung für ${esc(p.short || p.name)}.</div>`;
@@ -3583,6 +3584,7 @@ function viewMehr(parts) {
   if (sub === 'scouting') return viewScouting();
   if (sub === 'einstellungen') return viewSettings();
   if (sub === 'kalender') return viewKalender();
+  if (sub === 'spieler') return viewSpieler(parts);
   if (sub === 'spieltag') return viewSpieltag();
   if (sub === 'einrichtung') return viewSetup();
   const html = `${menuView()}
@@ -4052,7 +4054,7 @@ const A = {
   pickSquad: el => {
     const g = Store.get(el.dataset.id), max = setting().squadMax || 17;
     openForm({
-      title: 'Spieltagskader', value: { sq: g.squad || [] }, saveLabel: 'Übernehmen',
+      title: 'Spieltagskader', top: spAb(spGid(g)).length ? `<div class="warnbox">Abgesagt: ${spAb(spGid(g)).map(id => esc(playerName(id))).join(', ')}</div>` : '', value: { sq: g.squad || [] }, saveLabel: 'Übernehmen',
       fields: [{ k: 'sq', t: 'multi', max, opts: players().sort((a, b) => tierIdx(a) - tierIdx(b) || byName(a, b)).map(p => ({ v: p.id, l: p.name, s: posChips(p, 5), inline: true, dot: tierOf(p.tier).c, g: tierOf(p.tier).l, r: p.number ? `<span class="tiny mute">#${esc(p.number)}</span>` : '' })) }],
       onSave: async v => { Store.patch(g.id, 'game', { squad: v.sq, start11: (g.start11 || []).filter(x => v.sq.includes(x)) }); await Sheet.close(); render(); },
     });

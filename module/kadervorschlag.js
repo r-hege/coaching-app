@@ -135,7 +135,7 @@ function kvSheet() {
     `<button class="btn" data-a="kvReset" ${Object.keys(K.pins).length ? '' : 'disabled'}>Tausch zurück</button><button class="btn primary" data-a="kvTake">Übernehmen</button>`);
 }
 Object.assign(window.AX, {
-  kvOpen: async el => { const g = Store.get(el.dataset.id); if (!g) return; await Modal.close(); if (players().length < 11) return toast('Dafür braucht es mindestens 11 Spieler im Kader'); const pf = (g.prep || {}).formation; UI.kv = { gid: g.id, mode: kvDefault(g), form: KV_FORM[pf] ? pf : 'auto', out: new Set((g.out || []).filter(id => Store.items.has(id))), pins: {}, pick: null }; kvSheet(); },
+  kvOpen: async el => { const g = Store.get(el.dataset.id); if (!g) return; await Modal.close(); if (players().length < 11) return toast('Dafür braucht es mindestens 11 Spieler im Kader'); const pf = (g.prep || {}).formation; UI.kv = { gid: g.id, mode: kvDefault(g), form: KV_FORM[pf] ? pf : 'auto', out: new Set([...(g.out || []), ...spAb(spGid(g))].filter(id => Store.items.has(id))), pins: {}, pick: null }; kvSheet(); },
   kvMode: el => { Object.assign(UI.kv, { mode: el.dataset.v, pins: {}, pick: null, lock: '' }); kvSheet(); },
   kvForm: el => { Object.assign(UI.kv, { form: el.dataset.v, pins: {}, pick: null, lock: '' }); kvSheet(); },
   kvOutOpen: () => { UI.kv.outOpen = !UI.kv.outOpen; kvSheet(); },

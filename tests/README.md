@@ -13,6 +13,7 @@ Datenbank-Schnittstelle nach, dahinter ein Postgres im Arbeitsspeicher mit den Z
 - Anderer Stand der App: `node run.mjs /pfad/zur/kopie`
 - Update von einer älteren Version (Test 16): `ALT=/pfad/zur/alten/kopie npm test`
 - Zugriffsregeln der Kalender-Ablage: `node kalender-sql.mjs`
+- Spieler-Seite (Zugriffsregeln mit erfundenen Konten, dann beide Seiten im Browser): `node spieler.mjs`
 - Namensprüfung: `TESTNAMEN="Name1,Name2" npm test` (Namen nie in Dateien eintragen)
 
 Tests 11–15b gehören zu den Korrekturen aus Prüfbericht 01A (Importkonflikte, Sicherung ohne Team, zwei Fenster,

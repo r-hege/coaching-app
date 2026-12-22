@@ -51,7 +51,7 @@ PAGES = ['heute', 'saison', 'saison/woche', 'saison/spiele', 'saison/spiele/test
          'training', 'training/periodisierung', 'training/uebungen', 'mehr', 'mehr/erinnerungen', 'mehr/team',
          'mehr/team/aufgaben', 'mehr/team/themen', 'mehr/lexikon', 'mehr/athletik', 'mehr/ziele', 'mehr/ziele/entw',
          'mehr/ziele/ideen', 'mehr/taktik', 'mehr/kontakte', 'mehr/vereine', 'mehr/material', 'mehr/scouting', 'mehr/einstellungen',
-         'mehr/kalender', 'mehr/spieltag', 'mehr/einrichtung']
+         'mehr/kalender', 'mehr/spieltag', 'mehr/einrichtung', 'mehr/spieler', 'mehr/spieler/absagen', 'mehr/spieler/zugaenge']
 
 
 class Quiet(SimpleHTTPRequestHandler):

@@ -20,7 +20,8 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 | Datei | Inhalt |
 |---|---|
 | `app.js` | die ganze App (über 4.000 Zeilen) |
-| `module/` | große Bereiche neben `app.js`: `live.js` (Live-Modus), `kadervorschlag.js`, `training.js` (Reiter Training, Coaching-Karten, Übungs-Import), `kalender.js` (Abo und .ics), `spieltag.js` (Spieltags-Aufgaben, Gegner-Karte, Startelf ↔ Tafel), `team.js` (Meeting-Protokoll), `werkzeuge.js` (Suche, Menü, Feiertage, Einrichtung) |
+| `module/` | große Bereiche neben `app.js`: `live.js` (Live-Modus), `kadervorschlag.js`, `training.js` (Reiter Training, Coaching-Karten, Übungs-Import), `kalender.js` (Abo und .ics), `spieltag.js` (Spieltags-Aufgaben, Gegner-Karte, Startelf ↔ Tafel), `team.js` (Meeting-Protokoll), `werkzeuge.js` (Suche, Menü, Feiertage, Einrichtung), `spieler.js` (Spieler-Seite: SQL, Antworten, Absagen, Zugänge) |
+| `spieler.html/.js/.css` | eigene kleine Seite für die Spieler mit eigenem Login; lädt nichts aus der Trainer-App |
 | `styles.css` | Gestaltung; spätere Abschnitte („Version 1.x“) überschreiben frühere |
 | `sw.js` | Offline-Zwischenspeicher |
 | `config.js` | Supabase-Adresse und öffentlicher Schlüssel (darf öffentlich sein) |
@@ -48,6 +49,13 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 - `ROLE` ist `owner` (Trainer) oder `viewer` (Co-Trainer). Der Co-Trainer sieht alles, darf aber nur die Arten in `VIEW_EDIT` ändern und nichts löschen. Neue Datenarten sind für ihn gesperrt, bis sie dort stehen.
 - Die Sperre in der App ist nur Bedienung. Echten Schutz geben allein die Zeilen-Regeln (RLS) in Supabase; bei neuen Rechten beides anpassen.
 - Teams `u14` (ohne Präfix) und `herren` (Präfix `herren|`) haben getrennte Daten.
+
+## Spieler-Seite
+
+- Zugänge, Absagen und Antworten liegen im Datenbank-Bereich `spieler`, nie in `items`. Zugriff nur über die Funktionen in `SP_SQL` (`module/spieler.js`): `sp_…` für Spieler (prüfen den Anmelde-Schlüssel), `spt_…` fürs Trainerteam (prüfen `auth.uid()`). Spieler nie in `team_access` eintragen.
+- Was Spieler sehen, stellt nur `spTermine()` zusammen. Nie Notizen, Meetings, Einstufungen, Kader oder Einsatzzeiten hineinnehmen. Übungen nur aus der bestätigten Kopie `week.days[d].conf`.
+- Antworten zählen nie für Kader, Startelf oder Kadervorschlag; Absagen dürfen dort „fällt aus“ vorbelegen. Keine Ranglisten.
+- Wird `SP_SQL` geändert, muss der Trainer das SQL noch einmal in Supabase ausführen: dazu in der App sagen, dass ein Schritt fehlt.
 
 ## Begriffe
 
