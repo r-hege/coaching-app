@@ -12,29 +12,34 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 - Texte aus Daten im HTML immer mit `esc()` ausgeben.
 - Ganz neue Bereiche kommen zuerst unter das Wappen (`viewMehr`).
 - Handy zuerst (390 px breit), nichts darf seitlich überstehen.
+- Jede neue Ansicht auch im Dunkelmodus prüfen: `python3 tests/funktionen.py <Bilderordner> --dunkel --kontrast`.
+- In die Kalender-Datei kommen nie Spielernamen (sie liegt hinter einer geheimen, aber offenen Adresse).
 
 ## Dateien
 
 | Datei | Inhalt |
 |---|---|
 | `app.js` | die ganze App (über 4.000 Zeilen) |
+| `module/` | große Bereiche neben `app.js`: `live.js` (Live-Modus), `kadervorschlag.js`, `training.js` (Reiter Training, Coaching-Karten, Übungs-Import), `kalender.js` (Abo und .ics), `spieltag.js` (Spieltags-Aufgaben, Gegner-Karte, Startelf ↔ Tafel), `team.js` (Meeting-Protokoll), `werkzeuge.js` (Suche, Menü, Feiertage, Einrichtung) |
 | `styles.css` | Gestaltung; spätere Abschnitte („Version 1.x“) überschreiben frühere |
 | `sw.js` | Offline-Zwischenspeicher |
 | `config.js` | Supabase-Adresse und öffentlicher Schlüssel (darf öffentlich sein) |
 | `vereinsheim.*`, `vh/` | Vereinsheim-Modus für den Laptop, bettet die App mit `?embed=1` ein |
 | `vendor/` | fremde Bibliotheken, nicht ändern |
-| `tests/` | `smoke.py` (Klick-Test), `bump.py` (Versionsnummern), `run.mjs` (Datensicherheit, siehe `tests/README.md`) |
+| `tests/` | `smoke.py` (Klick-Test), `funktionen.py` (ganze Abläufe durchklicken, mit Bildern), `bump.py` (Versionsnummern), `run.mjs` (Datensicherheit, siehe `tests/README.md`) |
 
 `app.js` nie ganz lesen. Abschnitte finden mit `grep -n '^// ─' app.js`, Seiten mit `grep -n '^function view' app.js`, dann nur den passenden Bereich öffnen.
 
 ## Aufbau von app.js
 
 - **Daten:** `Store.all(kind)`, `Store.get(id)`, `Store.put(id, kind, data)`, `Store.remove(id)`. Alles liegt in einer Supabase-Tabelle `items` (id, kind, data) und lokal für offline. Bilder liegen im Storage-Bucket `uebungen`.
-- **Wichtige Arten (`kind`):** player, game, week, phase, ptask, exercise, athletic, topic, club, contact, slot, goal, devp/devc (Entwicklung), staff, material, reminder, setting.
+- **Wichtige Arten (`kind`):** player, game, week, phase, ptask, exercise, athletic, topic, club, contact, slot, goal, devp/devc (Entwicklung), staff, material, reminder, mtask (Beschluss aus dem Meeting), setting.
+- **Felder am Spiel:** `live`/`tl`/`subs` (Live-Modus), `subplan` (Wechselplan), `out` (fällt aus), `xtra` (eigene Aufgaben). **Einstellungen:** `setting:gtasks`, `setting:menu`, `setting:kalender`, `setting:setup`.
 - **Wochen:** Schlüssel `week:2026-W52`, Tage 1 (Mo) bis 7 (So). Datumsfunktionen in `D`.
 - **Seiten:** `VIEWS` ordnet die Adresse (`#/kader/feld`) einer `view…`-Funktion zu; sie gibt `{ title, html, back, fab }` zurück. `render()` zeichnet neu.
 - **Knöpfe:** `data-a="name"` ruft `A.name(el)` auf.
-- **Fenster:** `openForm()` für Formulare, `Sheet` von unten, `Modal` mittig.
+- **Fenster:** `openForm()` für Formulare und `Sheet` sind mittige Pop-ups mit X; nichts fährt von unten herein. `Modal` = „Zu erledigen“, `Live` = Vollbild im Spiel. Die Zurück-Taste läuft über einen einzigen `popstate`-Handler, keinen zweiten anlegen.
+- **Module:** `module/*.js` laden vor `app.js` und teilen sich dessen Namen. Knöpfe tragen sie in `window.AX` ein, `app.js` übernimmt sie in `A`. Neue Datei: in `index.html` und `sw.js` eintragen. Beim Laden selbst noch nichts aus `app.js` benutzen, nur innerhalb von Funktionen.
 - **Einmalige Umstellungen:** `migrate…`/`seed…` merken sich in `setting:migr…`, dass sie gelaufen sind. Bestehende Daten nie ohne Rückfrage löschen oder umbenennen. Startdaten nur mit `Store.seed()` anlegen, nie mit `Store.put()`; beides läuft nur über `migrateAll()`, also erst nach vollständigem Laden.
 - **Speichern/Laden/Import geändert?** Dann zusätzlich `tests/run.mjs` ausführen; alle Tests müssen bestehen.
 
