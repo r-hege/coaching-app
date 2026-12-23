@@ -24,7 +24,7 @@ function platzView(key, d) {
   clearInterval(Pz.t); Pz.t = setInterval(pzTick, 500); if (S.since) Pz.wach(true);
   let h = `<div class="pz" style="--bc:${T.c}"><div class="pzbar">${st.map((q, i) => `<button class="${i < S.i ? 'done' : i === S.i ? 'now' : ''}" style="flex:${q.min || 10};--c:${tphOf(q.b.k).c}" data-a="pzTo" data-i="${i}" aria-label="${esc(tphOf(q.b.k).l)}: ${esc(q.n)}"></button>`).join('')}</div>
     <div class="pzclock ${S.since ? 'run' : ''}"><small>${esc(T.l)} · ${S.i + 1} von ${st.length}</small><b id="pz-t">${pzFmt(x.min * 60000 - Pz.ms())}</b><div class="pzctl"><button data-a="pzStep" data-d="-1" ${S.i ? '' : 'disabled'} aria-label="Zurück">${icon('left')}</button><button class="go" data-a="pzPlay" aria-label="${S.since ? 'Anhalten' : 'Starten'}">${icon(S.since ? 'pause' : 'play')}</button><button data-a="pzStep" data-d="1" ${nx ? '' : 'disabled'} aria-label="Weiter">${icon('right')}</button></div><button class="pzplus" data-a="pzPlus">+ 2 Min</button></div>
-    <div class="seg">${[['ueb', 'Übung'], ['leute', `Spieler · ${players().length - S.ab.length}`]].map(([v, l]) => `<button class="${tab === v ? 'on' : ''}" data-a="pzTab" data-v="${v}">${l}</button>`).join('')}</div>`;
+    ${brLeiste(S)}<div class="seg">${[['ueb', 'Übung'], ['leute', `Spieler · ${players().length - S.ab.length}`]].map(([v, l]) => `<button class="${tab === v ? 'on' : ''}" data-a="pzTab" data-v="${v}">${l}</button>`).join('')}</div>`;
   if (tab === 'ueb') {
     const li = t => `<ul class="exul">${exLines(t).map(q => `<li>${esc(q)}</li>`).join('')}</ul>`;
     h += `${dd.prinz && pzFind('', dd.prinz) ? `<div class="pzruf">${pzZeile(pzFind('', dd.prinz))}</div>` : ''}<h2 class="pzn">${esc(x.n)}</h2>${im ? `<div class="pzpic">${Img.tag(im.p, '', 'Übungsbild')}</div>` : g ? gfSvg(g) : ''}
@@ -43,18 +43,19 @@ function platzView(key, d) {
 function pzTick() {
   const el = $('#pz-t'), S = Pz.s; if (!el || !S) { clearInterval(Pz.t); Pz.wach(false); return; }
   const [k, d] = S.k.split('|'), x = pzSteps(((weekData(k).days || {})[d]) || {})[S.i]; if (!x) return; const r = x.min * 60000 - Pz.ms(); el.textContent = pzFmt(r); el.classList.toggle('over', r < 0 && x.min > 0);
+  brTick(S);
   if (S.since && r <= 0 && r > -3000 && x.min && Pz.rang !== S.k + S.i) { Pz.rang = S.k + S.i; pzTon(); }
 }
 // Drei kurze Töne und Vibration, wenn die Zeit um ist
 function pzTon() { try { navigator.vibrate && navigator.vibrate([300, 120, 300]); } catch (_) { } try { const c = pzTon.c || (pzTon.c = new (window.AudioContext || window.webkitAudioContext)()); [0, .28, .56].forEach(t => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 1180; g.gain.setValueAtTime(.35, c.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + t + .2); o.connect(g).connect(c.destination); o.start(c.currentTime + t); o.stop(c.currentTime + t + .22); }); } catch (_) { } }
 Object.assign(window.AX, {
   pzOpen: async el => { const { week: k, day: d } = el.dataset; await Sheet.close(); await Modal.close(); UI.pzTab = 'ueb'; go(`#/training/platz/${k}/${d}`); },
-  pzPlay: () => { const S = Pz.s; if (S.since) { S.acc += Date.now() - S.since; S.since = 0; Pz.wach(false); } else { S.since = Date.now(); Pz.wach(true); try { pzTon.c = pzTon.c || new (window.AudioContext || window.webkitAudioContext)(); pzTon.c.resume(); } catch (_) { } } Pz.save(); render(); },
-  pzStep: el => { const S = Pz.s; S.i += +el.dataset.d; S.acc = 0; if (S.since) S.since = Date.now(); Pz.save(); UI.pzTab = 'ueb'; render(); window.scrollTo(0, 0); },
-  pzTo: el => { const S = Pz.s; S.i = +el.dataset.i; S.acc = 0; if (S.since) S.since = Date.now(); Pz.save(); render(); },
+  pzPlay: () => { const S = Pz.s; if (S.since) { S.acc += Date.now() - S.since; S.since = 0; Br.aus(S); Pz.wach(false); } else { S.since = Date.now(); Br.an(S); Pz.wach(true); try { pzTon.c = pzTon.c || new (window.AudioContext || window.webkitAudioContext)(); pzTon.c.resume(); } catch (_) { } } Pz.save(); render(); },
+  pzStep: el => { const S = Pz.s; S.i += +el.dataset.d; S.acc = 0; Br.block(S); if (S.since) S.since = Date.now(); Pz.save(); UI.pzTab = 'ueb'; render(); window.scrollTo(0, 0); },
+  pzTo: el => { const S = Pz.s; S.i = +el.dataset.i; S.acc = 0; Br.block(S); if (S.since) S.since = Date.now(); Pz.save(); render(); },
   pzPlus: () => { Pz.s.acc -= 120000; Pz.rang = ''; Pz.save(); render(); },
   pzTab: el => { UI.pzTab = el.dataset.v; render(); }, pzM: el => { UI.pzM = el.dataset.v; render(); },
   pzPick: el => { const S = Pz.s, m = UI.pzM || 'best', id = el.dataset.id, an = S[m].includes(id); if (!an && m !== 'ab' && S[m].length >= 3) return toast('Höchstens drei – erst einen abwählen'); for (const k of ['ab', 'best', 'push']) S[k] = S[k].filter(x => x !== id); if (!an) S[m].push(id); Pz.save(); render(); },
-  pzEnd: () => { const S = Pz.s, [k, d] = S.k.split('|'), wd = +d, dd = ((weekData(k).days || {})[wd]) || {}; if (S.since) { S.acc += Date.now() - S.since; S.since = 0; Pz.save(); } Pz.wach(false);
+  pzEnd: () => { const S = Pz.s, [k, d] = S.k.split('|'), wd = +d, dd = ((weekData(k).days || {})[wd]) || {}; if (S.since) { S.acc += Date.now() - S.since; S.since = 0; Br.aus(S); Pz.save(); } Pz.wach(false); { const b = Br.fertig(S); if (b) setDay(k, wd, { ball: b }); }
     UI.att = { k: k + wd, key: k, wd, step: S.ab.length ? 'who' : 'all', absent: new Set(S.ab), late: new Set(dd.late || []), guests: +dd.guests || 0, gn: dd.guestNames || '', rating: dd.rating || 0, best: [...S.best], push: [...S.push], mark: 'best' }; go('#/heute'); setTimeout(() => attSheet(k, wd), 80); },
 });

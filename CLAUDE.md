@@ -20,7 +20,7 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 | Datei | Inhalt |
 |---|---|
 | `app.js` | die ganze App (über 4.000 Zeilen) |
-| `module/` | große Bereiche neben `app.js`: `live.js` (Live-Modus), `kadervorschlag.js`, `training.js` (Reiter Training, Coaching-Karten, Übungs-Import), `kalender.js` (Abo und .ics), `spieltag.js` (Spieltags-Aufgaben, Gegner-Karte, Startelf ↔ Tafel), `team.js` (Meeting-Protokoll), `werkzeuge.js` (Suche, Menü, Feiertage, Einrichtung), `spieler.js` (Spieler-Seite: SQL, Antworten, Absagen, Zugänge), `notizen.js` (Notiz-Eingang, Nachricht an die Sportliche Leitung, Fahrten), `auswertung.js` (Trainingsarchiv, Kurzreflexion, Saisonziele, Übungen zu Baustellen), `grundformen.js` (fertige Übungen mit Skizze), `plan.js` (Wochenplaner), `prinzipien.js` (Prinzipien je Spielphase, Rituale), `platz.js` (Platz-Modus), `schnell.js` (Schnelleingabe), `netz.js` (Jetzt dran, roter Faden, Spielergespräche, Seitenleiste) |
+| `module/` | große Bereiche neben `app.js`: `live.js` (Live-Modus), `kadervorschlag.js`, `training.js` (Reiter Training, Coaching-Karten, Übungs-Import), `kalender.js` (Abo und .ics), `spieltag.js` (Spieltags-Aufgaben, Gegner-Karte, Startelf ↔ Tafel), `team.js` (Meeting-Protokoll), `werkzeuge.js` (Suche, Menü, Feiertage, Einrichtung), `spieler.js` (Spieler-Seite: SQL, Antworten, Absagen, Zugänge), `notizen.js` (Notiz-Eingang, Nachricht an die Sportliche Leitung, Fahrten), `auswertung.js` (Trainingsarchiv, Kurzreflexion, Saisonziele, Übungen zu Baustellen), `grundformen.js` (fertige Übungen mit Skizze), `plan.js` (Wochenplaner), `prinzipien.js` (Prinzipien je Spielphase, Rituale), `platz.js` (Platz-Modus), `schnell.js` (Schnelleingabe), `werkstatt.js` (Ballroll-Uhr, Versprechen, Wechselturnier, Lern-Tandems), `netz.js` (Jetzt dran, roter Faden, Spielergespräche, Seitenleiste) |
 | `spieler.html/.js/.css` | eigene kleine Seite für die Spieler mit eigenem Login; lädt nichts aus der Trainer-App |
 | `styles.css` | Gestaltung; spätere Abschnitte („Version 1.x“) überschreiben frühere |
 | `sw.js` | Offline-Zwischenspeicher |
@@ -38,6 +38,7 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 
 - **Daten:** `Store.all(kind)`, `Store.get(id)`, `Store.put(id, kind, data)`, `Store.remove(id)`. Alles liegt in einer Supabase-Tabelle `items` (id, kind, data) und lokal für offline. Bilder liegen im Storage-Bucket `uebungen`.
 - **Wichtige Arten (`kind`):** player, game, week, phase, ptask, exercise, athletic, topic, club, contact, slot, goal, devp/devc (Entwicklung), staff, material, reminder, note (Notiz-Eingang), mtask (Beschluss aus dem Meeting), setting.
+- **Werkstatt:** `promise` (Versprechen an Spieler), `wtour` (Wechselturnier), `week.days[d].ball` (Ballrollzeit). Nur Trainerteam, nie auf der Spieler-Seite.
 - **Gespräche:** `talk` (nur Trainerteam, nie auf der Spieler-Seite). **Wochentag:** `vorab` = vom Trainer eingetragene Absagen, ohne Grund.
 - **Felder am Spiel:** `fokus` (Trainiertes im Spiel gesehen?), `live`/`tl`/`subs` (Live-Modus), `subplan` (Wechselplan), `out` (fällt aus), `xtra` (eigene Aufgaben). **Einstellungen:** `setting:gtasks`, `setting:menu`, `setting:kalender`, `setting:setup`.
 - **Wochen:** Schlüssel `week:2026-W52`, Tage 1 (Mo) bis 7 (So). Datumsfunktionen in `D`.

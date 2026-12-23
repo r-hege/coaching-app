@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '5.2';
+const VERSION = '5.3';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -1517,7 +1517,7 @@ function lineupSheet(gid) {
   const bench = pool.filter(id => !on.includes(id)).map(id => Store.get(id)).sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || tierIdx(a) - tierIdx(b) || byName(a, b));
   const tok = (p, cls, st = '') => `<span class="ltok ${cls}" data-ltok="${esc(p.id)}" style="--tc:${tierOf(p.tier).c};${st}">${esc(p.short || p.name)}${p.number ? `<i>${esc(p.number)}</i>` : ''}</span>`;
   Sheet.open(`Startelf · ${shortOpp(g.opponent)}`, `<div class="row small" style="margin-bottom:8px"><b class="grow">${on.length}/11 auf dem Feld</b><button class="link" data-a="kvOpen" data-id="${esc(gid)}">Vorschlag</button><button class="link" data-a="luClear" data-id="${esc(gid)}">Leeren</button></div>
-    <div class="lpitch" id="lpitch" data-gid="${esc(gid)}"><i class="lp-half"></i><i class="lp-circle"></i><i class="lp-box t"></i><i class="lp-box b"></i>
+    ${pmStartelf(g, on)}<div class="lpitch" id="lpitch" data-gid="${esc(gid)}"><i class="lp-half"></i><i class="lp-circle"></i><i class="lp-box t"></i><i class="lp-box b"></i>
       ${on.map(id => { const p = Store.get(id); return p ? tok(p, 'onp', `left:${lu[id].x}%;top:${lu[id].y}%`) : ''; }).join('')}</div>
     <div class="benchlab small mute">Bank · ${bench.length} ${(g.squad || []).length ? 'aus dem Kader' : '(noch kein Kader gewählt – alle Spieler)'}</div>
     <div class="bench" id="bench">${bench.map(p => tok(p, 'onb')).join('') || '<span class="tiny mute">Alle Spieler stehen auf dem Feld.</span>'}</div>
@@ -2400,7 +2400,7 @@ function dayPopup(key, d) {
       ${games.map(g => `<div class="gamelink" data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}">${icon('spiele', 'mini')} Spiel: <b>${esc(g.opponent)}</b>${g.kickoff ? ' · ' + esc(g.kickoff) : ''}${icon('chev', 'chev')}</div>`).join('')}
       <div class="sub"><span class="grow">Trainingsschwerpunkt</span><button class="link" data-a="pickDay" data-what="topics" data-week="${key}" data-day="${d}">+ wählen</button></div>
       <div>${tops.map(t => `<button class="topicchip" data-a="topicOpen" data-id="${esc(t.id)}">${esc(t.title)}${topicCues(t).length ? '<i class="hc">3</i>' : ''}</button>`).join('')}${dd.fun ? `<span class="topicchip">Spaß</span>` : ''}${tops.length || dd.fun ? '' : '<span class="tiny mute">Mannschafts-, Gruppen-, Individualtaktik, Technik oder Spaß</span>'}</div>
-      ${trainerRow(key, d, dd)}${vorabRow(key, d, dd)}
+      ${trainerRow(key, d, dd)}${vorabRow(key, d, dd)}${brZeile(dd)}
       <div class="sub"><span class="grow">Ablauf</span>${plKnopf(key, d, dd, date)}</div>${platzKnopf(key, d, dd, date)}${dayPlan(key, d, dd)}${materialRow(dd)}
       <div class="f" style="margin:10px 0 0"><textarea data-a="dayNote" data-week="${key}" data-day="${d}" placeholder="Notiz zum Training…" style="min-height:52px">${esc(dd.note || '')}</textarea></div>
       ${spConfBtn(key, d, dd, date, 'block')}
@@ -3682,6 +3682,7 @@ function viewMehr(parts) {
   if (sub === 'neu') return viewNeu();
   if (sub === 'prinzipien') return viewPrinzipien();
   if (sub === 'gespraeche') return viewGespraeche();
+  if (sub === 'werkstatt') return viewWerkstatt(parts[1]);
   if (sub === 'lexikon') { UI.lexArea = LEXL[parts[1]] ? parts[1] : 'mt'; return { title: 'Lexikon', back: true, html: lexikonView(parts[1]), fab: 'newTopic' }; }
   if (sub === 'athletik') return { title: 'Athletik', back: true, html: athleticList(), fab: 'newAthletic' };
   if (sub === 'scouting') return viewScouting();
