@@ -2540,3 +2540,8 @@ label.tpadd{cursor:pointer;margin:4px 0 0}
 .tarch button{border:0;background:var(--card);border-radius:16px;box-shadow:var(--sh);padding:0 0 9px;text-align:left;color:var(--ink);cursor:pointer;overflow:hidden}.tarch img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--soft)}.tarch b,.tarch small{display:block;padding:0 11px;overflow-wrap:anywhere}.tarch b{margin-top:8px;font-size:14px}.tarch small{color:var(--mute);font-size:12px}
 .rfq{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0}.rfq>span{font-size:14px;font-weight:650;line-height:1.2;min-width:0}.rfq .rate{margin:0;flex-wrap:nowrap;gap:5px;flex:none}.rfq .rate button{width:32px;height:36px}
 .szi button{display:block;width:100%;border:0;background:none;color:var(--ink);text-align:left;padding:8px 0;cursor:pointer}.szi .szl{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-weight:650;margin-bottom:6px}.szi .prog{display:block}.szi .prog i{display:block}.szi small{display:block;color:var(--mute);font-size:12px;margin-top:4px}
+
+/* Version 4.12: Gegnerstärke, Trainer am Tag, Material am Tag */
+.fb-g{margin-top:7px;border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.1);color:#fff;border-radius:20px;font-size:12px;font-weight:700;padding:6px 11px;min-height:32px;cursor:pointer;display:block;margin-left:auto}.fb-g.on{background:#fff;color:#33246e}
+.mday{display:flex;flex-wrap:wrap;gap:6px}.mday span{background:var(--soft);border-radius:10px;padding:6px 10px;font-size:13px}.mday .fehlt{color:#b42318;font-weight:650}
+@media (prefers-color-scheme:dark){.mday .fehlt{color:#ff9b93}}

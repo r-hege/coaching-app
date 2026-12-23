@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '4.11';
+const VERSION = '4.12';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -476,7 +476,7 @@ const inf = txt => `<details class="inf"><summary aria-label="Info">i</summary><
 document.addEventListener('click', e => { document.querySelectorAll('.inf[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
 // weiche Kurve durch Punkte (ohne Überschwingen)
 function softPath(p) { let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`; for (let i = 1; i < p.length; i++) { const [x0, y0] = p[i - 1], [x1, y1] = p[i], m = (x1 - x0) * .48; d += `C${(x0 + m).toFixed(1)},${y0.toFixed(1)} ${(x1 - m).toFixed(1)},${y1.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`; } return d; }
-const formRoll = gs => { const pts = { S: 3, U: 1, N: 0 }; return gs.map((g, i) => { const w = gs.slice(Math.max(0, i - 4), i + 1); return w.reduce((s, x) => s + pts[outcome(x)], 0) / w.length; }); };
+const formRoll = (gs, nachGegner) => { const pts = { S: 3, U: 1, N: 0 }, f = nachGegner ? formPunkte : x => pts[outcome(x)]; return gs.map((g, i) => { const w = gs.slice(Math.max(0, i - 4), i + 1); return w.reduce((s, x) => s + f(x), 0) / w.length; }); };
 let lastHash = null;
 const NAV = { stack: [], back: false };
 // Zyklusaufgabe „Testspielplanung“ ist automatisch erledigt, wenn in den folgenden 2 Zyklen kein ??? mehr offen ist
@@ -1366,15 +1366,15 @@ function formCurve(games) {
   const gs = ratedGames(games).sort(byDate);
   if (gs.length < 2) return '';
   const W = 390, H = 168, pad = 24, n = gs.length, top = 16, bot = 118;
-  const x = i => pad + i * (W - 2 * pad) / (n - 1), roll = formRoll(gs), y = v => top + (3 - v) / 3 * (bot - top);
+  const x = i => pad + i * (W - 2 * pad) / (n - 1), fg = formNachGegner(), roll = formRoll(gs, fg), y = v => top + (3 - v) / 3 * (bot - top);
   const P = roll.map((v, i) => [x(i), y(v)]), line = softPath(P), full = `M0,${P[0][1].toFixed(1)}L${line.slice(1)}L${W},${P[n - 1][1].toFixed(1)}`;
   const tot = { S: 0, U: 0, N: 0 }; let gf = 0, ga = 0;
   for (const g of gs) { tot[outcome(g)]++; const r = parseResult(g.result); if (r) { gf += r[0]; ga += r[1]; } }
   const last5 = gs.slice(-5), bh = { S: 26, U: 15, N: 6 }, step = (W - 2 * pad) / (n - 1), bw = Math.min(13, step * .55), hw = Math.max(6, step);
   const col = { S: ['#8dfbbb', '#1fae63'], U: ['#ffe9a0', '#e0a411'], N: ['#ffb3ab', '#e5413a'] };
   formCurve.games = gs;
-  return `<div class="card form formb" id="formcard"><div class="fb-h"><div class="grow"><small>Formkurve</small><div class="big">${roll[n - 1].toFixed(1).replace('.', ',')}<span>pro Spiel</span></div></div>
-      <div><div class="fb-l5">${last5.map(g => `<span class="fdot" style="background:${OUT[outcome(g)].c}">${outcome(g)}</span>`).join('')}</div><small>letzte 5</small></div>${inf('Jeder Punkt ist ein Spiel: antippen zeigt Gegner und Ergebnis. Die Linie ist der Punkteschnitt der letzten 5 Spiele. Bei LV und Turnier zählt Platz 1 als Sieg, Platz 2 bis 4 als Remis.')}</div>
+  return `<div class="card form formb" id="formcard"><div class="fb-h"><div class="grow"><small>Formkurve · letzte 5</small><div class="big">${roll[n - 1].toFixed(1).replace('.', ',')}<span>pro Spiel</span></div></div>
+      <div><div class="fb-l5">${last5.map(g => `<span class="fdot" style="background:${OUT[outcome(g)].c}">${outcome(g)}</span>`).join('')}</div><button class="fb-g ${fg ? 'on' : ''}" data-a="formG" aria-pressed="${fg}">nach Gegnerstärke</button></div>${inf('Jeder Punkt ist ein Spiel: antippen zeigt Gegner und Ergebnis. Die Linie ist der Punkteschnitt der letzten 5 Spiele. Bei LV und Turnier zählt Platz 1 als Sieg, Platz 2 bis 4 als Remis. „Nach Gegnerstärke“ wertet nach dem Niveau des Vereins (NLZ bis Sonderliga): ein Sieg gegen Starke zählt mehr, eine Niederlage gegen ein NLZ kostet kaum etwas.')}</div>
     <svg viewBox="0 0 ${W} ${H}" class="curve" role="img" aria-label="Formkurve"><defs>
       <linearGradient id="fcl" gradientUnits="userSpaceOnUse" x1="0" y1="${top}" x2="0" y2="${bot}"><stop offset="0" stop-color="#69f5a5"/><stop offset=".45" stop-color="#ffe07a"/><stop offset="1" stop-color="#ff6f66"/></linearGradient>
       <linearGradient id="fca" gradientUnits="userSpaceOnUse" x1="0" y1="${top}" x2="0" y2="${bot + 8}"><stop offset="0" stop-color="#69f5a5" stop-opacity=".42"/><stop offset=".5" stop-color="#ffe07a" stop-opacity=".2"/><stop offset="1" stop-color="#ff6f66" stop-opacity="0"/></linearGradient>
@@ -2194,7 +2194,7 @@ function blockCombos(b, n, ph) {
 }
 function blockPick(key, d, i, keepSel) {
   const blocks = blocksCopy(key, d), b = blocks[i], dd = ((weekData(key).days || {})[d]) || {}, sel = keepSel || (b.items || []).map(x => x.id);
-  const w = weekData(key), n = dayPlayers(dd), ph = w.phase, nc = +dd.coaches || 1;
+  const w = weekData(key), n = dayPlayers(dd), ph = w.phase, nc = trainerZahl(d, dd);
   let opts, top = '';
   if (b.k === 'ath') opts = Store.all('athletic').sort(byOrder).map(a => ({ v: a.id, l: a.name, g: a.cat + (a.sub ? ' · ' + a.sub : ''), s: [a.area, a.dist, a.reps].filter(Boolean).join(' · ') }));
   else {
@@ -2395,7 +2395,8 @@ function dayPopup(key, d) {
       ${games.map(g => `<div class="gamelink" data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}">${icon('spiele', 'mini')} Spiel: <b>${esc(g.opponent)}</b>${g.kickoff ? ' · ' + esc(g.kickoff) : ''}${icon('chev', 'chev')}</div>`).join('')}
       <div class="sub"><span class="grow">Trainingsschwerpunkt</span><button class="link" data-a="pickDay" data-what="topics" data-week="${key}" data-day="${d}">+ wählen</button></div>
       <div>${tops.map(t => `<button class="topicchip" data-a="topicOpen" data-id="${esc(t.id)}">${esc(t.title)}${topicCues(t).length ? '<i class="hc">3</i>' : ''}</button>`).join('')}${dd.fun ? `<span class="topicchip">Spaß</span>` : ''}${tops.length || dd.fun ? '' : '<span class="tiny mute">Mannschafts-, Gruppen-, Individualtaktik, Technik oder Spaß</span>'}</div>
-      <div class="sub"><span class="grow">Ablauf</span></div>${dayPlan(key, d, dd)}
+      ${trainerRow(key, d, dd)}
+      <div class="sub"><span class="grow">Ablauf</span></div>${dayPlan(key, d, dd)}${materialRow(dd)}
       <div class="f" style="margin:10px 0 0"><textarea data-a="dayNote" data-week="${key}" data-day="${d}" placeholder="Notiz zum Training…" style="min-height:52px">${esc(dd.note || '')}</textarea></div>
       ${spConfBtn(key, d, dd, date, 'block')}
       ${date <= D.today() ? rateRow(key, d, dd) : ''}
@@ -3783,7 +3784,7 @@ function viewTeam(sub) {
 }
 function staffForm(x = {}, isNew) {
   openForm({ title: isNew ? 'Neue Person' : x.name, value: { role: 'Co-Trainer', ...x },
-    fields: [{ k: 'name', l: 'Name', auto: isNew }, { k: 'role', l: 'Aufgabe im Team', t: 'seg', opts: STAFF_ROLES.map(r => [r, r]) }, [{ k: 'phone', l: 'Telefon', t: 'tel' }, { k: 'mail', l: 'E-Mail', t: 'email' }], { k: 'note', l: 'Notiz', t: 'textarea' }],
+    fields: [{ k: 'name', l: 'Name', auto: isNew }, { k: 'role', l: 'Aufgabe im Team', t: 'seg', opts: STAFF_ROLES.map(r => [r, r]) }, [{ k: 'phone', l: 'Telefon', t: 'tel' }, { k: 'mail', l: 'E-Mail', t: 'email' }], { k: 'days', l: 'Kann an diesen Trainingstagen', t: 'chips', opts: (setting().trainingDays || [2, 4, 5]).map(d => [String(d), WD[d]]) }, { k: 'note', l: 'Notiz', t: 'textarea' }],
     onSave: async v => { if (!v.name) return toast('Bitte einen Namen eingeben'); Store.put(x.id || uid('staff'), 'staff', { ...(x.id ? Store.data(x.id) : { order: Date.now() % 1e7 }), ...v }); await Sheet.close(); render(); },
     onDelete: isNew ? null : async () => { if (!confirmDel(x.name)) return; Store.remove(x.id); await Sheet.close(); render(); } });
 }

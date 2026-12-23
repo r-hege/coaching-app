@@ -45,9 +45,31 @@ const bauUebList = k => { const l = bauUebungen(k); return l.length ? `<div clas
 // Wie liefen Trainings mit dieser Übung?
 const exTrainings = id => { const r = []; for (const w of Store.all('week')) for (const d of Object.values(w.days || {})) if (d && !d.cancelled && +d.rating && (d.exercises || []).includes(id)) r.push(+d.rating); return r.length ? `Trainings mit dieser Übung: ⌀ ${(r.reduce((a, b) => a + b, 0) / r.length).toFixed(1).replace('.', ',')} von 5 (${r.length}×)` : ''; };
 
+// ── Formkurve nach Gegnerstärke: Siege gegen Starke zählen mehr, Niederlagen gegen Starke kosten kaum etwas ──
+const STARK = { NLZ: 1, Regio: .85, VL: .7, BZL: .5, SDL: .3 };
+const gegnerStaerke = g => { const c = findClub(g.opponent), l = c && teamOf(c, gameJg(g)).level; return STARK[l] ?? .5; };
+const formPunkte = g => { const s = gegnerStaerke(g); return { S: 1.6 + 1.4 * s, U: .4 + 1.6 * s, N: 1.2 * s * s }[outcome(g)] || 0; };
+const formNachGegner = () => { try { return localStorage.getItem('ca_form') === 'g'; } catch (_) { return !!UI.formG; } };
+
+// ── Trainer am Trainingstag: feste Tage im Trainerteam, je Training änderbar ──
+const trainerDa = (d, dd) => coaches().filter(x => { const o = (dd.da || {})[x.id]; return o === undefined ? (x.days || []).map(Number).includes(+d) : o; });
+const trainerZahl = (d, dd) => +dd.coaches || Math.min(2, trainerDa(d, dd).length) || 1;
+const trainerRow = (key, d, dd) => { const cs = coaches(); if (!cs.length) return ''; const da = new Set(trainerDa(d, dd).map(x => x.id)); return `<div class="sub"><span class="grow">Trainer da</span><span class="tiny mute">${da.size || ''}</span></div><div class="att-chips">${cs.map(x => `<button class="attc pk ${da.has(x.id) ? 'on' : ''}" data-a="dayTr" data-week="${key}" data-day="${d}" data-id="${esc(x.id)}">${esc(firstName(x.id))}</button>`).join('')}</div>`; };
+
+// ── Was muss mit? Material aus den geplanten Übungen, abgeglichen mit der Materialliste ──
+function dayMaterial(dd) {
+  const need = new Map(), stamm = s => s.toLowerCase().replace(/[^a-zäöüß ]/g, '').trim();
+  for (const b of dayBlocks(dd)) for (const it of b.items || []) { const e = Store.data(it.id); if (!e || !e.material) continue;
+    for (const teil of String(e.material).split(/[,;\n·•+]| und /)) { const m = teil.trim().match(/^(?:ca\.? ?)?(\d+)?\s*[x×]?\s*(.+)$/); if (!m || !stamm(m[2])) continue; const k = stamm(m[2]), n = +m[1] || 0, o = need.get(k); if (!o || n > o.n) need.set(k, { l: m[2].trim().replace(/^[-–]\s*/, ''), n }); } }
+  const all = Store.all('material'); return [...need].map(([k, x]) => { const w = k.split(' ')[0].slice(0, 7), ms = all.filter(m => stamm(m.name).includes(w)); return { ...x, have: ms.length ? ms.reduce((s, m) => s + matUse(m), 0) : null }; });
+}
+const materialRow = dd => { const l = dayMaterial(dd); return l.length ? `<div class="sub"><span class="grow">Material</span></div><div class="mday">${l.map(x => `<span class="${x.have !== null && x.have < x.n ? 'fehlt' : ''}">${x.n ? `<b>${x.n}</b> ` : ''}${esc(x.l)}${x.have !== null && x.have < x.n ? x.have ? ` · nur ${x.have} da` : ' · fehlt' : ''}</span>`).join('')}</div>` : ''; };
+
 window.AX = Object.assign(window.AX || {}, {
   dayPicOpen: el => { const dd = (weekData(el.dataset.week).days || {})[el.dataset.day]; if (!dd || !dd.pic) return; const s = Img.src(dd.pic.p) || el.querySelector('img')?.src; if (s) lightbox(s); },
   dayPicDel: el => { const { week: k, day: d } = el.dataset, dd = (weekData(k).days || {})[d]; if (!dd || !dd.pic || !confirmDel('Foto')) return; Img.remove([dd.pic.p, dd.pic.t]); setDay(k, +d, { pic: null }); render(); },
+  formG: () => { const g = !formNachGegner(); UI.formG = g; try { localStorage.setItem('ca_form', g ? 'g' : ''); } catch (_) { } render(); },
+  dayTr: el => { const { week: k, day: d, id } = el.dataset, dd = (weekData(k).days || {})[d] || {}, an = trainerDa(d, dd).some(x => x.id === id); setDay(k, +d, { da: { ...(dd.da || {}), [id]: !an }, coaches: 0 }); render(); },
   archivPh: el => { UI.archiv = el.dataset.v; render(); },
   reflSet: el => { const { id, k, v } = el.dataset, r = { ...((Store.data(id) || {}).refl || {}) }; if (r[k] === +v) delete r[k]; else r[k] = +v; Store.patch(id, 'game', { refl: r }); render(); if (!$('#sheet').hidden && Sheet.kind === 'refl') reflSheet(id); },
   reflDone: async el => { const g = Store.data(el.dataset.id); await Sheet.close(); if (g && (g.squad || []).length && !(g.subs || []).length && !g.live) subsSheet(el.dataset.id); },
