@@ -28,8 +28,8 @@ function platzView(key, d) {
   if (tab === 'ueb') {
     const li = t => `<ul class="exul">${exLines(t).map(q => `<li>${esc(q)}</li>`).join('')}</ul>`;
     h += `${dd.prinz && pzFind('', dd.prinz) ? `<div class="pzruf">${pzZeile(pzFind('', dd.prinz))}</div>` : ''}<h2 class="pzn">${esc(x.n)}</h2>${im ? `<div class="pzpic">${Img.tag(im.p, '', 'Übungsbild')}</div>` : g ? gfSvg(g) : ''}
-      ${exLines(e.coach).length ? `<ol class="pzco">${exLines(e.coach).slice(0, 4).map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : cue.length ? `<ol class="pzco">${cue.map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}
-      ${exLines(e.provo).length ? `<div class="pzpr"><b>Provokation</b> ${esc(exLines(e.provo).join(' · '))}</div>` : ''}
+      ${e.id && x.b.k !== 'ath' ? ucPlatz(x, weekData(key).phase) : exLines(e.coach).length ? `<ol class="pzco">${exLines(e.coach).slice(0, 4).map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : cue.length ? `<ol class="pzco">${cue.map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}
+      ${exLines(e.provo).length ? `<div class="pzpr"><b>Provokation</b> ${esc(exLines(e.provo).join(' · '))}</div>` : ''}${stufeBox(x)}
       ${exLines(e.setup).length || exLines(e.rules).length ? `<details class="pzd"><summary>Aufbau und Regeln</summary>${li([e.setup, e.rules].filter(Boolean).join('\n'))}</details>` : ''}
       ${tops.length ? `<div class="pzth"><small>Thema heute</small> ${tops.map(t => `<button class="topicchip" data-a="topicOpen" data-id="${esc(t.id)}">${esc(t.title)}</button>`).join('')}</div>` : ''}
       ${nx ? `<button class="pznx" data-a="pzStep" data-d="1"><small>Danach · ${esc(tphOf(nx.b.k).l)}${nx.min ? ` · ${nx.min}′` : ''}</small><b>${esc(nx.n)}</b>${icon('chev', 'chev')}</button>` : ''}`;
@@ -37,7 +37,7 @@ function platzView(key, d) {
     const m = UI.pzM || 'best', L = { ab: 'Fehlt', best: '★ Stark', push: '↗ Impuls' };
     h += `<div class="att-mark pzm">${Object.entries(L).map(([k, l]) => `<button class="${k} ${m === k ? 'on' : ''}" data-a="pzM" data-v="${k}">${l}<i>${S[k].length}</i></button>`).join('')}</div><div class="att-chips marks">${players().map(p => { const c = S.ab.includes(p.id) ? 'on' : S.best.includes(p.id) ? 'best' : S.push.includes(p.id) ? 'push' : ''; return `<button class="attc pk ${c}" data-a="pzPick" data-id="${esc(p.id)}">${c === 'best' ? '<i>★</i>' : c === 'push' ? '<i>↗</i>' : p.number ? `<i>${esc(p.number)}</i>` : ''}${esc(p.short || p.name)}</button>`; }).join('')}</div><div class="tiny mute" style="margin:8px 2px">Erst oben wählen, dann Spieler antippen. Stark und Impuls je höchstens drei.</div>`;
   }
-  h += `<button class="btn pzend" data-a="pzEnd">Training beenden und speichern</button></div>`;
+  h += `${ivPlatz(dd)}<button class="btn pzend" data-a="pzEnd">Training beenden und speichern</button></div>`;
   return { title: WD[d], back: true, html: h };
 }
 function pzTick() {
