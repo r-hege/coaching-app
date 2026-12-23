@@ -30,7 +30,7 @@ function fadenSpiel(g) {
   if (g.cancelled) return ''; const F = fkWeek(g), P = GP[F.w.phase]; if (!P && !F.th.length) return ''; const past = g.date <= D.today() && hasRes(g);
   return sec('Trainiert für dieses Spiel') + `<div class="card fkc"><button class="fkw" data-a="open" data-h="#/training/woche/${F.k}">${P ? `<span class="phcode" style="--c:${P.c}">${esc(P.s)}</span>` : ''}<span class="grow"><b>${esc(P ? P.l : 'ohne Schwerpunkt')}</b><small>${cap(F.tr.length, 'Training', 'Trainings')} vor dem Spiel</small></span>${icon('chev', 'chev')}</button>
     ${F.th.length ? `<div>${F.th.map(t => `<button class="topicchip" data-a="topicOpen" data-id="${esc(t.id)}">${esc(t.title)}</button>`).join('')}</div>` : ''}
-    ${past ? `<div class="fkq"><span>Hat man es im Spiel gesehen?</span><div>${Object.entries(FOK).map(([k, [l, c]]) => `<button class="${g.fokus === k ? 'on' : ''}" style="--c:${c}" data-a="fkSet" data-id="${esc(g.id)}" data-v="${k}">${l}</button>`).join('')}</div></div>` : ''}</div>`;
+    ${past ? pzSpiel(g, F.w.phase, [...new Set(F.tr.map(([, x]) => x.prinz).filter(Boolean))]) : ''}${past ? `<div class="fkq"><span>${pzOf(F.w.phase).length ? 'Und insgesamt?' : 'Hat man es im Spiel gesehen?'}</span><div>${Object.entries(FOK).map(([k, [l, c]]) => `<button class="${g.fokus === k ? 'on' : ''}" style="--c:${c}" data-a="fkSet" data-id="${esc(g.id)}" data-v="${k}">${l}</button>`).join('')}</div></div>` : ''}</div>`;
 }
 // Leiste über der Trainingswoche: letztes Spiel → Schwerpunkt → nächstes Spiel
 function fadenWoche(key) {

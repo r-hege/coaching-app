@@ -25,7 +25,7 @@ function platzView(key, d) {
     <div class="seg">${[['ueb', 'Übung'], ['leute', `Spieler · ${players().length - S.ab.length}`]].map(([v, l]) => `<button class="${tab === v ? 'on' : ''}" data-a="pzTab" data-v="${v}">${l}</button>`).join('')}</div>`;
   if (tab === 'ueb') {
     const li = t => `<ul class="exul">${exLines(t).map(q => `<li>${esc(q)}</li>`).join('')}</ul>`;
-    h += `<h2 class="pzn">${esc(x.n)}</h2>${im ? `<div class="pzpic">${Img.tag(im.p, '', 'Übungsbild')}</div>` : g ? gfSvg(g) : ''}
+    h += `${dd.prinz && pzFind('', dd.prinz) ? `<div class="pzruf">${pzZeile(pzFind('', dd.prinz))}</div>` : ''}<h2 class="pzn">${esc(x.n)}</h2>${im ? `<div class="pzpic">${Img.tag(im.p, '', 'Übungsbild')}</div>` : g ? gfSvg(g) : ''}
       ${exLines(e.coach).length ? `<ol class="pzco">${exLines(e.coach).slice(0, 4).map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : cue.length ? `<ol class="pzco">${cue.map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}
       ${exLines(e.provo).length ? `<div class="pzpr"><b>Provokation</b> ${esc(exLines(e.provo).join(' · '))}</div>` : ''}
       ${exLines(e.setup).length || exLines(e.rules).length ? `<details class="pzd"><summary>Aufbau und Regeln</summary>${li([e.setup, e.rules].filter(Boolean).join('\n'))}</details>` : ''}
