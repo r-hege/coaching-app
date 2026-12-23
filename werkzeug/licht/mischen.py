@@ -1,12 +1,12 @@
 """Entrauscht die gerechneten Karten, mischt Tag/Abend/Nacht und legt sie in vh/licht ab: python3 mischen.py <Arbeitsordner> <vh/licht> [zone,…]"""
 import sys, json, os, glob, time, numpy as np, cv2
-MIX = {'tag': (('S', (1.5, 1.55, 1.6)), ('D', (1, 1, 1)), ('L', (.3,) * 3)), 'abend': (('L', (1,) * 3), ('S', (.50, .44, .56))), 'nacht': (('L', (1,) * 3), ('S', (.035, .05, .1)))}
+MIX = {'tag': (('S', (1.25, 1.3, 1.36)), ('D', (.8, .8, .8)), ('L', (.3,) * 3)), 'abend': (('L', (.78,) * 3), ('S', (.46, .41, .54))), 'nacht': (('L', (.68,) * 3), ('S', (.035, .05, .1)))}
 HELL = {'tag': 6.0, 'abend': 5.0, 'nacht': 5.0}   # hellster Wert, der in der Karte steht
 def entrauschen(a):
     rgb = np.ascontiguousarray(a[..., :3].astype(np.float32))
     try:
         import pyoidn as o
-        h, w = rgb.shape[:2]; d = o.Device(); d.commit(); f = o.Filter(d, 'RTLightmap'); out = np.zeros_like(rgb)
+        h, w = rgb.shape[:2]; d = o.Device(); d.commit(); f = o.Filter(d, 'RTLightmap'); f.set_int('maxMemoryMB', 900); out = np.zeros_like(rgb)
         f.set_image('color', rgb, o.OIDN_FORMAT_FLOAT3, w, h); f.set_image('output', out, o.OIDN_FORMAT_FLOAT3, w, h); f.commit(); f.execute(); return out
     except Exception as e: print('ohne OIDN:', str(e)[:200]); return cv2.bilateralFilter(rgb, 7, .15, 3)
 if __name__ == '__main__':
