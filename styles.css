@@ -2545,3 +2545,9 @@ label.tpadd{cursor:pointer;margin:4px 0 0}
 .fb-g{margin-top:7px;border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.1);color:#fff;border-radius:20px;font-size:12px;font-weight:700;padding:6px 11px;min-height:32px;cursor:pointer;display:block;margin-left:auto}.fb-g.on{background:#fff;color:#33246e}
 .mday{display:flex;flex-wrap:wrap;gap:6px}.mday span{background:var(--soft);border-radius:10px;padding:6px 10px;font-size:13px}.mday .fehlt{color:#b42318;font-weight:650}
 @media (prefers-color-scheme:dark){.mday .fehlt{color:#ff9b93}}
+
+/* Version 4.14: Übungen einordnen */
+.eoh{display:flex;gap:12px;align-items:flex-start;margin:8px 0 6px}.eoh img{width:112px;aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:var(--soft);flex:none}.eoh>div{min-width:0}.eoh b{font-size:17px;line-height:1.2}.eoh p{margin:4px 0 0;font-size:13.5px;color:var(--mute);line-height:1.4}
+.wcal .wd.now .wfree{color:rgba(255,255,255,.9)!important}
+/* Farbige Schrift: im Dunkelmodus aufgehellt */
+.tc{color:var(--tc)}@media (prefers-color-scheme:dark){.tc{color:color-mix(in srgb,var(--tc) 50%,#fff)}.missing,.cd-loc .missing{color:#ff9b93}}

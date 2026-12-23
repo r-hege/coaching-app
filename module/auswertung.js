@@ -71,7 +71,30 @@ function dayMaterial(dd) {
 }
 const materialRow = dd => { const l = dayMaterial(dd); return l.length ? `<div class="sub"><span class="grow">Material</span></div><div class="mday">${l.map(x => `<span class="${x.have !== null && x.have < x.n ? 'fehlt' : ''}">${x.n ? `<b>${x.n}</b> ` : ''}${esc(x.l)}${x.have !== null && x.have < x.n ? x.have ? ` · nur ${x.have} da` : ' · fehlt' : ''}</span>`).join('')}</div>` : ''; };
 
+// ── Übungen einordnen: eine nach der anderen, Vorschlag aus dem Text (gespeichert wird erst nach dem Tippen auf „Speichern“) ──
+const EO_T = { akt: /aktivier|rondo|aufwärm|fangspiel|eckchen/g, uebung: /übungsform|passform|passfolge|passübung|parcours|torschuss|stationen|dummy|ohne gegner/g, spiel: /spielform|umschaltspiel|positionsspiel|überzahl|unterzahl|minitor|auf (zwei|2|vier|4) tore/g, abschluss: /abschlussspiel|freies spiel|turnierform/g };
+const EO_P = { EBB: /ballbesitz|spielaufbau|aufbauspiel|positionsspiel|freilauf|anschlusspass|spielverlagerung|passspiel|torabschluss|torschuss/g, GBB: /verschieb|angriffspressing|mittelfeldpressing|abwehrkette|verteidig|kompakt|zustellen/g, UBG: /nach ballgewinn|ballgewinn|konter|umschalten nach vorne|tiefer erster pass/g, UBV: /nach ballverlust|gegenpress|rückeroberung|umschalten nach hinten/g, STD: /eckb[aä]ll|\becken\b|freist[oö]ß|einw[uü]rf|standardsituation/g, ATH: /sprint|sprungkraft|athletik|koordination|ausdauer|kräftigung/g };
+const eoTop = (t, M) => { const l = Object.entries(M).map(([k, r]) => [k, (t.match(r) || []).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]); return l.length ? [l[0][0]] : []; };
+const eoOk = (t, p) => !!(t || []).length && (!!(p || []).length || t.includes('abschluss'));   // Abschlussspiele brauchen keinen Schwerpunkt
+const eoOffen = () => Store.all('exercise').filter(e => !eoOk(e.tphases, e.phases)).sort(byName);
+const eoVorschlag = e => { const t = exText(e), g = t.match(/(\d+) ?(?:gegen|vs?\.?|:) ?(\d+)/); let tp = eoTop(t, EO_T); if (!tp.length && g && +g[1] > 2 && +g[2] > 1) tp = ['spiel']; return { t: (e.tphases || []).length ? e.tphases : tp, p: (e.phases || []).length ? e.phases : eoTop(t, EO_P) }; };
+function eoSheet(id) {
+  const l = eoOffen(), da = (UI.eoSkip || []).filter(x => l.some(e => e.id === x)), e = id ? Store.get(id) && l.find(x => x.id === id) : l.find(x => !da.includes(x.id));
+  if (!e) { UI.eoSkip = []; return Sheet.open('Übungen einordnen', `<div class="empty">${l.length ? `Durch. ${cap(l.length, 'übersprungene Übung bleibt', 'übersprungene Übungen bleiben')} offen.` : 'Alle Übungen sind eingeordnet.'}</div>`); }
+  if (!UI.eo || UI.eo.id !== e.id) { const v = eoVorschlag(e); UI.eo = { id: e.id, t: [...v.t], p: [...v.p], auto: (!(e.tphases || []).length && v.t.length) || (!(e.phases || []).length && v.p.length) }; }
+  const im = (e.imgs || [])[0], txt = [e.setup, e.expl, e.rules, e.focusTxt].filter(Boolean).join(' · ').replace(/\s+/g, ' ');
+  const ch = (f, o) => `<div class="fgrp">${o.map(([k, n]) => `<button class="chip ${UI.eo[f].includes(k) ? 'on' : ''}" data-a="eoTog" data-f="${f}" data-k="${k}">${esc(n)}</button>`).join('')}</div>`;
+  Sheet.open('Übungen einordnen', `<div class="tiny mute">Noch ${cap(l.length - da.length, 'Übung', 'Übungen')}${UI.eo.auto ? ' · Vorschlag aus dem Text, bitte prüfen' : ''}</div><div class="eoh">${im ? Img.tag(im.t || im.p, '', 'Übungsbild') : ''}<div><b>${esc(exName(e))}</b><p>${esc(txt.length > 190 ? txt.slice(0, 190).replace(/\s\S*$/, '') + ' …' : txt || 'Keine Beschreibung hinterlegt.')}</p></div></div>
+    <div class="fl">Trainingsphase</div>${ch('t', TPH.map(t => [t.k, t.l]))}<div class="fl">Schwerpunkt</div>${ch('p', Object.entries(FOCUS).filter(([k]) => k !== 'AKT').map(([k, v]) => [k, v.s]))}`,
+    `<button class="btn" data-a="eoWeiter">Überspringen</button><button class="btn primary" data-a="eoSave" ${eoOk(UI.eo.t, UI.eo.p) ? '' : 'disabled'}>Speichern</button>`);
+}
+const eoKarte = () => { const n = eoOffen().length; return n ? `<button class="addbox" data-a="eoStart">${icon('filter')}<span><b>${cap(n, 'Übung', 'Übungen')} einordnen</b><small>Trainingsphase oder Schwerpunkt fehlt – mit Vorschlag, zwei Tipps pro Übung</small></span></button>` : ''; };
+
 window.AX = Object.assign(window.AX || {}, {
+  eoStart: () => { UI.eoSkip = []; UI.eo = null; eoSheet(); },
+  eoTog: el => { const f = el.dataset.f, k = el.dataset.k, l = UI.eo[f]; UI.eo[f] = l.includes(k) ? l.filter(x => x !== k) : [...l, k]; eoSheet(UI.eo.id); },
+  eoWeiter: () => { UI.eoSkip = [...(UI.eoSkip || []), UI.eo.id]; UI.eo = null; eoSheet(); },
+  eoSave: () => { const o = UI.eo; if (!eoOk(o.t, o.p)) return; Store.patch(o.id, 'exercise', { tphases: o.t, phases: o.p }); UI.eo = null; render(); eoSheet(); },
   dayPicOpen: el => { const dd = (weekData(el.dataset.week).days || {})[el.dataset.day]; if (!dd || !dd.pic) return; const s = Img.src(dd.pic.p) || el.querySelector('img')?.src; if (s) lightbox(s); },
   dayPicDel: el => { const { week: k, day: d } = el.dataset, dd = (weekData(k).days || {})[d]; if (!dd || !dd.pic || !confirmDel('Foto')) return; Img.remove([dd.pic.p, dd.pic.t]); setDay(k, +d, { pic: null }); render(); },
   formG: () => { const g = !formNachGegner(); UI.formG = g; try { localStorage.setItem('ca_form', g ? 'g' : ''); } catch (_) { } render(); },

@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '4.13';
+const VERSION = '4.14';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -1972,7 +1972,7 @@ function depthView() {
     <div class="dt-n">${[['T', 0, 'Top'], ['G', 1, 'Gut'], ['O', 2, 'Okay']].map(([f, r, l]) => `<span style="--tc:${TIERS[r].c}" class="${x[f] ? '' : 'zero'}"><b>${x[f]}</b>${l}</span>`).join('')}</div>
     <div class="dt-m">${esc(x.msg)}</div></div>`; };
   const thin = grp('thin'), ok = grp('ok'), top = grp('top'), skip = grp('skip');
-  let h = sec('Tiefe pro Position', `<span class="tiny">${thin.length ? `<b style="color:#dc2626">${thin.length} zu dünn</b>` : '<b style="color:#16a34a">nichts zu dünn</b>'}</span>${inf('<b>5/5</b> 2 Top + 2 Gut<br><b>4/5</b> 1 Top + 2 Gut<br><b>3/5</b> 3 Gute<br><b>2/5</b> 2 Gute + 1 Okay<br>darunter 1/5. „In Frage“ zählt eine Stufe tiefer.')}`);
+  let h = sec('Tiefe pro Position', `<span class="tiny">${thin.length ? `<b class="tc" style="--tc:#dc2626">${thin.length} zu dünn</b>` : '<b class="tc" style="--tc:#16a34a">nichts zu dünn</b>'}</span>${inf('<b>5/5</b> 2 Top + 2 Gut<br><b>4/5</b> 1 Top + 2 Gut<br><b>3/5</b> 3 Gute<br><b>2/5</b> 2 Gute + 1 Okay<br>darunter 1/5. „In Frage“ zählt eine Stufe tiefer.')}`);
   h += '<div>';
   if (thin.length) h += `<div class="dgrp" style="color:#dc2626">Zu dünn · ${thin.length}</div><div class="dgrid">${thin.map(tile).join('')}</div>`;
   if (ok.length) h += `<div class="dgrp" style="color:#ea8a0c">Ausreichend · ${ok.length}</div><div class="dgrid">${ok.map(tile).join('')}</div>`;
@@ -2291,7 +2291,7 @@ function lexikonView(area) {
   let ts = Store.all('topic').filter(t => topicArea(t) === area).sort(byOrder);
   if (f.ph) ts = ts.filter(t => (t.phases || []).includes(f.ph) || (t.phases || []).includes('ALL'));
   h += chips([['', 'Alle'], ...GP5.map(k => [k, gpS(k)])], f.ph, 'topPh');
-  h += `<div class="small row" style="margin:2px 4px 8px;color:${LEXC[area]};font-weight:750"><span class="grow">${esc(LEXL[area])} · ${cap(ts.length, 'Thema', 'Themen')}</span><button class="link sm" data-a="topOld">${f.old ? 'Normale Reihenfolge' : 'Lange nicht trainiert'}</button></div>`;
+  h += `<div class="small row tc" style="margin:2px 4px 8px;--tc:${LEXC[area]};font-weight:750"><span class="grow">${esc(LEXL[area])} · ${cap(ts.length, 'Thema', 'Themen')}</span><button class="link sm" data-a="topOld">${f.old ? 'Normale Reihenfolge' : 'Lange nicht trainiert'}</button></div>`;
   if (f.old && ts.length) { const la = topicLastAll(), alle = Store.all('topic'), dran = alle.filter(x => la[x.id]).length; h += `<div class="card"><div class="row"><b class="grow">Diese Saison schon trainiert</b><span class="tiny">${dran} von ${alle.length} Themen</span></div><div class="prog" style="margin-top:8px"><i style="width:${alle.length ? dran / alle.length * 100 : 0}%"></i></div></div>`; ts.sort((a, b) => (la[a.id] || '').localeCompare(la[b.id] || '') || byOrder(a, b));
     h += `<div class="card list">${ts.map(t => `<div class="li" data-a="topicOpen" data-id="${esc(t.id)}"><span class="dot" style="background:${GP[(t.phases || [])[0]]?.c || LEXC[area]};width:9px;height:9px"></span><div class="grow"><div class="t">${esc(t.title)}</div></div><span class="tiny ${la[t.id] ? 'mute' : 'tnever'}">${la[t.id] ? agoText(la[t.id]) : 'noch nie'}</span></div>`).join('')}</div>`; }
   else h += ts.length ? `<div class="card">${ts.map(t => `<span class="topicchip" style="--ac:${LEXC[area]}" data-a="topicOpen" data-id="${esc(t.id)}">${(t.phases || []).filter(p => p !== 'ALL').map(p => `<span class="dot" style="background:${GP[p]?.c};width:7px;height:7px"></span>`).join('')}${esc(t.title)}${use[t.id] ? ` <span class="n">${use[t.id]}×</span>` : ''}${topicCues(t).length ? '<i class="hc" title="Coaching-Karte vorhanden">3</i>' : ''}</span>`).join('')}</div>` : '<div class="empty">Keine Themen in dieser Auswahl.</div>';
@@ -2445,6 +2445,7 @@ function exerciseList() {
       ${act.length ? `<button class="link sm" data-a="exClear">Alle Filter zurücksetzen</button>` : ''}</div>`
       : act.length ? `<div class="factive">${act.map(([k, , l]) => `<button class="chip on" data-a="exSetF" data-f="${k}" data-v="">${esc(l)} ×</button>`).join('')}</div>` : ''}
     <div class="tiny mute" style="margin:2px 4px 6px">${cap(ex.length, 'Übung', 'Übungen')}${f.sort === 'fit' ? ` · passend für ${f.n} Spieler zuerst` : ''}</div>`;
+  if (!act.length && !f.q && !f.open) h += eoKarte();
   h += `<div class="card list exlist">${ex.map(e => { const s = fit(e), im = (e.imgs || [])[0]; return `<div class="li" data-a="exOpen" data-id="${esc(e.id)}">${im ? Img.tag(im.t || im.p, 'exth') : ''}<div class="grow"><div class="t">${esc(exName(e))}</div>
     <div class="exmeta">${[(e.tphases || []).map(k => tphOf(k).l).join(', '), (e.phases || []).map(k => FOCUS[k]?.s).filter(Boolean).join(' '), e.cat].filter(Boolean).map(esc).join(' · ')}</div>
     <div class="tiny mute">${esc([e.players || fitRange(e), e.intensity && 'Intensität ' + e.intensity, e.rating && '★'.repeat(e.rating)].filter(Boolean).join(' · ') || 'Spielerzahl nicht hinterlegt')}</div></div><span class="fitb fit${s}">${FITL[s]}</span></div>`; }).join('') || '<div class="empty">Keine Übungen gefunden.</div>'}</div>`;
@@ -3089,7 +3090,7 @@ function goalCard(g) {
   return `<div class="card goal" style="--gc:${pu ? pu.c : 'var(--line)'}" data-a="editGoal" data-id="${esc(g.id)}">
     <div class="gl-h"><b class="grow">${goalOk(g) ? '<span class="gl-ok">✓</span> ' : ''}${esc(g.title)}</b>${pu ? `<span class="gl-p" style="--gc:${pu.c}">${esc(pu.l)}</span>` : ''}</div>
     ${g.text ? `<div class="gl-t">${esc(g.text)}</div>` : ''}
-    ${(g.dev || []).length ? (() => { const a = attrTeamAvg(g.dev); return a ? `<div class="gl-m"><span>Team-Schnitt</span><span class="dt-bar"><i style="width:${a * 10}%;background:${a >= DEV_TARGET ? '#16a34a' : '#d97706'}"></i><b style="left:${DEV_TARGET * 10}%"></b></span><b>${a.toFixed(1)}</b><small>Ziel ${DEV_TARGET}</small></div>` : `<div class="gl-m"><small>wird gemessen, sobald Spieler eingestuft sind (Ziel: Team-Schnitt ${DEV_TARGET})</small></div>`; })() : ''}
+    ${(g.dev || []).length ? (() => { const a = attrTeamAvg(g.dev); return a ? `<div class="gl-m"><span>Team-Schnitt</span><span class="dt-bar"><i style="width:${a * 10}%;background:${a >= DEV_TARGET ? '#16a34a' : '#d97706'}"></i><b style="left:${DEV_TARGET * 10}%"></b></span><b>${a.toFixed(1).replace('.', ',')}</b><small>Ziel ${DEV_TARGET}</small></div>` : `<div class="gl-m"><small>wird gemessen, sobald Spieler eingestuft sind (Ziel: Team-Schnitt ${DEV_TARGET})</small></div>`; })() : ''}
     ${goalMeasure(g)}${goalWeeks(g)}
     ${g.impulse ? `<div class="gl-i">${icon('right')}<span>${esc(g.impulse)}</span></div>` : ''}
     ${tk.length ? `<div class="gl-k">${tk.map(t => `<span class="${t.done ? 'done' : ''}">${t.done ? '✓' : '○'} ${esc(t.title)}</span>`).join('')}</div>` : ''}
@@ -3382,7 +3383,7 @@ function devTeam() {
 const attrTeamAvg = keys => { const v = []; for (const p of players()) { const lv = (devP(p.id) || {}).lv || {}; for (const k of keys) if (lv[k]) v.push(lv[k]); } return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
 // Vergleich mit dem Mannschaftsschnitt: ±0,2 = im Schnitt
 function devVs(pid, team = devTeam()) { const a = devAvgP(pid); if (!a || !team.avg) return null; const d = a - team.avg; return { a, d, cls: d > 0.2 ? 'up' : d < -0.2 ? 'dn' : 'eq', l: d > 0.2 ? 'über Schnitt' : d < -0.2 ? 'unter Schnitt' : 'im Schnitt' }; }
-const devVsBadge = (pid, team) => { const v = devVs(pid, team); return v ? `<span class="vsb ${v.cls}">⌀ ${v.a.toFixed(1)} · ${v.l}</span>` : ''; };
+const devVsBadge = (pid, team) => { const v = devVs(pid, team); return v ? `<span class="vsb ${v.cls}">⌀ ${v.a.toFixed(1).replace('.', ',')} · ${v.l}</span>` : ''; };
 const DEV_TARGET = 7;
 // Häufigste Baustellen im Team (aus dem jeweils letzten Check): [{ k, ids }], erst ab 2 Spielern
 function teamBau() { const c = {}; for (const p of players()) for (const k of devFocus(p.id)) (c[k] ||= []).push(p.id);
@@ -3394,8 +3395,8 @@ function teamBauSheet(k) { const x = teamBau().find(q => q.k === k); if (!x) ret
 function devTeamCard() {
   const T = devTeam(); if (!T.n) return `<div class="card devteam"><b>Team-Zusammenfassung</b><div class="tiny mute" style="margin-top:4px">Sobald Spieler eingestuft sind, steht hier der Mannschaftsschnitt.</div></div>`;
   const bar = (v, c) => `<span class="dt-bar"><i style="width:${v * 10}%;background:${c}"></i><b style="left:${DEV_TARGET * 10}%"></b></span>`;
-  return `<div class="card devteam"><div class="km-h"><div class="grow"><b>Team-Zusammenfassung</b><small>${T.n} Spieler eingestuft · Ziel: Schnitt ${DEV_TARGET}</small></div><div class="dt-avg" style="color:${lvColor(Math.round(T.avg))}">${T.avg.toFixed(1)}</div></div>
-    ${DEVG.map(g => `<div class="dt-row"><span>${g.l}</span>${bar(T.grp[g.k], g.c)}<b>${T.grp[g.k] ? T.grp[g.k].toFixed(1) : '–'}</b></div>`).join('')}</div>`;
+  return `<div class="card devteam"><div class="km-h"><div class="grow"><b>Team-Zusammenfassung</b><small>${T.n} Spieler eingestuft · Ziel: Schnitt ${DEV_TARGET}</small></div><div class="dt-avg" style="color:${lvColor(Math.round(T.avg))}">${T.avg.toFixed(1).replace('.', ',')}</div></div>
+    ${DEVG.map(g => `<div class="dt-row"><span>${g.l}</span>${bar(T.grp[g.k], g.c)}<b>${T.grp[g.k] ? T.grp[g.k].toFixed(1).replace('.', ',') : '–'}</b></div>`).join('')}</div>`;
 }
 function devCard() {
   const T = devTeam(), pk = periodKey(), ps = players(), base = ps.filter(p => devP(p.id)).length, done = ps.filter(p => devCheck(p.id, pk)).length, sug = ps.reduce((n, p) => n + devSuggest(p.id).length, 0);
@@ -3460,7 +3461,7 @@ function devPlayerView(pid, tab) {
   if (!dp) b += `<div class="mute small" style="margin-bottom:10px">Noch keine Start-Einstufung für ${esc(p.short || p.name)}.</div>`;
   else {
     if (sug.length) b += `<div class="devsug-note">${cap(sug.length, 'Level-Vorschlag', 'Level-Vorschläge')}</div>` + sug.map(s => `<div class="sugrow"><div class="grow"><b>${esc(DEVA[s.a].l)}</b><div class="sugq">Auf <b>Level ${s.from + s.dir}</b> setzen? (bisher ${s.from})</div></div><div class="sugb"><button class="btn sm primary" data-a="devLvOk" data-id="${esc(pid)}" data-k="${s.a}" data-dir="${s.dir}">Ja</button><button class="btn sm" data-a="devLvNo" data-id="${esc(pid)}" data-k="${s.a}">Nein</button></div></div>`).join('');
-    b += `<div class="dvp-avg">${devG(pid).map(g => { const v = g.a.map(([k]) => (dp.lv || {})[k]).filter(Boolean), a = v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; return `<div style="--gc:${g.c}"><b>${a ? a.toFixed(1) : '–'}</b><span>${g.l}</span></div>`; }).join('')}</div>`;
+    b += `<div class="dvp-avg">${devG(pid).map(g => { const v = g.a.map(([k]) => (dp.lv || {})[k]).filter(Boolean), a = v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; return `<div style="--gc:${g.c}"><b>${a ? a.toFixed(1).replace('.', ',') : '–'}</b><span>${g.l}</span></div>`; }).join('')}</div>`;
     if (f.length) b += `<div class="bau"><b>Baustellen</b>${bau.map(({ k, sev, lv, n }) => `<details class="gtd"><summary><span class="grow"><b>${esc(DEVA[k]?.l || k)}</b><small>Level ${lv || '–'} · ${n}× markiert</small></span><span class="dvp-bar10" style="width:96px">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<i class="${lv && i <= lv ? 'on' : ''}" style="--rc:${sev === 'red' ? '#dc2f2f' : '#ef7d1a'}"></i>`).join('')}</span>${icon('chev', 'chev')}</summary><ul style="margin:0 0 10px;padding-left:20px;font-size:13.5px">${devTips(k).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${bauUebList(k)}</details>`).join('')}
       <button class="btn primary" style="width:100%;margin-top:8px;justify-content:center" data-a="devShare" data-id="${esc(pid)}">Übungen an ${esc(p.short || p.name)} schicken</button></div>`;
     b += devG(pid).map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(([k, l]) => { const v = (dp.lv || {})[k], m = devMarks(pid, k).slice(-4);
@@ -3495,9 +3496,9 @@ function devChart(pid) {
   const grid = []; for (let v = lo; v <= hi; v++) grid.push(`<line x1="${px}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" class="dc-g"/><text x="${px - 6}" y="${y(v) + 3}" class="dc-t" text-anchor="end">${v}</text>`);
   const months = []; for (let m = new Date(t0.getFullYear(), t0.getMonth() + 1, 1); m <= t1; m.setMonth(m.getMonth() + 1)) { const d = D.iso(m); months.push(`<text x="${x(d)}" y="${H - 2}" class="dc-t" text-anchor="middle">${m.toLocaleDateString('de-DE', { month: 'short' })}</text>`); }
   const d0 = avg(pts[0].lv, all), d1 = avg(pts[pts.length - 1].lv, all);
-  return `<div class="devchart"><div class="dv-gh" style="margin-top:12px">Verlauf seit ${esc(D.full(pts[0].date))} <span class="dc-delta ${d1 >= d0 ? 'up' : 'dn'}">${d1 >= d0 ? '+' : ''}${(d1 - d0).toFixed(1)}</span></div>
+  return `<div class="devchart"><div class="dv-gh" style="margin-top:12px">Verlauf seit ${esc(D.full(pts[0].date))} <span class="dc-delta ${d1 >= d0 ? 'up' : 'dn'}">${d1 >= d0 ? '+' : ''}${(d1 - d0).toFixed(1).replace('.', ',')}</span></div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Entwicklungsverlauf">${grid.join('')}${months.join('')}${ser.map(s => `<path d="${path(s)}" fill="none" stroke="${s.c}" stroke-width="${s.w}" stroke-linejoin="round"/>`).join('')}</svg>
-    <div class="legend">${ser.map(s => `<span><span class="dot" style="background:${s.c};width:8px;height:8px"></span> ${esc(s.l)} ${s.v[s.v.length - 1] != null ? s.v[s.v.length - 1].toFixed(1) : ''}</span>`).join('')}</div>
+    <div class="legend">${ser.map(s => `<span><span class="dot" style="background:${s.c};width:8px;height:8px"></span> ${esc(s.l)} ${s.v[s.v.length - 1] != null ? s.v[s.v.length - 1].toFixed(1).replace('.', ',') : ''}</span>`).join('')}</div>
     <div class="dc-ch">${(devP(pid).hist || []).filter(h => h.a).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map(h => `<span class="${h.to > h.from ? 'up' : 'dn'}">${esc(D.short(h.date))} ${esc(DEVA[h.a]?.l || h.a)} ${h.from}→${h.to}</span>`).join('')}</div></div>`;
 }
 function devShareText(pid) {
@@ -3505,7 +3506,7 @@ function devShareText(pid) {
   return `Hi ${p.short || p.name}! Daran arbeiten wir gerade:\n` + f.map(k => `\n• ${DEVA[k]?.l || k}:\n` + devTips(k).map(t => `  – ${t}`).join('\n')).join('\n') + `\n\nDu schaffst das! 💪`;
 }
 function devTipsView() {
-  return [...DEVG, { k: 'tw', l: 'Nur Torhüter', c: '#0f766e', a: DEV_TW_ONLY }].map(g => `<div class="sub" style="color:${g.c}">${g.l}</div><div class="card list">${g.a.map(([k, l]) => `<div class="li" data-a="devTipEdit" data-k="${k}"><div class="grow"><div class="t">${esc(l)}</div><div class="s">${esc(devTips(k).join(' · '))}</div></div>${icon('edit', 'chev')}</div>`).join('')}</div>`).join('');
+  return [...DEVG, { k: 'tw', l: 'Nur Torhüter', c: '#0f766e', a: DEV_TW_ONLY }].map(g => `<div class="sub tc" style="--tc:${g.c}">${g.l}</div><div class="card list">${g.a.map(([k, l]) => `<div class="li" data-a="devTipEdit" data-k="${k}"><div class="grow"><div class="t">${esc(l)}</div><div class="s">${esc(devTips(k).join(' · '))}</div></div>${icon('edit', 'chev')}</div>`).join('')}</div>`).join('');
 }
 
 // ───────────────────────── Taktiktafel (Version 2.4) ─────────────────────────
