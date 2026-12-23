@@ -26,6 +26,8 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 | `sw.js` | Offline-Zwischenspeicher |
 | `config.js` | Supabase-Adresse und öffentlicher Schlüssel (darf öffentlich sein) |
 | `vereinsheim.html`, `vh/` | 3D-Vereinsheim für den Laptop (Three.js, `vh/lib/` ist fremd und wird nicht geändert). Bettet die App mit `?embed=1` ein und holt Zahlen und Tafel-Inhalte alle 5 s über `heimDaten()` aus `app.js` (nur lesen). `vh/js/app.js` = Ablauf und Licht, `haus.js`/`moebel.js`/`gelaende.js` = Bau, `daten.js` = Gegenstände und ihre App-Seiten: wird eine Seite in der App umbenannt, dort anpassen |
+| `vh/licht/`, `vh/tex/`, `werkzeug/licht/` | Vorberechnetes Licht und Holz-/Terrazzo-Bilder. Ablauf nach jeder Änderung an Form oder Möbeln des Hauses: Seite lokal ausliefern, `holen.py` (Geometrie), `backen.py` (Blender, dauert), `mischen.py`. Eine geänderte Zone ohne neues Licht wird automatisch live beleuchtet (Meldung „Lichtkarte veraltet“) |
+| `vereinsheim-alt.html`, `vh/alt/` | Bisherige Ansicht (4.2) als Ausweichseite, nicht weiterentwickeln |
 | `vendor/` | fremde Bibliotheken, nicht ändern |
 | `tests/` | `smoke.py` (Klick-Test), `funktionen.py` (ganze Abläufe durchklicken, mit Bildern), `bump.py` (Versionsnummern), `run.mjs` (Datensicherheit, siehe `tests/README.md`) |
 
