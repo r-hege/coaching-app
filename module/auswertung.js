@@ -90,7 +90,20 @@ function eoSheet(id) {
 }
 const eoKarte = () => { const n = eoOffen().length; return n ? `<button class="addbox" data-a="eoStart">${icon('filter')}<span><b>${cap(n, 'Übung', 'Übungen')} einordnen</b><small>Trainingsphase oder Schwerpunkt fehlt – mit Vorschlag, zwei Tipps pro Übung</small></span></button>` : ''; };
 
+// ── Neu in der App: Liste zum Ausprobieren. Angetippt = gesehen (merkt sich nur dieses Gerät) ──
+const NEU = [
+  ['Training', [['archiv', '#/mehr/archiv', 'cal', 'Foto pro Training', 'Im Trainings-Pop-up Foto anhängen, hier sammeln sich alle'], ['ordnen', '#/training/uebungen', 'filter', 'Übungen einordnen', 'Karte oben in der Liste, mit Vorschlag aus dem Text'], ['spaet', '#/training', 'clock', 'Zu spät', 'Beim Nachtragen: einmal tippen = gefehlt, zweimal = zu spät'], ['lex', '#/mehr/lexikon', 'search', 'Lange nicht trainiert', 'Im Lexikon, mit Abdeckung der Saison und passenden Übungen']]],
+  ['Spiel', [['kabine', '#/heute', 'bolt', 'Spieltags-Ansicht', 'Am Spieltag steht in der Kabine alles für heute auf einer Kachel'], ['refl', '#/saison/spiele', 'edit', 'Kurz zum Spiel', 'Vier Fragen nach dem Ergebnis, dazu Lob für einzelne Spieler'], ['form', '#/saison/spiele', 'star', 'Formkurve nach Gegnerstärke', 'Umschalter an der Formkurve'], ['fahrt', '#/spiele/naechstes', 'users', 'Fahrten', 'Bei Auswärtsspielen: wer fährt, wer sitzt wo']]],
+  ['Kader', [['einsatz', '#/kader/einsatz', 'clock', 'Wenig Spielzeit', 'Hinweis nach drei Spielwochen mit wenig Minuten'], ['bet', '#/kader/beteiligung', 'users', 'Voll dabei', 'Beteiligung je Wochentag und Zyklus, Text zum Teilen'], ['scout', '#/mehr/scouting', 'eye', 'Gäste mit Namen', 'Wer beim Training als Gast eingetragen wird, landet im Scouting']]],
+  ['Organisation', [['notiz', '#/mehr/notizen', 'edit', 'Notiz-Eingang', 'Schnell aufschreiben, später Spieler, Spiel oder Thema zuordnen'], ['ziele', '#/mehr/ziele/entw', 'star', 'Baustellen im Team', 'Häufigste Themen aus den Entwicklungsbögen, mit passenden Übungen'], ['sl', '#/mehr/team/meetings', 'chat', 'Text für die Sportliche Leitung', 'Trainerteam → Meetings, fertig zum Teilen'], ['mat', '#/mehr/material', 'box', 'Material verliehen oder defekt', 'Mit Erinnerung und Inventur zur Hin- und Rückrunde']]],
+];
+const neuGesehen = () => { try { return JSON.parse(localStorage.getItem('ca_neu') || '[]'); } catch (_) { return []; } };
+const neuOffen = () => { const g = neuGesehen(); return NEU.reduce((n, [, l]) => n + l.filter(x => !g.includes(x[0])).length, 0); };
+function neuLink() { const n = neuOffen(); return `<div class="card list"><div class="li" data-a="open" data-h="#/mehr/neu"><span class="actions"><a>${icon('star')}</a></span><div class="grow"><div class="t">Neu in der App</div><div class="s">${n ? cap(n, 'Funktion', 'Funktionen') + ' zum Ausprobieren' : 'Alles angesehen'}</div></div>${icon('chev', 'chev')}</div></div>`; }
+function viewNeu() { const g = neuGesehen(), n = neuOffen(); return { title: 'Neu in der App', back: true, html: `<div class="tiny mute" style="margin:0 4px 8px">Antippen öffnet die Stelle. ${n ? `Noch ${n} offen.` : 'Alles angesehen.'}</div>` + NEU.map(([t, l]) => `<div class="sub">${t}</div><div class="card list">${l.map(([k, r, ic, a, b]) => `<div class="li neu ${g.includes(k) ? 'weg' : ''}" data-a="neuGo" data-k="${k}" data-r="${r}"><span class="actions"><a>${icon(ic)}</a></span><div class="grow"><div class="t">${a}</div><div class="s">${b}</div></div>${icon('chev', 'chev')}</div>`).join('')}</div>`).join('') }; }
+
 window.AX = Object.assign(window.AX || {}, {
+  neuGo: el => { const g = neuGesehen(); if (!g.includes(el.dataset.k)) try { localStorage.setItem('ca_neu', JSON.stringify([...g, el.dataset.k])); } catch (_) {} location.hash = el.dataset.r; },
   eoStart: () => { UI.eoSkip = []; UI.eo = null; eoSheet(); },
   eoTog: el => { const f = el.dataset.f, k = el.dataset.k, l = UI.eo[f]; UI.eo[f] = l.includes(k) ? l.filter(x => x !== k) : [...l, k]; eoSheet(UI.eo.id); },
   eoWeiter: () => { UI.eoSkip = [...(UI.eoSkip || []), UI.eo.id]; UI.eo = null; eoSheet(); },

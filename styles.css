@@ -2551,3 +2551,5 @@ label.tpadd{cursor:pointer;margin:4px 0 0}
 .wcal .wd.now .wfree{color:rgba(255,255,255,.9)!important}
 /* Farbige Schrift: im Dunkelmodus aufgehellt */
 .tc{color:var(--tc)}@media (prefers-color-scheme:dark){.tc{color:color-mix(in srgb,var(--tc) 50%,#fff)}.missing,.cd-loc .missing{color:#ff9b93}}
+/* Neu in der App */
+.li.neu.weg{opacity:.55}

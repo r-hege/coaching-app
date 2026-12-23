@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '4.14.5';
+const VERSION = '4.15';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -3673,6 +3673,7 @@ function viewMehr(parts) {
   if (sub === 'erinnerungen') return viewReminders();
   if (sub === 'notizen') return viewNotizen();
   if (sub === 'archiv') return viewArchiv();
+  if (sub === 'neu') return viewNeu();
   if (sub === 'lexikon') { UI.lexArea = LEXL[parts[1]] ? parts[1] : 'mt'; return { title: 'Lexikon', back: true, html: lexikonView(parts[1]), fab: 'newTopic' }; }
   if (sub === 'athletik') return { title: 'Athletik', back: true, html: athleticList(), fab: 'newAthletic' };
   if (sub === 'scouting') return viewScouting();
@@ -3682,7 +3683,7 @@ function viewMehr(parts) {
   if (sub === 'spieler') return viewSpieler(parts);
   if (sub === 'spieltag') return viewSpieltag();
   if (sub === 'einrichtung') return viewSetup();
-  const html = `${menuView()}
+  const html = `${menuView()}${neuLink()}
     ${!EMBED && WIDE() ? `<div class="card list"><div class="li" data-a="heimOn"><span class="actions"><a>${icon('heute')}</a></span><div class="grow"><div class="t">Vereinsheim-Modus</div><div class="s">Am Laptop durchs Vereinsheim laufen – zurück über „Normale App“ im Menü</div></div>${icon('chev', 'chev')}</div></div>` : ''}
     ${EMBED && !window.VH_DEMO ? `<div class="card list"><div class="li" data-a="heimOff"><span class="actions"><a>${icon('heute')}</a></span><div class="grow"><div class="t">Normale App</div><div class="s">Vereinsheim verlassen und ohne 3D weiterarbeiten</div></div>${icon('chev', 'chev')}</div></div>` : ''}
     <div class="card small"><div class="row"><span class="grow">${REMOTE ? `Angemeldet als <b>${esc(Store.user?.email || '')}</b>${ROLE === 'viewer' ? '<div class="tiny mute" style="margin-top:4px">Co-Trainer: ändern bei Spielen, Testspielen, Training und Übungen – alles andere ist gesperrt (🔒), löschen darf nur der Trainer.</div>' : ''}` : '<b>Lokaler Testmodus</b> – Daten nur in diesem Browser'}</span></div>
