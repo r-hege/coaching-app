@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '4.12';
+const VERSION = '4.13';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -2466,7 +2466,7 @@ function exerciseDetail(id) {
     ${secs.length ? secs.map(([k, v]) => `<div class="exsec"><div class="sub">${esc(k)}</div>${k === 'Coaching' ? `<ol class="exnum">${exLines(v).map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : list(v)}</div>`).join('') : '<div class="mute small" style="margin-top:14px">Noch keine Beschreibung – über „Bearbeiten“ ergänzen.</div>'}
     <div class="sub" style="margin-top:14px">Feldspieler (grün = ideal, hell = möglich)${e.players ? ` · laut Vorlage ${esc(e.players)}` : ''}</div><div class="fitgrid">${fitg}</div>
     ${e.link ? `<p><a class="link" href="${esc(e.link)}" target="_blank" rel="noopener">${icon('link')} Video / Link öffnen</a></p>` : ''}
-    <div class="tiny mute" style="margin-top:12px">${plannedIn ? `In ${cap(plannedIn, 'Trainingswoche', 'Trainingswochen')} eingeplant.` : 'Noch in keiner Trainingswoche eingeplant.'}${exTrainings(id) ? ' ' + exTrainings(id) : ''}${e.src ? ` · Quelle: ${esc(e.src)}` : ''}</div>`,
+    ${uebThemen(id)}<div class="tiny mute" style="margin-top:12px">${plannedIn ? `In ${cap(plannedIn, 'Trainingswoche', 'Trainingswochen')} eingeplant.` : 'Noch in keiner Trainingswoche eingeplant.'}${exTrainings(id) ? ' ' + exTrainings(id) : ''}${e.src ? ` · Quelle: ${esc(e.src)}` : ''}</div>`,
     `<button class="btn primary" data-a="editExercise" data-id="${esc(id)}">${icon('edit')} Bearbeiten</button>`);
 }
 // Bilder im Formular: vorhandene {p,t,w,h,b} oder neue {blob, prev, w, h}

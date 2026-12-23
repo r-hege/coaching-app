@@ -73,7 +73,7 @@ function topicCard(id) {
       ${show.length ? `<ol>${show.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '<p>Noch keine Stichworte. Drei kurze Kommandos, die du am Platz rufst – mehr nicht.</p>'}
       ${sug ? `<div class="cc-s"><span class="grow">Vorschlag – passt das zu euch?</span><button class="btn sm" data-a="cueTake" data-id="${esc(id)}">Übernehmen</button></div>` : ''}</div>
     <div class="cc-meta"><span><b>${L.last ? agoText(L.last) : 'noch nie'}</b>zuletzt trainiert</span><span><b>${L.n}×</b>eingeplant</span></div>
-    ${ex.length ? `<div class="sub">Passende Übungen</div><div class="card list">${ex.map(e => `<div class="li" data-a="exOpen" data-id="${esc(e.id)}"><div class="grow"><div class="t">${esc(exName(e))}</div><div class="s">${esc([e.cat, fitRange(e)].filter(Boolean).join(' · '))}</div></div>${icon('chev', 'chev')}</div>`).join('')}</div>` : ''}`,
+    ${ex.length ? `<div class="sub">Passende Übungen</div><div class="card list">${ex.map(e => `<div class="li" data-a="exOpen" data-id="${esc(e.id)}"><div class="grow"><div class="t">${esc(exName(e))}</div><div class="s">${esc([e.cat, fitRange(e)].filter(Boolean).join(' · '))}</div></div>${icon('chev', 'chev')}</div>`).join('')}</div>` : ''}${themaSpieler(t)}`,
     `<button class="btn primary" data-a="editTopic" data-id="${esc(id)}">${icon('edit')} Stichworte & Thema bearbeiten</button>`);
 }
 
