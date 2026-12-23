@@ -11,7 +11,7 @@ export function lichtKarten({ P, renderer, pfad, neu }) {
       for (const [k, n] of z.teile) { const { m, teil } = M[k]; m.geometry.setAttribute('uv1', new THREE.BufferAttribute(uv.subarray(o, o + n * 2), 2, true)); o += n * 2; const a = m.material; if (!mats.has(a)) { const b = a.clone(); b.color.copy(a.color); patch(b, P[teil].fade, b.userData.opt || {}); mats.set(a, b); zone.mats.push(b); } m.userData.live = a; m.userData.karte = mats.get(a); } zone.teile = z.teile.map(t => M[t[0]].m); zonen.push(zone); }));
     if (zeit) await setze(zeit); }).catch(e => console.warn('Lichtkarten: ' + e.message));
   async function setze(k) { const g = ++gen; await Promise.all(zonen.map(async z => { if (!z.tex[k]) { try { const i = await lade(`${pfad}licht/${z.name}_${k}.webp?v=${api.plan.v}`); const t = z.tex[k] = new THREE.Texture(i); t.channel = 1; t.flipY = false; t.anisotropy = 2; t.needsUpdate = true; renderer.initTexture(t); } catch (_) { return; } } }));
-    if (g !== gen) return; for (const z of zonen) if (z.tex[k]) { z.mats.forEach(m => { m.lightMap = z.tex[k]; m.lightMapIntensity = Math.PI * api.plan.hell[k] * api.staerke; m.needsUpdate = true; }); z.teile.forEach(m => m.material = m.userData.karte); } neu(); }
+    if (g !== gen) return; for (const z of zonen) if (z.tex[k]) { z.mats.forEach(m => { m.lightMap = z.tex[k]; m.lightMapIntensity = Math.PI * (api.plan.hell[z.name]?.[k] ?? 5) * api.staerke; m.needsUpdate = true; }); z.teile.forEach(m => m.material = m.userData.karte); } neu(); }
   const api = { bereit, plan: null, staerke: 1, zonen, hat: n => zonen.some(z => z.name === n), zeit: k => { zeit = k; if (api.plan) return setze(k); } };
   return api;
 }

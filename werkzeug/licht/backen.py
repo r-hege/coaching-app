@@ -1,10 +1,10 @@
 """Rechnet Lichtkarten in Blender: python3 backen.py <haus.npz> <Arbeitsordner> [zone,zone …] [licht,licht …]
 Licht: L = Lampen, S = Himmel, D = Sonne am Tag. mischen.py macht daraus Tag, Abend und Nacht. Braucht: pip install bpy numpy"""
 import bpy, sys, json, math, time, os, numpy as np
-ZONEN = {'eg': (['rohbau0', 'h0', '0L', '0R', '0F', '0M'], 2048), 'foyer': (['foyer', 'treppen', 'treppeM', 'treppeO'], 1024), 'turm': (['turm', 'vorn'], 1024), 'og1': (['rohbau1', 'h1', '1F', '1L', '1R'], 1536), 'og2': (['rohbau2', 'h2', '2F', '2L', '2R', 'dach'], 1536),
-         'kabine': (['kabine'], 1536), 'kraft': (['kraft'], 1024), 'lager': (['material', 'technik'], 1024), 'trainer': (['trainer'], 1536), 'scout': (['scout'], 1536), 'buero': (['buero'], 1024)}
-PROBEN = {'L': 72, 'S': 40, 'D': 40}
-STOFF = {'wood': (.188, .12, .074), 'oakfloor': (.235, .15, .093), 'terrazzo': (.55, .5, .47), 'metal': (.45,) * 3, 'spiegel': (.5,) * 3, 'leaf': (.55, .62, .4), 'concrete': (.75,) * 3, 'fabric': (.72,) * 3, 'carpet': (.65,) * 3, 'rubber': (.32,) * 3, 'gloss': (.8,) * 3, 'brick': (.35, .12, .09), 'turf': (.55, .6, .4)}
+ZONEN = {'eg': (['rohbau0', 'h0', '0L', '0R', '0F', '0M'], 2048), 'foyer': (['foyer', 'treppen', 'treppeM', 'treppeO'], 1536), 'turm': (['turm', 'vorn'], 1024), 'og1': (['rohbau1', 'h1', '1F', '1L', '1R'], 2048), 'og2': (['rohbau2', 'h2', '2F', '2L', '2R', 'dach'], 1536),
+         'kabine': (['kabine'], 2048), 'kraft': (['kraft'], 1536), 'lager': (['material', 'technik'], 1536), 'trainer': (['trainer'], 2048), 'scout': (['scout'], 1536), 'buero': (['buero'], 1536)}
+PROBEN = {'L': 44, 'S': 28, 'D': 14}
+STOFF = {'wood': (.188, .12, .074), 'oakfloor': (.235, .15, .093), 'terrazzo': (.55, .5, .47), 'metal': (.45,) * 3, 'spiegel': (.5,) * 3, 'leaf': (.55, .62, .4), 'concrete': (.75,) * 3, 'beton': (.76, .76, .745), 'schlaemme': (.9, .9, .885), 'paint': (.93, .93, .92), 'fabric': (.66,) * 3, 'leder': (.84,) * 3, 'carpet': (.6,) * 3, 'rubber': (.32,) * 3, 'gloss': (.8,) * 3, 'brick': (.35, .12, .09), 'turf': (.55, .6, .4)}
 GLUT = {'glowW': 11, 'glowF': 4, 'glowR': 1.6, 'glowG': 2}
 BL = lambda P: np.stack([P[..., 0], -P[..., 2], P[..., 1]], -1)   # three.js → Blender
 
@@ -43,13 +43,18 @@ def lampen():
 def main():
     npz, wo = sys.argv[1], sys.argv[2]; wahl = sys.argv[3].split(',') if len(sys.argv) > 3 else list(ZONEN); licht = sys.argv[4].split(',') if len(sys.argv) > 4 else ['L', 'S', 'D']; os.makedirs(wo, exist_ok=True); T = laden(npz)
     for zone in wahl:
-        teile, G = ZONEN[zone]; bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; S.render.engine = 'CYCLES'; c = S.cycles; c.device = 'CPU'; c.max_bounces = 6; c.diffuse_bounces = 5; c.sample_clamp_indirect = 8; c.caustics_reflective = c.caustics_refractive = False; c.use_adaptive_sampling = False
+        teile, G = ZONEN[zone]; bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; S.render.engine = 'CYCLES'; c = S.cycles; c.device = 'CPU'; c.max_bounces = 5; c.diffuse_bounces = 4; c.sample_clamp_indirect = 8; c.caustics_reflective = c.caustics_refractive = False; c.use_adaptive_sampling = False
         m0, m1 = stoff('stoff'), stoff('stoff_ziel'); faktor = lambda x: x['C'] * np.array(STOFF.get(x['mat'], (.85,) * 3))
         ziel = [x for x in T if x['art'] == 'flaeche' and x['teil'] in teile]; rest = [x for x in T if x['art'] == 'flaeche' and x['teil'] not in teile]
         netz('rest', *(np.concatenate([x[k] if k != 'C' else faktor(x) for x in rest]) for k in 'PNC'), m0)
         gl = {}; 
         for x in T:
-            if x['art'] == 'licht': gl.setdefault(x['mat'], []).append(x)
+            if x['art'] == 'licht':
+                q = x['P'].reshape(-1, 3, 3); f = np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) / 2   # winzige Spots rauschen nur, sie leuchten bloß im Bild; große Leuchtfelder schwächer
+                x['C'] = x['C'] * np.repeat(np.where(f > .02, .1, 1.), 3)[:, None] if x['mat'] == 'glowW' else x['C']; gut = np.repeat(f > 8e-4, 3)
+                if not gut.any(): continue
+                x['P'], x['N'], x['C'] = x['P'][gut], x['N'][gut], x['C'][gut]
+                gl.setdefault(x['mat'], []).append(x)
         leuchten = [netz('l_' + k, *(np.concatenate([x[q] for x in v]) for q in 'PNC'), stoff('g_' + k, GLUT[k]), False) for k, v in gl.items()]
         P, N, C = np.concatenate([x['P'] for x in ziel]), np.concatenate([x['N'] for x in ziel]), np.concatenate([faktor(x) for x in ziel]); n3 = len(P) // 3; mitte = P.reshape(-1, 3, 3).mean(1); unten = (mitte[:, 2] < -.06) | ((mitte[:, 2] < .001) & (N.reshape(-1, 3, 3).mean(1)[:, 2] < -.5)); gut = np.repeat(~unten, 3)
         ob = netz('ziel', P[gut], N[gut], C[gut], m1); gp = bpy.data.meshes.new('boden'); gp.from_pydata([(-200, -200, -.12), (200, -200, -.12), (200, 200, -.12), (-200, 200, -.12)], [], [(0, 1, 2, 3)]); gm = bpy.data.materials.new('boden'); gm.use_nodes = True; gm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.16, .17, .11, 1); gp.materials.append(gm); S.collection.objects.link(bpy.data.objects.new('boden', gp))

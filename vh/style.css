@@ -95,3 +95,13 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:120px;background:li
 .offen .titel,.offen #scrollhinweis{opacity:0!important}
 
 .alt-link { margin: 18px 0 0; font-size: 14px; opacity: .8 } .alt-link a { color: inherit }
+
+/* Gegenstände als runde Punkte mit Symbol, der Name kommt beim Draufzeigen */
+#pins:not(.namen) .pin.mini>button{padding:4px;border-radius:22px;gap:0;background:rgba(255,255,255,.94);transition:background .15s,box-shadow .15s,padding .2s}
+#pins:not(.namen) .pin.mini .sy{width:28px;height:28px;border-radius:50%}#pins:not(.namen) .pin.mini .sy svg{width:16px;height:16px}
+#pins:not(.namen) .pin.mini .tx{max-width:0;overflow:hidden;opacity:0;transition:max-width .24s cubic-bezier(.2,.7,.2,1),opacity .18s,margin .2s}
+#pins:not(.namen) .pin.mini.an .tx,#pins:not(.namen) .pin.mini>button:hover .tx,#pins:not(.namen) .pin.mini>button:focus-visible .tx{max-width:240px;opacity:1;margin:0 8px 0 9px}
+#pins:not(.namen) .pin.mini .zahl{position:absolute;right:-7px;top:-7px;min-width:19px;height:19px;padding:0 5px;font-size:12px;box-shadow:0 0 0 2px #fff;margin:0}
+#pins:not(.namen) .pin.mini.frei>i,#pins:not(.namen) .pin.mini.frei>s{opacity:0}
+#namen{position:fixed;left:calc(50% + 122px);bottom:20px;z-index:9;opacity:0;pointer-events:none;transition:opacity .3s}#namen.an{opacity:1;pointer-events:auto}#namen[aria-pressed=true]{background:#fff;color:var(--tinte)}
+@media(max-width:1000px){#namen{display:none}}

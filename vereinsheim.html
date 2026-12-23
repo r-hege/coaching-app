@@ -3,24 +3,25 @@
 <meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0e0c11">
 <title>FC Hennef · Vereinsheim</title><link rel="icon" href="icons/icon-192.png">
 <link rel="preload" href="vh/lib/font/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="vh/style.css?v=37">
+<link rel="stylesheet" href="vh/style.css?v=38">
 <script type="importmap">{"imports":{"three":"./vh/lib/three.module.js","three/addons/":"./vh/lib/addons/",
-  "./vh/js/bilder.js":"./vh/js/bilder.js?v=37",
-  "./vh/js/daten.js":"./vh/js/daten.js?v=37",
-  "./vh/js/figur.js":"./vh/js/figur.js?v=37",
-  "./vh/js/flug.js":"./vh/js/flug.js?v=37",
-  "./vh/js/form.js":"./vh/js/form.js?v=37",
-  "./vh/js/gelaende.js":"./vh/js/gelaende.js?v=37",
-  "./vh/js/haus.js":"./vh/js/haus.js?v=37",
-  "./vh/js/huelle.js":"./vh/js/huelle.js?v=37",
-  "./vh/js/kit.js":"./vh/js/kit.js?v=37",
-  "./vh/js/leben.js":"./vh/js/leben.js?v=37",
-  "./vh/js/licht.js":"./vh/js/licht.js?v=37",
-  "./vh/js/moebel.js":"./vh/js/moebel.js?v=37",
-  "./vh/js/natur.js":"./vh/js/natur.js?v=37",
-  "./vh/js/ort.js":"./vh/js/ort.js?v=37",
-  "./vh/js/raumlicht.js":"./vh/js/raumlicht.js?v=37",
-  "./vh/js/symbole.js":"./vh/js/symbole.js?v=37"}}</script>
+  "./vh/js/bilder.js":"./vh/js/bilder.js?v=38",
+  "./vh/js/daten.js":"./vh/js/daten.js?v=38",
+  "./vh/js/figur.js":"./vh/js/figur.js?v=38",
+  "./vh/js/flug.js":"./vh/js/flug.js?v=38",
+  "./vh/js/form.js":"./vh/js/form.js?v=38",
+  "./vh/js/gelaende.js":"./vh/js/gelaende.js?v=38",
+  "./vh/js/haus.js":"./vh/js/haus.js?v=38",
+  "./vh/js/huelle.js":"./vh/js/huelle.js?v=38",
+  "./vh/js/kit.js":"./vh/js/kit.js?v=38",
+  "./vh/js/leben.js":"./vh/js/leben.js?v=38",
+  "./vh/js/licht.js":"./vh/js/licht.js?v=38",
+  "./vh/js/moebel.js":"./vh/js/moebel.js?v=38",
+  "./vh/js/natur.js":"./vh/js/natur.js?v=38",
+  "./vh/js/ort.js":"./vh/js/ort.js?v=38",
+  "./vh/js/raumlicht.js":"./vh/js/raumlicht.js?v=38",
+  "./vh/js/struktur.js":"./vh/js/struktur.js?v=38",
+  "./vh/js/symbole.js":"./vh/js/symbole.js?v=38"}}</script>
 </head><body class="intro">
 <canvas id="c" tabindex="0" aria-label="3D-Ansicht des Vereinsheims"></canvas>
 <div id="blende"></div>
@@ -48,6 +49,7 @@
 
 <nav id="plan" aria-label="Hausplan"></nav>
 <div id="modus" class="wahl" role="group" aria-label="Ansicht"><button data-m="oben">Von oben</button><button data-m="gehen">Begehen</button></div>
+<button id="namen" class="knopf" aria-pressed="false" title="Namen aller Gegenstände zeigen (Taste N)">Namen</button>
 <button class="rand" id="rand-l" aria-label="Nach links drehen"></button><button class="rand" id="rand-r" aria-label="Nach rechts drehen"></button>
 <button id="nochmal" class="knopf">Flug nochmal ansehen</button>
 <p id="hilfe"></p>
@@ -55,8 +57,8 @@
 <div id="tipp"></div>
 <div id="suche" role="dialog" aria-label="Alle Funktionen"><div><div class="kopf"><input id="s-i" type="text" placeholder="Suchen, zum Beispiel Kader, Übungen, Kontakte" autocomplete="off" spellcheck="false"><button id="s-zu" aria-label="Schließen">×</button></div><div id="s-z"></div><div id="s-v"></div><div id="s-l"></div></div></div>
 <div id="steuerung" role="dialog" aria-label="Steuerung"><div><h2>Steuerung</h2><dl>
-<dt>Anklicken</dt><dd>Schild, Gegenstand, Treppe oder Raum öffnen</dd><dt>Ziehen</dt><dd>Drehen oder umsehen</dd><dt>Scrollen</dt><dd>Zoomen. Im Foyer: hoch zum Haus von oben</dd><dt>Pfeiltasten</dt><dd>Beim Begehen laufen und drehen</dd><dt>1 bis 9</dt><dd>Gegenstand aus der Liste öffnen</dd><dt>V</dt><dd>Zwischen „Von oben“ und „Begehen“ wechseln</dd><dt>⌘K oder /</dt><dd>Alle Funktionen und Suche</dd><dt>Esc</dt><dd>Einen Schritt zurück</dd></dl><p class="alt-link">Läuft es unruhig? <a href="vereinsheim-alt.html">Bisherige Ansicht öffnen</a></p></div></div>
+<dt>Anklicken</dt><dd>Schild, Gegenstand, Treppe oder Raum öffnen</dd><dt>Ziehen</dt><dd>Drehen oder umsehen</dd><dt>Scrollen</dt><dd>Zoomen. Im Foyer: hoch zum Haus von oben</dd><dt>Pfeiltasten</dt><dd>Beim Begehen laufen und drehen</dd><dt>1 bis 9</dt><dd>Gegenstand aus der Liste öffnen</dd><dt>N</dt><dd>Namen aller Gegenstände ein- und ausblenden</dd><dt>V</dt><dd>Zwischen „Von oben“ und „Begehen“ wechseln</dd><dt>⌘K oder /</dt><dd>Alle Funktionen und Suche</dd><dt>Esc</dt><dd>Einen Schritt zurück</dd></dl><p class="alt-link">Läuft es unruhig? <a href="vereinsheim-alt.html">Bisherige Ansicht öffnen</a></p></div></div>
 <div id="laden"><img src="vh/wappen.png" alt=""><p>Das Vereinsheim wird aufgebaut</p><i><b id="l-b"></b></i></div>
 <script>window.VH_APP = true; window.VH_PFAD = 'vh/';</script>
-<script type="module" src="vh/js/app.js?v=37"></script>
+<script type="module" src="vh/js/app.js?v=38"></script>
 </body></html>
