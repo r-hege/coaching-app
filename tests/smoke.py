@@ -48,7 +48,7 @@ seed = json.dumps([dict(id=i, kind=k, data=d) for i, k, d in items])
 PAGES = ['heute', 'saison', 'saison/woche', 'saison/spiele', 'saison/spiele/tests', 'saison/spiele/tests/pool',
          'saison/periodisierung', 'saison/phase/phase:t2', 'spiele/game:t1', 'spiele/game:t2',
          'kader', 'kader/feld', 'kader/beteiligung', 'kader/einsatz', 'kader/spieler', 'kader/positionen',
-         'training', 'training/periodisierung', 'training/uebungen', 'mehr', 'mehr/erinnerungen', 'mehr/team',
+         'training', 'training/periodisierung', 'training/uebungen', 'mehr', 'mehr/erinnerungen', 'mehr/notizen', 'mehr/team',
          'mehr/team/aufgaben', 'mehr/team/themen', 'mehr/lexikon', 'mehr/athletik', 'mehr/ziele', 'mehr/ziele/entw',
          'mehr/ziele/ideen', 'mehr/taktik', 'mehr/kontakte', 'mehr/vereine', 'mehr/material', 'mehr/scouting', 'mehr/video', 'mehr/video/game:t1', 'spiele/naechstes', 'mehr/einstellungen',
          'mehr/kalender', 'mehr/spieltag', 'mehr/einrichtung', 'mehr/spieler', 'mehr/spieler/absagen', 'mehr/spieler/zugaenge']

@@ -20,7 +20,7 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 | Datei | Inhalt |
 |---|---|
 | `app.js` | die ganze App (über 4.000 Zeilen) |
-| `module/` | große Bereiche neben `app.js`: `live.js` (Live-Modus), `kadervorschlag.js`, `training.js` (Reiter Training, Coaching-Karten, Übungs-Import), `kalender.js` (Abo und .ics), `spieltag.js` (Spieltags-Aufgaben, Gegner-Karte, Startelf ↔ Tafel), `team.js` (Meeting-Protokoll), `werkzeuge.js` (Suche, Menü, Feiertage, Einrichtung), `spieler.js` (Spieler-Seite: SQL, Antworten, Absagen, Zugänge) |
+| `module/` | große Bereiche neben `app.js`: `live.js` (Live-Modus), `kadervorschlag.js`, `training.js` (Reiter Training, Coaching-Karten, Übungs-Import), `kalender.js` (Abo und .ics), `spieltag.js` (Spieltags-Aufgaben, Gegner-Karte, Startelf ↔ Tafel), `team.js` (Meeting-Protokoll), `werkzeuge.js` (Suche, Menü, Feiertage, Einrichtung), `spieler.js` (Spieler-Seite: SQL, Antworten, Absagen, Zugänge), `notizen.js` (Notiz-Eingang, Nachricht an die Sportliche Leitung, Fahrten) |
 | `spieler.html/.js/.css` | eigene kleine Seite für die Spieler mit eigenem Login; lädt nichts aus der Trainer-App |
 | `styles.css` | Gestaltung; spätere Abschnitte („Version 1.x“) überschreiben frühere |
 | `sw.js` | Offline-Zwischenspeicher |
@@ -37,7 +37,7 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 ## Aufbau von app.js
 
 - **Daten:** `Store.all(kind)`, `Store.get(id)`, `Store.put(id, kind, data)`, `Store.remove(id)`. Alles liegt in einer Supabase-Tabelle `items` (id, kind, data) und lokal für offline. Bilder liegen im Storage-Bucket `uebungen`.
-- **Wichtige Arten (`kind`):** player, game, week, phase, ptask, exercise, athletic, topic, club, contact, slot, goal, devp/devc (Entwicklung), staff, material, reminder, mtask (Beschluss aus dem Meeting), setting.
+- **Wichtige Arten (`kind`):** player, game, week, phase, ptask, exercise, athletic, topic, club, contact, slot, goal, devp/devc (Entwicklung), staff, material, reminder, note (Notiz-Eingang), mtask (Beschluss aus dem Meeting), setting.
 - **Felder am Spiel:** `live`/`tl`/`subs` (Live-Modus), `subplan` (Wechselplan), `out` (fällt aus), `xtra` (eigene Aufgaben). **Einstellungen:** `setting:gtasks`, `setting:menu`, `setting:kalender`, `setting:setup`.
 - **Wochen:** Schlüssel `week:2026-W52`, Tage 1 (Mo) bis 7 (So). Datumsfunktionen in `D`.
 - **Seiten:** `VIEWS` ordnet die Adresse (`#/kader/feld`) einer `view…`-Funktion zu; sie gibt `{ title, html, back, fab }` zurück. `render()` zeichnet neu.

@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '4.9';
+const VERSION = '4.10';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -875,7 +875,7 @@ const attLine = dd => { if (!dd.att) return ''; const st = (dd.best || []).filte
   return `${n} im Training${ab.length ? ' · gefehlt: ' + ab.map(playerName).join(', ') : ' · alle da'}${(dd.late || []).some(id => Store.items.has(id)) ? ' · zu spät: ' + dd.late.filter(id => Store.items.has(id)).map(playerName).join(', ') : ''}${+dd.guests ? ` · ${cap(+dd.guests, 'Gast', 'Gäste')}` : ''}${st.length ? ' · stark: ' + st.map(playerName).join(', ') : ''}`; };
 function attSheet(key, wd) {
   const date = D.add(D.fromKey(key), wd - 1), dd = ((weekData(key).days || {})[wd]) || {}, ps = players();
-  if (!UI.att || UI.att.k !== key + wd) UI.att = { k: key + wd, key, wd, step: dd.att ? ((dd.absent || []).length || (dd.late || []).length ? 'who' : 'all') : spAb(spTid(date)).length ? 'who' : '', absent: new Set(dd.att ? dd.absent || [] : spAb(spTid(date))), late: new Set(dd.late || []), guests: +dd.guests || 0, rating: dd.rating || 0, best: [...(dd.best || [])], push: [...(dd.push || [])], mark: 'best' };
+  if (!UI.att || UI.att.k !== key + wd) UI.att = { k: key + wd, key, wd, step: dd.att ? ((dd.absent || []).length || (dd.late || []).length ? 'who' : 'all') : spAb(spTid(date)).length ? 'who' : '', absent: new Set(dd.att ? dd.absent || [] : spAb(spTid(date))), late: new Set(dd.late || []), guests: +dd.guests || 0, gn: dd.guestNames || '', rating: dd.rating || 0, best: [...(dd.best || [])], push: [...(dd.push || [])], mark: 'best' };
   const A = UI.att, n = ps.length - [...A.absent].filter(id => ps.some(p => p.id === id)).length + A.guests;
   let b = `<div class="att-top"><b>${WD[wd]}, ${D.short(date)}</b><span>${esc(relDay(date))}${trainTime(key, wd) ? ' · ' + esc(trainTime(key, wd)) + ' Uhr' : ''}</span></div>
     <div class="att-q">Waren alle ${ps.length} Spieler da?</div>
@@ -883,7 +883,7 @@ function attSheet(key, wd) {
   if (A.step === 'who') b += `<div class="att-sub">Wer hat gefehlt oder kam zu spät? <small>1× tippen = gefehlt, 2× = zu spät</small></div>
     <div class="att-chips">${ps.map(p => `<button class="attc ${A.absent.has(p.id) ? 'on' : A.late.has(p.id) ? 'late' : ''}" data-a="attTog" data-id="${esc(p.id)}">${A.late.has(p.id) ? icon('clock') : p.number ? `<i>${esc(p.number)}</i>` : ''}${esc(p.short || p.name)}</button>`).join('')}</div>`;
   if (A.step) b += `<div class="att-n"><span class="grow"><b>${n}</b> im Training${A.absent.size ? ` · ${A.absent.size} gefehlt` : ''}${A.late.size ? ` · ${A.late.size} zu spät` : ''}</span><span class="tiny mute">Gäste</span>
-    <span class="stepper smini"><button data-a="attGuest" data-d="-1" aria-label="Weniger Gäste">−</button><b>${A.guests}</b><button data-a="attGuest" data-d="1" aria-label="Mehr Gäste">+</button></span></div>`;
+    <span class="stepper smini"><button data-a="attGuest" data-d="-1" aria-label="Weniger Gäste">−</button><b>${A.guests}</b><button data-a="attGuest" data-d="1" aria-label="Mehr Gäste">+</button></span></div>${A.guests ? `<div class="f" style="margin:8px 0 0"><input type="text" data-a="attGn" value="${esc(A.gn)}" placeholder="Namen der Gäste, mit Komma getrennt" aria-label="Namen der Gäste"></div>` : ''}`;
   b += `<div class="att-sub">Wie gut war das Training?</div><div class="rate att-rate">${[1, 2, 3, 4, 5].map(v => `<button class="${A.rating === v ? 'on' : ''}" style="--rc:${RATE[v].c}" data-a="attRate" data-v="${v}" aria-label="${v} von 5 – ${RATE[v].l}">${v}</button>`).join('')}</div>`;
   // Auffälligkeiten: je höchstens drei, freiwillig. Nur fürs Trainerteam, fließt ins Spielerprofil und in den Kadervorschlag ein
   if (A.step) { const there = ps.filter(p => !A.absent.has(p.id)); A.best = A.best.filter(id => !A.absent.has(id)); A.push = A.push.filter(id => !A.absent.has(id));
@@ -891,6 +891,9 @@ function attSheet(key, wd) {
       <div class="att-chips marks">${there.map(p => { const i = A.best.indexOf(p.id), j = A.push.indexOf(p.id); return `<button class="attc pk ${i >= 0 ? 'best' : j >= 0 ? 'push' : ''}" data-a="attPick" data-id="${esc(p.id)}">${i >= 0 ? `<i>${i + 1}</i>` : j >= 0 ? '<i>↗</i>' : ''}${esc(p.short || p.name)}</button>`; }).join('')}</div>`; }
   Sheet.open('Training nachtragen', b, `<button class="btn" data-a="attLater">Später</button><button class="btn" data-a="attCancelled">Ausgefallen</button><button class="btn primary" data-a="attSave" ${A.step ? '' : 'disabled'}>Speichern</button>`);
 }
+// Gäste mit Namen landen im Scouting: neuer Eintrag oder Zusatz beim vorhandenen
+function gastScout(txt, date) { let n = 0; for (const name of String(txt || '').split(',').map(x => x.trim()).filter(Boolean)) { const zeile = `Probetraining am ${D.full(date)}`, alt = Store.all('scout').find(x => (x.name || '').toLowerCase() === name.toLowerCase());
+  if (alt) { if (!(alt.note || '').includes(zeile)) { Store.patch(alt.id, 'scout', { note: [alt.note, zeile].filter(Boolean).join('\n') }); n++; } } else { Store.put(uid('scout'), 'scout', { name, note: zeile }); n++; } } return n; }
 function attNext() { const o = attOpen(); if (o.length && !UI.attLater) setTimeout(() => attSheet(o[0].key, o[0].wd), 250); }
 // Aufschieben in „Zu erledigen“: setting:snooze { items: { schlüssel: bis-Datum } }, Dauer in setting:main.snoozeDays (Standard 7)
 const SNZ_OPTS = [[1, '1 Tag'], [3, '3 Tage'], [7, '1 Woche'], [30, '1 Monat']];
@@ -944,11 +947,12 @@ function waParts(g) {
     ['squad', 'Kader', (g.squad || []).length ? `👥 Kader (${g.squad.length}): ${g.squad.map(playerName).join(', ')}` : ''],
     ['snacks', 'Verpflegung', (g.snacks || []).length ? `🍎 Verpflegung bringen mit: ${g.snacks.map(playerName).join(', ')}` : ''],
     ['mat', 'Material', mat.length ? `🎒 Material:\n${mat.map(([k, v]) => `• ${playerName(v)}: ${GMAT.find(x => x[0] === k)?.[1] || k}`).join('\n')}` : ''],
+    ['cars', 'Fahrten', carsText(g)],
     ['note', 'Eigener Zusatz', UI.wa && UI.wa.note ? UI.wa.note : ''],
   ];
 }
 // Absätze: Spiel · Organisation (Treffen, Anstoß, Ort, Trikots, Dresscode) · Kader/Verpflegung/Material · Zusatz
-const WA_GRP = { head: 0, meet: 1, kickoff: 1, venue: 1, kit: 1, dress: 1, squad: 2, snacks: 2, mat: 2, note: 3 };
+const WA_GRP = { head: 0, meet: 1, kickoff: 1, venue: 1, kit: 1, dress: 1, squad: 2, snacks: 2, mat: 2, cars: 2, note: 3 };
 function waBuild(g) { const off = (UI.wa && UI.wa.off) || new Set(), gs = [[], [], [], []];
   for (const [k, , t] of waParts(g)) if (t && !off.has(k)) gs[WA_GRP[k]].push(t);
   return gs.filter(x => x.length).map(x => x.join('\n')).join('\n\n'); }
@@ -1043,6 +1047,7 @@ function todoData() {
   { const wenig = wenigSpielzeit(), k = 'min:' + D.week(t).key; if (wenig.length && !snoozed(k)) add('kader', todoRow(`Wenig Spielzeit: ${cap(wenig.length, 'Spieler', 'Spieler')}`, `${wenig.slice(0, 6).map(x => `${esc(x.p.short || x.p.name)} ${Math.round(x.avg * 100)} %`).join(', ')}${wenig.length > 6 ? ' …' : ''} – ${MINW} Spielwochen unter ${MINQ * 100} %`, `data-a="todoGo" data-h="#/kader/einsatz"`, '', k)); }
   const noNum = players().filter(p => !p.number);
   if (noNum.length && !snoozed('nonum')) add('kader', todoRow(`${cap(noNum.length, 'Spieler', 'Spieler')} ohne Rückennummer`, esc(noNum.map(p => p.short || p.name).join(', ')), `data-a="todoGo" data-h="#/kader/liste"`, '', 'nonum'));
+  { const no = notesOpen(); if (no.length && ROLE !== 'viewer' && !snoozed('note')) add('team', todoRow(`${cap(no.length, 'Notiz', 'Notizen')} zuordnen`, esc(no[0].text.slice(0, 60)), `data-a="todoGo" data-h="#/mehr/notizen"`, '', 'note')); }
   if (ROLE !== 'viewer') { for (const m of Store.all('material').filter(matLate)) if (!snoozed('ml:' + m.id)) add('team', todoRow(`${esc(m.name)} zurückholen`, `bei ${esc(m.lent)} seit ${D.short(m.lentAt)}`, `data-a="todoGo" data-h="#/mehr/material"`, '', 'ml:' + m.id));
     if (inventurDue() && !snoozed('inv')) add('team', todoRow('Material durchzählen', `Inventur zum Start der ${MAKRO[phaseAt(t).makro]}`, `data-a="todoGo" data-h="#/mehr/material"`, '', 'inv')); }
   // Trainerteam: offene Beschlüsse aus den Meetings, fehlende Protokolle
@@ -1698,6 +1703,8 @@ function viewGame(id) {
   // Reflexion (früher Nachbereitung): was lief gut, was nehmen wir mit ins Training
   if (g.date <= D.today() && !g.cancelled && ((g.squad || []).length || players().length)) { const lob = g.lob || {}, ids = ((g.squad || []).length ? g.squad : players().map(p => p.id)).filter(x => Store.items.has(x));
     h += sec('Lob für Spieler', inf('Kurz notieren, was ein Spieler gut gemacht hat. Steht danach im Spielerprofil unter „Einsatz“ und hilft beim nächsten Gespräch.')) + `<div class="card"><div class="att-chips">${ids.map(x => `<button class="attc pk ${lob[x] ? 'best' : ''}" data-a="lobEdit" data-id="${esc(id)}" data-p="${esc(x)}">${lob[x] ? '★ ' : ''}${esc(playerName(x))}</button>`).join('')}</div>${Object.keys(lob).filter(x => Store.items.has(x) && lob[x]).map(x => `<div class="small loz"><b>${esc(playerName(x))}:</b> ${esc(lob[x])}</div>`).join('')}</div>`; }
+  h += carsCard({ ...g, id });
+  { const nl = noteList('gid', id); if (nl) h += `<div class="card">${nl.replace('margin-top:14px', 'margin-top:0')}</div>`; }
   h += sec('Reflexion') + `<div class="card refl"><div class="f"><label>Was lief gut?</label><textarea data-a="gameField" data-id="${esc(id)}" data-f="review" placeholder="z. B. mutiges Aufbauspiel, gutes Gegenpressing">${esc(g.review || '')}</textarea></div>
     <div class="f" style="margin:0"><label>Was nehmen wir mit ins Training?</label><textarea data-a="gameField" data-id="${esc(id)}" data-f="reviewTrain" placeholder="z. B. Restverteidigung bei eigenen Ecken">${esc(g.reviewTrain || '')}</textarea></div></div>`;
   const tile = (attrs, ic, t, s2) => `<button class="lnk" ${attrs}><span class="lnk-i">${icon(ic)}</span><b>${t}</b><small>${s2}</small></button>`;
@@ -3442,7 +3449,7 @@ function devPlayerView(pid, tab) {
   const dp = devP(pid), pk = periodKey(), sug = devSuggest(pid), bau = devBau(pid), f = bau.map(x => x.k), vs = devVs(pid);
   const tabs = `<div class="seg ptabs">${[['entw', 'Entwicklung'], ['training', 'Training'], ['einsatz', 'Einsatz']].map(([v, l]) => `<button class="${tab === v ? 'on' : ''}" data-a="pTab" data-id="${esc(pid)}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const top = `<div class="pcardx" style="--tc:${tierOf(p.tier).c}"><span class="no">${esc(p.number || '–')}</span><div class="grow"><div class="f">${esc(GROUPL[pgroup(p)] || '')}${p.stp ? ' · Stützpunkt' : ''}${playerFacts(p) ? ' · ' + esc(playerFacts(p)) : ''}</div>${stammChips(p)}</div>${vs ? `<div class="av"><b>${vs.a.toFixed(1).replace('.', ',')}</b><small>${vs.l}</small></div>` : ''}<button class="iconbtn" data-a="editPlayerFromDev" data-id="${esc(pid)}" aria-label="Spieler bearbeiten">${icon('edit')}</button></div>` + tabs;
-  if (tab === 'training') return Sheet.open(p.short || p.name, top + `<div class="dvp">${trainPlayer(pid)}${spProfil(pid)}</div>`);
+  if (tab === 'training') return Sheet.open(p.short || p.name, top + `<div class="dvp">${trainPlayer(pid)}${spProfil(pid)}${noteList('pid', pid)}</div>`);
   if (tab === 'einsatz') return Sheet.open(p.short || p.name, top + `<div class="dvp">${einsatzPlayer(pid)}</div>`);
   let b = `<div class="dvp">`;
   if (!dp) b += `<div class="mute small" style="margin-bottom:10px">Noch keine Start-Einstufung für ${esc(p.short || p.name)}.</div>`;
@@ -3658,6 +3665,7 @@ function viewMehr(parts) {
   if (sub === 'material') return viewMaterial();
   if (sub === 'team') return viewTeam(parts[1]);
   if (sub === 'erinnerungen') return viewReminders();
+  if (sub === 'notizen') return viewNotizen();
   if (sub === 'lexikon') { UI.lexArea = LEXL[parts[1]] ? parts[1] : 'mt'; return { title: 'Lexikon', back: true, html: lexikonView(parts[1]), fab: 'newTopic' }; }
   if (sub === 'athletik') return { title: 'Athletik', back: true, html: athleticList(), fab: 'newAthletic' };
   if (sub === 'scouting') return viewScouting();
@@ -3755,6 +3763,7 @@ function viewTeam(sub) {
       <div class="cyclechips">${phases().map(p => { const ok = ms.some(m => m.type === 'trainer' && m.date >= p.start && m.date <= p.end); return `<span class="cyc-c ${ok ? 'ok' : p.end < t ? 'miss' : ''} ${cur && cur.id === p.id ? 'now' : ''}" title="${esc(phaseName(p))}">${ok ? '✓ ' : ''}${esc(p.label)}</span>`; }).join('')}</div></div>`;
     h += `<button class="addbox" data-a="meetNew">${icon('plus')}<span><b>Meeting eintragen</b><small>Trainermeeting oder Gespräch mit der sportlichen Leitung</small></span></button>`;
     h += `<button class="addbox agbtn" data-a="agenda">${icon('chat')}<span><b>Agenda fürs nächste Meeting</b><small>automatisch aus Themen, Ergebnissen und offenen Aufgaben – zum Teilen</small></span></button>`;
+    h += `<button class="addbox agbtn" data-a="slMsg">${icon('chat')}<span><b>Nachricht an die Sportliche Leitung</b><small>Ergebnisse, nächste Spiele, Training – fertiger Text zum Anpassen</small></span></button>`;
     const up = ms.filter(m => m.date >= t), past = ms.filter(m => m.date < t).reverse();
     const row = m => `<div class="li" data-a="termEdit" data-week="${m.key}" data-id="${esc(m.id)}"><span class="ag-d sm" style="background:${termOf(m).c};color:#fff"><span>${D.wd(m.date)}</span><b>${D.parse(m.date).getDate()}</b></span><div class="grow"><div class="t">${esc(termTitle(m))}</div><div class="s">${esc([D.full(m.date), m.time ? m.time + ' Uhr' : '', termOf(m).l].filter(Boolean).join(' · '))}</div>${m.note ? `<div class="tiny mute prewrap">${esc(m.note)}</div>` : ''}${m.prot ? `<div class="tiny mute">${[cap((m.prot.topics || []).length, 'Thema', 'Themen') + ' besprochen', cap(mtasks().filter(x => x.meet === m.id).length, 'Beschluss', 'Beschlüsse')].join(' · ')}</div>` : ''}</div>${m.type === 'trainer' && m.date <= t ? `<button class="btn sm ${m.prot ? '' : 'primary'}" data-a="protOpen" data-week="${m.key}" data-id="${esc(m.id)}">Protokoll</button>` : icon('chev', 'chev')}</div>`;
     { const mo = mtOpen(); if (mo.length) h += sec(`Offene Beschlüsse · ${mo.length}`) + `<div class="card list checks one">${mo.map(x => mtRow(x)).join('')}</div>`; }
@@ -4131,8 +4140,9 @@ const A = {
   attMark: el => { UI.att.mark = el.dataset.v; attSheet(UI.att.key, UI.att.wd); },
   attPick: el => { const T = UI.att, k = T.mark, o = k === 'best' ? 'push' : 'best', id = el.dataset.id; if (T[k].includes(id)) T[k] = T[k].filter(x => x !== id); else if (T[k].length >= 3) return toast('Höchstens drei – erst einen abwählen'); else { T[k].push(id); T[o] = T[o].filter(x => x !== id); } attSheet(T.key, T.wd); },
   attSave: async () => { const A = UI.att; if (!A || !A.step) return; const ps = players(), absent = [...A.absent].filter(id => ps.some(p => p.id === id));
-    setDay(A.key, A.wd, { att: true, absent, late: [...A.late].filter(id => ps.some(p => p.id === id) && !absent.includes(id)), guests: A.guests, players: ps.length - absent.length + A.guests, rating: A.rating || 0, best: A.best.filter(id => !absent.includes(id)), push: A.push.filter(id => !absent.includes(id)) });
-    UI.att = null; await Sheet.close(); toast('Training gespeichert'); render(); attNext(); },
+    setDay(A.key, A.wd, { att: true, absent, late: [...A.late].filter(id => ps.some(p => p.id === id) && !absent.includes(id)), guests: A.guests, guestNames: A.guests ? A.gn.trim() : '', players: ps.length - absent.length + A.guests, rating: A.rating || 0, best: A.best.filter(id => !absent.includes(id)), push: A.push.filter(id => !absent.includes(id)) });
+    const neu = A.guests && ROLE !== 'viewer' ? gastScout(A.gn, D.add(D.fromKey(A.key), A.wd - 1)) : 0;
+    UI.att = null; await Sheet.close(); toast(neu ? `Training gespeichert · ${cap(neu, 'Gast', 'Gäste')} im Scouting` : 'Training gespeichert'); render(); attNext(); },
   attLater: async () => { UI.attLater = true; UI.att = null; await Sheet.close(); toast('Bleibt unter „Zu erledigen“'); render(); },
   attCancelled: async () => { const A = UI.att; if (!A) return; setDay(A.key, A.wd, { cancelled: true }); UI.att = null; await Sheet.close(); toast('Training als ausgefallen markiert'); render(); attNext(); },
   // Aufschieben
@@ -4177,6 +4187,7 @@ const A = {
     const item = (x, ic, l, sub = '', attrs = '') => `<button class="qitem" data-a="quickDo" data-x="${x}" ${attrs}><span class="ti">${icon(ic)}</span><span class="grow"><b>${l}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
     let b = '';
     if (CTX[ctx]) b += item(ctx, CTX[ctx][0], CTX[ctx][1], 'passend zu dieser Seite');
+    if (ROLE !== 'viewer') b += item('noteNew', 'edit', 'Schnelle Notiz', 'landet im Notiz-Eingang');
     if (pend) b += item('quickResult', 'spiele', 'Ergebnis eintragen', `${esc(pend.opponent)} · ${D.long(pend.date)}`, `data-id="${esc(pend.id)}"`);
     if (ctx !== 'newGame') b += item('newGame', 'spiele', 'Neues Spiel', 'Liga, Test, Turnier …');
     if (cur) b += item('addPtask', 'saison', 'Aufgabe', `für ${esc(cur.label)}`, `data-phase="${cur.id}" data-mode="meso"`);
@@ -4449,6 +4460,7 @@ let qTimer;
 const Q = { kQ: 'kader', exQ: 'ex', athQ: 'ath', tQ: 'tests', cQ: 'contacts', sQ: 'scout', vQ: 'vereine' };
 document.addEventListener('input', e => {
   const el = e.target, a = el.dataset.a;
+  if (a === 'attGn' && UI.att) { UI.att.gn = el.value; return; }
   if (a === 'waNote' && UI.wa) { UI.wa.note = el.value; UI.wa.custom = undefined; const g = Store.get(UI.wa.id), t = waBuild(g), pv = $('#wa-prev'), ln = $('#wa-open'); if (pv) pv.value = t; if (ln) ln.href = 'https://wa.me/?text=' + encodeURIComponent(t); return; }
   if (a === 'txEdit') { if (UI.wa && $('#sheet h2')?.textContent === 'WhatsApp-Text') UI.wa.custom = el.value; const ln = $('#wa-open'); if (ln) ln.href = 'https://wa.me/?text=' + encodeURIComponent(el.value); return; }
   if (el.name === 'bmonth') { const h = el.parentElement.querySelector('.hint'), n = +el.value; if (h) h.textContent = n >= 1 && n <= 12 ? 'Geboren im ' + MONTHS[n - 1] : el.value ? 'Bitte eine Zahl von 1 bis 12' : 'Zahl eintragen – der Monat wird ausgeschrieben angezeigt'; return; }
