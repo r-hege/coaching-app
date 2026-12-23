@@ -1,7 +1,7 @@
 // Ablauf: Rendern, Licht, Kamera, Bedienung.
 import { THREE, V, FOCUS, RL, HOTS, Part, patch, TEXDA } from './kit.js';
 import { lichtKarten } from './licht.js';
-import { baueHaus, H } from './haus.js';
+import { baueHaus, H, danach } from './haus.js';
 import { baueGelaende, SITE, fw, st2w, w2st } from './gelaende.js';
 import { RAUM, ETAGE, DING, TREPPE, TAB } from './daten.js';
 import { icon } from './symbole.js';
@@ -34,7 +34,7 @@ try { await Promise.race([Promise.all(['900 40px Archivo', '700 40px Archivo', '
 await TEXDA(); await balken(25);
 const P = baueHaus(scene), TB = P.TB; delete P.TB; await balken(55);
 const { g: GEL, st: STA, anim } = baueGelaende(scene); P.gelaende = GEL; P.stadion = STA; await balken(75);
-for (const k in P) P[k].bake(); await balken(88);
+for (const k in P) P[k].bake(); danach.forEach(f => f()); await balken(88);
 const DEZ = new Date().getMonth() === 11; P.baum.immerWeg = !DEZ;
 // Wappen auf dem Turm: zwei Seiten, damit es von hinten nicht spiegelverkehrt ist
 const crest = new THREE.Group(); { const t = new THREE.Texture(Part.prototype.crestImg); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; for (const s of [0, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 3.45), patch(new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: .4, roughness: .4, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .1 }), P.turm.fade)); m.position.z = s ? -.05 : .05; m.rotation.y = s * Math.PI; m.castShadow = true; crest.add(m); } crest.position.set(H.TX - 4.7, H.TH + 2.75, 0); P.turm.g.add(crest); }
@@ -320,7 +320,7 @@ addEventListener('keyup', e => tasten.delete(e.key.toLowerCase())); addEventList
 const ausHash = () => { const h = location.hash.slice(1), [r, d, u] = h.split('-'); if (RAUM[r]) { eigen = h; if (d && DING[d] && DING[d].room === r) oeffnen(u && DING[d].u?.[u] ? d + ':' + u : d); else if (S.raum === r && S.ding) schliessen(); else if (S.raum !== r) zumRaum(r, r === 'foyer' || (S.gehen && S.modus === 'raum')); return true; } eigen = h; const f = { eg: 0, og1: 1, og2: 2 }[h]; if (f !== undefined) { zurEtage(f); return true; } if (h === 'gelaende') { zumGelaende(); return true; } if (h === 'haus') { zumHaus(); return true; } return false; };
 
 // =============================================== Schneefall
-const N = 5200, fl = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xffffff, size: .16, transparent: true, opacity: .9, depthWrite: false })); { const p = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) p[i] = Math.random(); fl.geometry.setAttribute('position', new THREE.BufferAttribute(p, 3)); fl.frustumCulled = false; fl.material.onBeforeCompile = s => { s.uniforms.uT = fl.uT = { value: 0 }; s.uniforms.uC = fl.uC = { value: V() }; s.uniforms.uG = fl.uG = { value: 80 }; s.vertexShader = 'uniform float uT, uG; uniform vec3 uC;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 q_ = position * uG; q_.y -= uT * 2.4; q_.x += sin(uT * .6 + position.z * 20.) * .8; vec3 transformed = uC + mod(q_ - uC, uG) - uG * .5; if (transformed.x > -9.4 && transformed.x < 28.9 && abs(transformed.z) < 8.6 && transformed.y < 11.) transformed.y = -50.;'); }; scene.add(fl); fl.visible = false; }
+const N = 5200, fl = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xffffff, size: .16, transparent: true, opacity: .9, depthWrite: false })); { const p = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) p[i] = Math.random(); fl.geometry.setAttribute('position', new THREE.BufferAttribute(p, 3)); fl.frustumCulled = false; fl.material.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat fr_ = length(gl_PointCoord - .5); if (fr_ > .5) discard; diffuseColor.a *= smoothstep(.5, .12, fr_);'); s.uniforms.uT = fl.uT = { value: 0 }; s.uniforms.uC = fl.uC = { value: V() }; s.uniforms.uG = fl.uG = { value: 80 }; s.vertexShader = 'uniform float uT, uG; uniform vec3 uC;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 q_ = position * uG; q_.y -= uT * 2.4; q_.x += sin(uT * .6 + position.z * 20.) * .8; vec3 transformed = uC + mod(q_ - uC, uG) - uG * .5; if (transformed.x > -9.4 && transformed.x < 28.9 && abs(transformed.z) < 8.6 && transformed.y < 11.) transformed.y = -50.;'); s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', 'gl_PointSize = min(gl_PointSize * (.6 + position.x), 9.);\n#include <fog_vertex>'); }; scene.add(fl); fl.visible = false; }
 
 // =============================================== Schleife
 const pos = V(), ziel = V(); let weiss = false; let vorher = performance.now(), start = vorher; const lebt = () => S.modus === 'intro' || S.modus === 'gelaende' || S.modus === 'haus' || S.raum === 'stadion' || (S.gehen && S.modus === 'raum' && ['trainer', 'buero', 'foyer'].includes(S.raum)) || (FOCUS.uSnow.value > 0 && S.modus !== 'raum');
