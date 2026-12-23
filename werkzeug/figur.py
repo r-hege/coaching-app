@@ -83,4 +83,26 @@ def paket(ziele):
     b = np.concatenate([np.round(P * 16000).astype('<i2').tobytes() and np.frombuffer(np.round(P * 16000).astype('<i2').tobytes(), 'u1'), np.frombuffer(np.round(N * 127).astype('i1').tobytes(), 'u1'), np.frombuffer(K.astype('i1').tobytes(), 'u1')])
     pad = (2 - len(b) % 2) % 2; b = np.concatenate([b, np.zeros(pad, 'u1'), np.frombuffer(I.astype('<u2').tobytes(), 'u1')]); print(o, 'Punkte', len(I), 'Dreiecke', len(b) // 1024, 'KB'); return dict(n=o, i=int(I.size), d=base64.b64encode(b.tobytes()).decode())
 aus = {'fein': paket(FEIN), 'grob': paket(GROB)}
-Path(__file__).parent.parent.joinpath('vh/js/figur.js').write_text('// Erzeugt von werkzeug/figur.py – nicht von Hand ändern\nexport const FIGUR = ' + json.dumps(aus) + ';\n')
+
+# ---------- Autos: x = nach vorn, Räder auf y = 0. Fenster, Fugen, Lampen und Felgen malt der Shader in leben.js nach der Lage auf der Karosserie
+def poly(P, x, y):   # Abstand zu einem Vieleck
+    P = np.array(P, float); d = np.full_like(x, 1e9); s = np.ones_like(x); n = len(P)
+    for i in range(n):
+        a, b = P[i], P[i - 1]; e = b - a; wx, wy = x - a[0], y - a[1]; h = np.clip((wx * e[0] + wy * e[1]) / (e @ e), 0, 1); d = np.minimum(d, (wx - e[0] * h) ** 2 + (wy - e[1] * h) ** 2)
+        c1, c2, c3 = y >= a[1], y < b[1], e[0] * wy > e[1] * wx; s = np.where((c1 & c2 & c3) | (~c1 & ~c2 & ~c3), -s, s)
+    return s * np.sqrt(d)
+WAGEN = [   # Länge, halbe Breite, Radstand vorn/hinten, Unterbau, Kabine
+    dict(l=2.06, w=.875, r=(1.27, -1.26), u=[(-1.98, .3), (-2.04, .7), (-1.9, .97), (.95, .98), (1.72, .84), (2.02, .64), (2.0, .3)], k=[(-1.93, .9), (-1.6, 1.4), (-1.35, 1.46), (.02, 1.47), (.28, 1.42), (1.12, .92)]),
+    dict(l=2.34, w=.9, r=(1.45, -1.42), u=[(-2.26, .32), (-2.31, .76), (-2.2, .99), (1.05, 1.0), (1.95, .87), (2.29, .66), (2.26, .32)], k=[(-2.24, .92), (-2.02, 1.4), (-1.8, 1.47), (0, 1.5), (.26, 1.45), (1.24, .94)]),
+    dict(l=2.46, w=.97, r=(1.5, -1.5), u=[(-2.4, .34), (-2.44, .9), (-2.4, 1.2), (1.5, 1.2), (2.2, 1.0), (2.42, .74), (2.4, .34)], k=[(-2.42, 1.1), (-2.36, 1.88), (-2.2, 1.97), (.75, 1.98), (1.0, 1.92), (1.86, 1.12)])]
+def wagen(c, ziel):
+    h = .032; x, y, z = np.meshgrid(np.arange(-c['l'] - .1, c['l'] + .1, h), np.arange(.1, 2.1, h), np.arange(-1.1, 1.1, h), indexing='ij'); az = np.abs(z); hoch = c['u'][2][1]
+    ende = np.clip((np.abs(x) - c['l'] + .62) / .62, 0, 1); w = c['w'] - .2 * ende ** 2.4 - .1 * np.clip(.5 - y, 0, 1) + .018 * np.exp(-((y - hoch + .16) / .07) ** 2) - .012 * np.exp(-((y - .52) / .05) ** 2)
+    unten = smax(poly(c['u'], x, y) - .05, az - w, .13); wk = c['w'] - .075 - .3 * np.clip(y - hoch, 0, 1) - .1 * np.clip((x - .1) / 1.2, 0, 1) ** 2; oben = smax(poly(c['k'], x, y) - .035, az - wk, .1); d = smin(unten, oben, .045)
+    for xr in c['r']: rr = np.hypot(x - xr, y - .335); d = smax(d, -smax(rr - .4, .55 - az, .03), .025)
+    v, f, _, _ = marching_cubes(np.pad(d, 1, constant_values=1).astype(np.float32), 0); v = (v - 1) * h + [x[0, 0, 0], y[0, 0, 0], z[0, 0, 0]]; v, f = fs.simplify(v.astype(np.float32), f.astype(np.int32), target_count=ziel, agg=4)
+    if np.einsum('ij,ij->i', v[f[:, 0]], np.cross(v[f[:, 1]], v[f[:, 2]])).sum() < 0: f = f[:, ::-1]
+    n = normalen(v, f); b = np.concatenate([np.frombuffer(np.round(v * 12000).astype('<i2').tobytes(), 'u1'), np.frombuffer(np.round(n * 127).astype('i1').tobytes(), 'u1')]); b = np.concatenate([b, np.zeros(len(b) % 2, 'u1'), np.frombuffer(f.astype('<u2').tobytes(), 'u1')]); print('Auto', len(v), 'Punkte', len(f), 'Dreiecke')
+    return dict(n=len(v), i=int(f.size), d=base64.b64encode(b.tobytes()).decode(), r=c['r'], w=c['w'], l=c['l'], h=hoch)
+autos = [wagen(c, 1500) for c in WAGEN]
+Path(__file__).parent.parent.joinpath('vh/js/figur.js').write_text('// Erzeugt von werkzeug/figur.py – nicht von Hand ändern\nexport const FIGUR = ' + json.dumps(aus) + ';\nexport const WAGEN = ' + json.dumps(autos) + ';\n')

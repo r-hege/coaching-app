@@ -2,7 +2,7 @@
 import sys, json, os, glob, time, numpy as np, cv2
 MIX = {'tag': (('S', (1.6, 1.65, 1.72)), ('D', (.85, .85, .85)), ('L', (.5,) * 3)), 'abend': (('L', (.78,) * 3), ('S', (.46, .41, .54))), 'nacht': (('L', (.68,) * 3), ('S', (.035, .05, .1)))}
 # Räume ohne oder mit wenig Fenstern: Lampen je Tageszeit stärker, sonst wirken sie tagsüber wie abgeschaltet
-LAMPE = {'scout': {'tag': 3.4, 'abend': 2.3, 'nacht': 2.1}, 'kabine': {'tag': 1.15}, 'lager': {'tag': 1.05}, 'kraft': {'tag': .7}}
+LAMPE = {'scout': {'tag': 3.4, 'abend': 2.3, 'nacht': 2.1}, 'kabine': {'tag': 1.15}, 'lager': {'tag': 1.05}, 'kraft': {'tag': 1.05}, 'eg': {'tag': .85}, 'buero': {'tag': .75}}
 HELL = {'tag': 6.0, 'abend': 5.0, 'nacht': 5.0}   # hellster Wert, der in der Karte steht
 def entrauschen(a):
     rgb = np.ascontiguousarray(a[..., :3].astype(np.float32))
