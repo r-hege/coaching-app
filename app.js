@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '4.4';
+const VERSION = '4.5';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -1026,6 +1026,7 @@ function todoData() {
     if (on && !snoozed('bald:' + nxt.id)) add('zyklus', todoRow(`Bald: ${esc(phaseName(nxt))}`, `startet ${relDay(nxt.start)} · ${cap(on, 'Aufgabe', 'Aufgaben')} vorbereiten`, `data-a="todoGo" data-h="#/saison/phase/${nxt.id}"`, '', 'bald:' + nxt.id)); }
   const os = openSlots();
   if (os.length && !snoozed('tests')) add('tests', `<div class="tdh2"><span class="grow">${cap(os.length, 'Termin', 'Termine')} ohne Gegner</span>${snzBtn('tests')}</div><div class="slotgrid">${os.map(x => `<button data-a="todoGo" data-h="#/tests/termine"><b>${D.wd(x.date)} ${D.short(x.date)}</b><small>KW ${D.week(x.date).week}</small></button>`).join('')}</div>`, 1);
+  { const wenig = wenigSpielzeit(), k = 'min:' + D.week(t).key; if (wenig.length && !snoozed(k)) add('kader', todoRow(`Wenig Spielzeit: ${cap(wenig.length, 'Spieler', 'Spieler')}`, `${wenig.slice(0, 6).map(x => `${esc(x.p.short || x.p.name)} ${Math.round(x.avg * 100)} %`).join(', ')}${wenig.length > 6 ? ' …' : ''} – ${MINW} Spielwochen unter ${MINQ * 100} %`, `data-a="todoGo" data-h="#/kader/einsatz"`, '', k)); }
   const noNum = players().filter(p => !p.number);
   if (noNum.length && !snoozed('nonum')) add('kader', todoRow(`${cap(noNum.length, 'Spieler', 'Spieler')} ohne Rückennummer`, esc(noNum.map(p => p.short || p.name).join(', ')), `data-a="todoGo" data-h="#/kader/liste"`, '', 'nonum'));
   if (ROLE !== 'viewer') { for (const m of Store.all('material').filter(matLate)) if (!snoozed('ml:' + m.id)) add('team', todoRow(`${esc(m.name)} zurückholen`, `bei ${esc(m.lent)} seit ${D.short(m.lentAt)}`, `data-a="todoGo" data-h="#/mehr/material"`, '', 'ml:' + m.id));
@@ -1460,6 +1461,13 @@ function goalStats(games) {
   return `<div class="card gstats"><h3><span class="grow">Tore nach Spielphase</span><span class="tiny mute">${cap(gs.length, 'Spiel', 'Spiele')}</span>${inf([...GOAL_F, ...GOAL_A.filter(x => !GOAL_F.some(y => y[1] === x[1]))].map(([, s2, l]) => `<b>${s2}</b> ${l}`).join('<br>'))}</h3>
     <div class="gs2"><div><div class="gs-t"><span>So treffen wir</span><b>${sum(f)}</b></div>${row(GOAL_F, f, 'for') || '<div class="tiny mute">–</div>'}</div><div><div class="gs-t"><span>So kassieren wir</span><b>${sum(a)}</b></div>${row(GOAL_A, a, 'kg') || '<div class="tiny mute">–</div>'}</div></div></div>`;
 }
+// Tore und Gegentore je Zyklus oder Monat, jeweils mit der häufigsten Spielphase
+function goalTrend(games) {
+  const gs = games.filter(g => g.goals && !g.cancelled && !noRate(g)), mo = UI.gsMo, G = new Map(); if (gs.length < 2) return '';
+  for (const g of [...gs].sort(byDate)) { const p = phaseAt(g.date), k = mo ? g.date.slice(0, 7) : p ? p.id : '-', o = G.get(k) || { l: mo ? D.parse(g.date).toLocaleDateString('de-DE', { month: 'long' }) : p ? p.label : 'ohne Zyklus', n: 0, f: {}, a: {} }; o.n++; for (const s of ['f', 'a']) for (const [x, v] of Object.entries(g.goals[s] || {})) o[s][x] = (o[s][x] || 0) + v; G.set(k, o); }
+  const top = (o, list) => { const e = Object.entries(o).filter(([k, v]) => k !== 'X' && v).sort((a, b) => b[1] - a[1])[0], d = e && list.find(x => x[0] === e[0]); return d ? `<b>${e[1]}×</b> ${d[2]}` : '–'; }, sum = o => Object.values(o).reduce((x, y) => x + y, 0);
+  return `<div class="card list gtrend"><div class="row"><b class="grow">Tore je ${mo ? 'Monat' : 'Zyklus'}</b><button class="link sm" data-a="gsMode">je ${mo ? 'Zyklus' : 'Monat'}</button></div>${[...G.values()].reverse().map(o => `<div class="li"><div class="grow"><div class="t">${esc(o.l)} <span class="tiny mute">${cap(o.n, 'Spiel', 'Spiele')}</span></div><div class="s">Tore meist: ${top(o.f, GOAL_F)}</div><div class="s">Gegentore meist: ${top(o.a, GOAL_A)}</div></div><b class="gtv">${sum(o.f)}:${sum(o.a)}</b></div>`).join('')}</div>`;
+}
 // Vorschlag Wochenschwerpunkt aus dem letzten Spiel vor der Woche
 function weekSuggest(key) {
   const mon = D.fromKey(key), g = Store.all('game').filter(x => x.goals && x.date < mon && D.diff(x.date, mon) <= 10).sort(byDate).pop(); if (!g) return null;
@@ -1599,7 +1607,7 @@ function viewSpiele(parts) {
   h += `<div class="chips"><button class="chip ${f.type ? '' : 'on'}" data-a="gType" data-v="" title="Alle Spielarten">Alle</button>${GTYPES.map(x => `<button class="chip ${f.type === x ? 'on' : ''}" data-a="gType" data-v="${x}">${x}</button>`).join('')}</div>`;
   h += formCurve(all.filter(g => g.date < t));
   { const cl = Store.all('club'), cb = cl.filter(c => anyTeamStat(c, 'pending')).length, dn = cl.filter(c => anyTeamStat(c, 'fix')).length;
-    h += goalStats(all.filter(g => g.date < t));
+    h += goalStats(all.filter(g => g.date < t)) + goalTrend(all.filter(g => g.date < t));
     h += `<div class="row" style="justify-content:flex-end;margin:0 4px 8px"><button class="link" data-a="newGame">+ Spiel eintragen</button></div>`; }
   if (todo.length) h += `<div class="card alert"><h3><span class="grow">Ergebnis eintragen</span><span class="nbadge static">${todo.length}</span></h3>
     <div class="list">${todo.map(g => `<div class="li" data-a="quickResult" data-id="${esc(g.id)}"><div class="grow"><div class="t ell">${esc(g.opponent)}</div><div class="s">${D.long(g.date)} · ${esc(g.type || 'Spiel')}</div></div><span class="link">Eintragen</span></div>`).join('')}</div></div>`;
@@ -1844,12 +1852,25 @@ function beteiligungData() {
   const avg = rows.length ? rows.reduce((x, r) => x + r.share, 0) / rows.length : 0;
   return { tr: tr.sort((a, b) => a.date.localeCompare(b.date)), rows, avg };
 }
+// Je Wochentag und je Zyklus: Anteil der Spieler, die da waren
+function beteiligungStat(tr) {
+  const ids = players().map(p => p.id), q = a => a.length && ids.length ? a.reduce((x, y) => x + ids.filter(i => !y.ab.has(i)).length / ids.length, 0) / a.length : 0;
+  const tage = [1, 2, 3, 4, 5, 6, 7].map(d => ({ l: WD[d], a: tr.filter(x => x.d === d) })), zyk = phases().map(p => ({ p, l: p.label, a: tr.filter(x => x.date >= p.start && x.date <= p.end) }));
+  const f = l => l.filter(x => x.a.length).map(x => ({ ...x, n: x.a.length, q: q(x.a), voll: ids.filter(i => x.a.every(y => !y.ab.has(i))) }));
+  return { tage: f(tage), zyk: f(zyk) };
+}
+const btZeile = x => `<div class="dt-row bt"><span>${esc(x.l)}</span><span class="dt-bar"><i style="width:${Math.round(x.q * 100)}%;background:${x.q >= .85 ? '#5a43bd' : x.q >= .7 ? '#9b8bd8' : '#c3b6e8'}"></i></span><b>${Math.round(x.q * 100)} %</b></div>`;
+const vollText = x => `💜 Voll dabei – ${x.l}\nBei allen ${x.n} Trainings da:\n${x.voll.map(playerName).join(', ')}\nStark, Jungs!`;
 function beteiligungView() {
   const { tr, rows, avg } = beteiligungData();
   if (!tr.length) return '<div class="empty">Noch keine nachgetragenen Trainings.</div>';
+  const st = beteiligungStat(tr), low = st.tage.length > 1 && [...st.tage].sort((a, b) => a.q - b.q)[0], ehre = st.zyk.filter(x => x.n >= 3 && x.voll.length).reverse();
+  const extra = (st.tage.length > 1 ? sec('Nach Wochentag') + `<div class="card">${st.tage.map(btZeile).join('')}<div class="tiny mute" style="margin-top:8px">${esc(low.l)} fehlen die meisten.</div></div>` : '')
+    + (st.zyk.length ? sec('Nach Zyklus') + `<div class="card">${st.zyk.map(btZeile).join('')}</div>` : '')
+    + (ehre.length ? sec('Voll dabei', inf('Spieler, die in einem Zyklus bei jedem nachgetragenen Training da waren (ab 3 Trainings).')) + `<div class="card list">${ehre.map(x => `<div class="li"><div class="grow"><div class="t">${esc(x.l)} · ${cap(x.voll.length, 'Spieler', 'Spieler')}</div><div class="s">${x.voll.map(i => esc(playerName(i))).join(', ')}</div></div><button class="btn sm" data-a="vollShare" data-id="${esc(x.p.id)}">Teilen</button></div>`).join('')}</div>` : '');
   return sec(`${cap(tr.length, 'Training', 'Trainings')} seit ${D.short(tr[0].date)}`, `<span class="tiny">Schnitt ${Math.round(avg * 100)} %</span>${inf('Gezählt werden nur Trainings (keine Spiele), die nachgetragen wurden und in denen mindestens ein Spieler war. Der Strich ist der Mannschaftsschnitt. Kräftiges Lila = ab 85 %, heller = darunter. ★ = stark aufgefallen.')}`)
     + `<div class="card list einsatz">${rows.map(x => { const st = tr.filter(q => q.best.includes(x.p.id)).length; return `<div class="li" data-a="devPlayer" data-tab="training" data-id="${esc(x.p.id)}"><span class="num" style="background:${tierOf(x.p.tier).c}">${esc(x.p.number || '?')}</span>
-    <div class="esx"><div class="t">${esc(x.p.short || x.p.name)}</div><div><div class="esb"><i style="width:${Math.round(x.share * 100)}%;--bc:${x.share >= 0.85 ? '#5a43bd' : x.share >= 0.7 ? '#9b8bd8' : '#c3b6e8'}"></i><b style="left:${Math.round(avg * 100)}%"></b></div><div class="s">${x.n} von ${tr.length}${st ? ` · <b class="tstar">★ ${st}</b>` : ''}</div></div><b class="esp">${Math.round(x.share * 100)}%</b></div></div>`; }).join('')}</div>`;
+    <div class="esx"><div class="t">${esc(x.p.short || x.p.name)}</div><div><div class="esb"><i style="width:${Math.round(x.share * 100)}%;--bc:${x.share >= 0.85 ? '#5a43bd' : x.share >= 0.7 ? '#9b8bd8' : '#c3b6e8'}"></i><b style="left:${Math.round(avg * 100)}%"></b></div><div class="s">${x.n} von ${tr.length}${st ? ` · <b class="tstar">★ ${st}</b>` : ''}</div></div><b class="esp">${Math.round(x.share * 100)}%</b></div></div>`; }).join('')}</div>` + extra;
 }
 const tierLegend = () => `<div class="legend" style="margin:8px 4px 2px">${TIERS.slice(0, 4).map(t => `<span><span class="dot" style="background:${t.c};width:9px;height:9px"></span> ${esc(t.l)}</span>`).join('')}
   <span><span class="pos l1">Stamm</span></span><span><span class="pos l2">in Frage</span> = eine Stufe tiefer</span></div>`;
@@ -1950,6 +1971,16 @@ function einsatzWeight(g, all) {
   if ((g.type || '') === 'Liga') return 3;
   const wk = D.week(g.date).key; return all.filter(x => !x.cancelled && D.week(x.date).key === wk).length === 1 ? 2 : 1;
 }
+// Wenig Spielzeit: in den letzten 3 Spielwochen jeweils unter 30 % der möglichen Minuten. Wochen, in denen der Spieler ausfiel oder abgesagt hat, zählen nicht
+const MINW = 3, MINQ = .3;
+function wenigSpielzeit() {
+  const t = D.today(), mon = D.week(t).key, wk = {};
+  for (const g of Store.all('game')) { if (g.cancelled || g.date >= t || g.date < D.add(t, -70) || !((g.squad || []).length || (g.start11 || []).length)) continue; const k = D.week(g.date).key; if (k !== mon) (wk[k] ||= []).push(g); }
+  const keys = Object.keys(wk).sort().reverse(); if (keys.length < MINW) return [];
+  const fehlt = {}, min = {}; for (const g of Object.values(wk).flat()) { min[g.id] = minutesOf(g); fehlt[g.id] = new Set([...(g.out || []), ...spAb(spGid(g))]); }
+  return players().map(p => { const q = []; for (const k of keys) { const gs = wk[k].filter(g => !fehlt[g.id].has(p.id)); if (!gs.length) continue; const all = gs.reduce((x, g) => x + min[g.id].len, 0); q.push(all ? gs.reduce((x, g) => x + (min[g.id].mins[p.id] || 0), 0) / all : 0); if (q.length === MINW) break; }
+    return { p, q, avg: q.reduce((a, b) => a + b, 0) / (q.length || 1) }; }).filter(x => x.q.length === MINW && x.q.every(v => v < MINQ)).sort((a, b) => a.avg - b.avg);
+}
 function einsatzData() {
   const t = D.today(), all = Store.all('game').filter(g => !g.cancelled && g.date < t), base = all.filter(g => (g.squad || []).length);
   const ps = players().map(p => { let pts = 0, liga = 0, test = 0, max = 0;
@@ -1963,7 +1994,8 @@ function einsatzData() {
 function einsatzView() {
   const { all, base, ps, avg } = einsatzData();
   if (!base.length) return '<div class="empty">Noch keine Spiele mit Kader.</div>';
-  return sec(`${cap(base.length, 'Spiel', 'Spiele')} mit Kader`, `<span class="tiny">Schnitt ${Math.round(avg * 100)} %</span>${inf(`Gezählt wird, wer im Kader eines vergangenen Spiels stand. Liga ×3, Testspiel ×1, Testspiel als einziges Spiel am Wochenende ×2.${all.length - base.length ? ` ${all.length - base.length} Spiele haben keinen Kader.` : ''} Der Strich ist der Mannschaftsschnitt. Grün = im Schnitt oder darüber, orange = etwas darunter, rot = deutlich darunter.`)}`)
+  const wenig = wenigSpielzeit();
+  return (wenig.length ? `<div class="card"><h3><span class="grow">Zuletzt wenig gespielt</span>${inf(`In den letzten ${MINW} Spielwochen jeweils unter ${MINQ * 100} % der möglichen Minuten. Wer ausgefallen ist oder abgesagt hat, wird für diese Woche nicht gezählt. Nur ein Hinweis – das Leistungsprinzip bleibt deine Entscheidung.`)}</h3><div class="att-chips">${wenig.map(x => `<button class="attc" data-a="devPlayer" data-tab="einsatz" data-id="${esc(x.p.id)}">${esc(x.p.short || x.p.name)} <i>${Math.round(x.avg * 100)} %</i></button>`).join('')}</div></div>` : '') + sec(`${cap(base.length, 'Spiel', 'Spiele')} mit Kader`, `<span class="tiny">Schnitt ${Math.round(avg * 100)} %</span>${inf(`Gezählt wird, wer im Kader eines vergangenen Spiels stand. Liga ×3, Testspiel ×1, Testspiel als einziges Spiel am Wochenende ×2.${all.length - base.length ? ` ${all.length - base.length} Spiele haben keinen Kader.` : ''} Der Strich ist der Mannschaftsschnitt. Grün = im Schnitt oder darüber, orange = etwas darunter, rot = deutlich darunter.`)}`)
     + `<div class="card list einsatz">${ps.map(x => `<div class="li" data-a="devPlayer" data-tab="einsatz" data-id="${esc(x.p.id)}"><span class="num" style="background:${tierOf(x.p.tier).c}">${esc(x.p.number || '?')}</span>
     <div class="esx"><div class="t">${esc(x.p.short || x.p.name)}</div><div><div class="esb"><i style="width:${Math.round(x.share * 100)}%;--bc:${x.share >= avg - 0.1 ? '#17935b' : x.share >= avg - 0.25 ? '#e08a16' : '#dc2f2f'}"></i><b style="left:${Math.round(avg * 100)}%"></b></div><div class="s">${x.liga} Liga · ${x.test} Test · ${x.pts} Pkt${x.late ? ` · <b class="latebio">spät geboren</b>` : ''}</div></div><b class="esp">${Math.round(x.share * 100)}%</b></div></div>`).join('')}</div>`;
 }
@@ -2229,7 +2261,7 @@ function lexikonView(area) {
   if (f.ph) ts = ts.filter(t => (t.phases || []).includes(f.ph) || (t.phases || []).includes('ALL'));
   h += chips([['', 'Alle'], ...GP5.map(k => [k, gpS(k)])], f.ph, 'topPh');
   h += `<div class="small row" style="margin:2px 4px 8px;color:${LEXC[area]};font-weight:750"><span class="grow">${esc(LEXL[area])} · ${cap(ts.length, 'Thema', 'Themen')}</span><button class="link sm" data-a="topOld">${f.old ? 'Normale Reihenfolge' : 'Lange nicht trainiert'}</button></div>`;
-  if (f.old && ts.length) { const la = topicLastAll(); ts.sort((a, b) => (la[a.id] || '').localeCompare(la[b.id] || '') || byOrder(a, b));
+  if (f.old && ts.length) { const la = topicLastAll(), alle = Store.all('topic'), dran = alle.filter(x => la[x.id]).length; h += `<div class="card"><div class="row"><b class="grow">Diese Saison schon trainiert</b><span class="tiny">${dran} von ${alle.length} Themen</span></div><div class="prog" style="margin-top:8px"><i style="width:${alle.length ? dran / alle.length * 100 : 0}%"></i></div></div>`; ts.sort((a, b) => (la[a.id] || '').localeCompare(la[b.id] || '') || byOrder(a, b));
     h += `<div class="card list">${ts.map(t => `<div class="li" data-a="topicOpen" data-id="${esc(t.id)}"><span class="dot" style="background:${GP[(t.phases || [])[0]]?.c || LEXC[area]};width:9px;height:9px"></span><div class="grow"><div class="t">${esc(t.title)}</div></div><span class="tiny ${la[t.id] ? 'mute' : 'tnever'}">${la[t.id] ? agoText(la[t.id]) : 'noch nie'}</span></div>`).join('')}</div>`; }
   else h += ts.length ? `<div class="card">${ts.map(t => `<span class="topicchip" style="--ac:${LEXC[area]}" data-a="topicOpen" data-id="${esc(t.id)}">${(t.phases || []).filter(p => p !== 'ALL').map(p => `<span class="dot" style="background:${GP[p]?.c};width:7px;height:7px"></span>`).join('')}${esc(t.title)}${use[t.id] ? ` <span class="n">${use[t.id]}×</span>` : ''}${topicCues(t).length ? '<i class="hc" title="Coaching-Karte vorhanden">3</i>' : ''}</span>`).join('')}</div>` : '<div class="empty">Keine Themen in dieser Auswahl.</div>';
   h += `<div class="infr">${inf(`Antippen öffnet die Coaching-Karte mit drei Stichworten für den Platz. Punkte = Spielphasen, Zahl = so oft schon eingeplant, <i class="hc">3</i> = Karte vorhanden.`)}</div>`;
@@ -4149,6 +4181,8 @@ const A = {
   editPhase: el => phaseForm(Store.get(el.dataset.id)),
   newPhase: () => phaseForm({}, true),
   // Spiele
+  vollShare: el => { const x = beteiligungStat(beteiligungData().tr).zyk.find(z => z.p.id === el.dataset.id); if (x) textSheet('Voll dabei', vollText(x)); },
+  gsMode: () => { UI.gsMo = !UI.gsMo; render(); },
   gWhen: el => { UI.games.when = el.dataset.v; if (!location.hash.startsWith('#/saison/spiele') || location.hash.includes('/tests')) go('#/saison/spiele'); else render(); },
   gType: el => { UI.games.type = el.dataset.v; render(); },
   newGame: el => gameForm({ date: el.dataset.date || D.today(), type: 'Liga', ha: '' }, true),

@@ -1,7 +1,7 @@
 // Offline-Cache für die App-Hülle. Daten kommen aus der Datenbank bzw. dem lokalen Speicher.
-const CACHE = 'coaching-v41';
-const SHELL = ['./', 'index.html', 'styles.css?v=38', 'app.js?v=40', 'config.js?v=10', 'vendor/supabase.js',
-  'module/live.js?v=7', 'module/kadervorschlag.js?v=7', 'module/training.js?v=7', 'module/kalender.js?v=7', 'module/spieltag.js?v=7', 'module/team.js?v=7', 'module/werkzeuge.js?v=7', 'module/spieler.js?v=7',
+const CACHE = 'coaching-v42';
+const SHELL = ['./', 'index.html', 'styles.css?v=39', 'app.js?v=41', 'config.js?v=11', 'vendor/supabase.js',
+  'module/live.js?v=8', 'module/kadervorschlag.js?v=8', 'module/training.js?v=8', 'module/kalender.js?v=8', 'module/spieltag.js?v=8', 'module/team.js?v=8', 'module/werkzeuge.js?v=8', 'module/spieler.js?v=8',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/wappen.png'];
 
 self.addEventListener('install', e => {

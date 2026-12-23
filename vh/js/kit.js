@@ -88,7 +88,11 @@ const MAT = {
 };
 const FADE0 = { value: 0 };
 export function makeMat(name, fade = FADE0) {
-  if (name.startsWith('glow')) return patch(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true }), fade);
+  if (name.startsWith('glow')) { const m = patch(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true }), fade), alt = m.onBeforeCompile;
+    // Lichtkanten aus der Ferne: nie dünner als ein Bildpunkt und dafür matter, sonst flimmern sie als Punktreihe
+    if (name === 'glowW') { m.onBeforeCompile = s => { alt(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFe;').replace('#include <project_vertex>', `vFe = distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition); transformed += normal * clamp(vFe * .0009 - .022, 0., .09);\n#include <project_vertex>`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFe;').replace('#include <opaque_fragment>', 'outgoingLight *= mix(1., .3, smoothstep(24., 95., vFe));\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'glowW'; }
+    return m; }
   if (name.startsWith('glass')) { const m = patch(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: name === 'glassD' ? .34 : name === 'glassT' ? .2 : .13, roughness: .04, metalness: .1, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: name === 'glassT' ? 2.6 : 1.5 }), fade); return m; }
   const [c, t, s, r, me, o] = MAT[name];
   const m = new THREE.MeshStandardMaterial({ color: typeof c === 'number' ? 0xffffff : c, vertexColors: true, roughness: r, metalness: me }); if (typeof c === 'number') m.color.setScalar(c); if (t) { m.map = T[t]; const bu = { wood: 2.2, brick: 5, paving: 3, concrete: .8, fabric: 1.6, carpet: 1.6, asphalt: 1, rubber: 1, ziegel: 5 }[t]; if (bu) { m.bumpMap = T[t + 'H'] || T[t]; m.bumpScale = bu; } }
