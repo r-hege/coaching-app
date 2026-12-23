@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '4.7';
+const VERSION = '4.8';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -899,8 +899,22 @@ const snzMap = () => (Store.data('setting:snooze') || {}).items || {};
 const snoozed = k => !!k && (snzMap()[k] || '') > D.today();
 const snzBtn = k => k ? `<button class="snz" data-a="snooze" data-k="${esc(k)}" aria-label="Aufschieben" title="Aufschieben (${esc(SNZ_OPTS.find(o => o[0] === snzDays())?.[1] || snzDays() + ' Tage')})">${icon('clock')}</button>` : '';
 // Countdown-Kachel in der Kabine: nächstes Spiel + Schnellaktionen
+// Am Spieltag wird die Kachel groß: Zeiten, Ort, Kader, offene Aufgaben für heute und der nächste Schritt (Live-Modus oder Ergebnis)
+function spieltagTile(g) {
+  const id = esc(g.id), sq = (g.squad || []).length, st = (g.start11 || []).length, due = gtDue(g), [h, m] = String(g.kickoffU ? '' : g.kickoff || '').split(':').map(Number), now = new Date(), ko = new Date(); ko.setHours(h || 0, m || 0, 0, 0);
+  const vorbei = hasRes(g) || (g.kickoff && !g.kickoffU && now - ko > (gameLen(g) + 20) * 60000), min = g.kickoff && !g.kickoffU ? Math.round((ko - now) / 60000) : null;
+  const eye = vorbei ? 'Spiel vorbei' : min > 0 ? `Anstoß in ${min >= 60 ? Math.floor(min / 60) + ' Std. ' + (min % 60 ? min % 60 + ' Min.' : '') : min + ' Min.'}` : min != null ? 'Das Spiel läuft' : 'Heute ist Spieltag';
+  const z = (l, v) => `<div><small>${l}</small><b>${esc(v || '–')}</b></div>`;
+  return `<div class="spt"><div class="spt-top" data-a="open" data-h="${gameHref(g)}"><div class="spt-eye">${esc(eye)}</div><div class="spt-opp">${esc(shortOpp(g.opponent))}</div><div class="spt-sub">${esc([g.type, g.ha === 'H' ? 'Heimspiel' : g.ha === 'A' ? 'Auswärts' : '', g.kit ? 'Trikot ' + g.kit : ''].filter(Boolean).join(' · '))}</div>
+    <div class="spt-z">${z('Treffpunkt', g.meet)}${z('Anstoß', g.kickoffU ? 'offen' : g.kickoff)}${hasRes(g) ? z('Ergebnis', resText(g)) : z('Kader', sq ? `${sq}${st ? ' · ' + st + ' Start' : ''}` : 'fehlt')}</div></div>
+    ${g.venue ? `<a class="spt-ort" href="${esc(mapsUrl(g.venue))}" target="_blank" rel="noopener">${icon('link')}<span class="grow">${esc(g.venue)}</span><span class="link sm">Karte</span></a>` : ''}
+    ${due.length ? `<div class="spt-due"><b>Noch zu tun</b>${due.slice(0, 4).map(x => gtRow(g, x, { noWho: true })).join('')}${due.length > 4 ? `<button class="link sm" data-a="open" data-h="${gameHref(g)}">${due.length - 4} weitere</button>` : ''}</div>` : ''}
+    <div class="spt-go">${vorbei ? (hasRes(g) ? `<button class="btn" data-a="open" data-h="${gameHref(g)}">Zum Spiel</button>` : `<button class="btn primary" data-a="quickResult" data-id="${id}">Ergebnis eintragen</button>`) : `<button class="btn primary" data-a="liveOpen" data-id="${id}">Live-Modus öffnen</button>`}</div>
+    <div class="nx-acts"><button data-a="pickSquad" data-id="${id}">${icon('users')}<span>Kader</span></button><button data-a="pickStart" data-id="${id}">${icon('feld')}<span>Aufstellen</span></button><button data-a="oppCard" data-id="${id}">${icon('eye')}<span>Gegner</span></button><button data-a="waText" data-id="${id}">${icon('chat')}<span>WhatsApp</span></button></div></div>`;
+}
 function countdownTile(t) {
   const g = nextGame(t); if (!g) return '';
+  if (g.date === t && !lvGroup(g)) return spieltagTile(g);
   const days = D.diff(t, g.date), lv = lvGroup(g);
   let big, unit;
   if (days > 1) { big = days; unit = 'Tage'; }
@@ -1682,6 +1696,8 @@ function viewGame(id) {
 
   const wkKey = D.week(g.date).key, before = Store.all('game').filter(x => x.id !== g.id && !x.cancelled && x.date < g.date && sameClub(x.opponent, g.opponent)).sort(byDate).reverse();
   // Reflexion (früher Nachbereitung): was lief gut, was nehmen wir mit ins Training
+  if (g.date <= D.today() && !g.cancelled && ((g.squad || []).length || players().length)) { const lob = g.lob || {}, ids = ((g.squad || []).length ? g.squad : players().map(p => p.id)).filter(x => Store.items.has(x));
+    h += sec('Lob für Spieler', inf('Kurz notieren, was ein Spieler gut gemacht hat. Steht danach im Spielerprofil unter „Einsatz“ und hilft beim nächsten Gespräch.')) + `<div class="card"><div class="att-chips">${ids.map(x => `<button class="attc pk ${lob[x] ? 'best' : ''}" data-a="lobEdit" data-id="${esc(id)}" data-p="${esc(x)}">${lob[x] ? '★ ' : ''}${esc(playerName(x))}</button>`).join('')}</div>${Object.keys(lob).filter(x => Store.items.has(x) && lob[x]).map(x => `<div class="small loz"><b>${esc(playerName(x))}:</b> ${esc(lob[x])}</div>`).join('')}</div>`; }
   h += sec('Reflexion') + `<div class="card refl"><div class="f"><label>Was lief gut?</label><textarea data-a="gameField" data-id="${esc(id)}" data-f="review" placeholder="z. B. mutiges Aufbauspiel, gutes Gegenpressing">${esc(g.review || '')}</textarea></div>
     <div class="f" style="margin:0"><label>Was nehmen wir mit ins Training?</label><textarea data-a="gameField" data-id="${esc(id)}" data-f="reviewTrain" placeholder="z. B. Restverteidigung bei eigenen Ecken">${esc(g.reviewTrain || '')}</textarea></div></div>`;
   const tile = (attrs, ic, t, s2) => `<button class="lnk" ${attrs}><span class="lnk-i">${icon(ic)}</span><b>${t}</b><small>${s2}</small></button>`;
@@ -1779,6 +1795,7 @@ function einsatzPlayer(pid) {
       <path d="${path}" fill="none" stroke="#55468a" stroke-width="2.4" stroke-linejoin="round"/>
       ${pts.map(o => `<circle cx="${x(o.i).toFixed(1)}" cy="${y(o.q.min).toFixed(1)}" r="${o.q.n > 1 ? 3.6 : 2.6}" fill="${o.q.est ? 'var(--card)' : '#55468a'}" stroke="#55468a" stroke-width="1.6"><title>KW ${o.q.w.week}: ${o.q.min} Min${o.q.n > 1 ? ' · ' + o.q.n + ' Spiele' : ''}${o.q.est ? ' (geschätzt)' : ''}</title></circle>`).join('')}</svg>
     <div class="legend"><span>Linie = Minuten je Woche (2 Spiele am Wochenende zählen zusammen)</span><span>○ = geschätzt (ohne Wechsel)</span></div></div>`;
+  const lo = games.filter(g => (g.lob || {})[pid]).reverse(); if (lo.length) b += `<div class="dv-gh" style="margin-top:14px">Lob aus Spielen</div><div class="list einrows">${lo.slice(0, 8).map(g => `<div class="li"><div class="grow"><div class="t">★ ${esc(g.lob[pid])}</div><div class="s">${esc(shortOpp(g.opponent))} · ${D.long(g.date)}</div></div></div>`).join('')}</div>`;
   b += `<div class="dv-gh" style="margin-top:14px">Spiele</div><div class="list einrows">${mine.slice().reverse().map(r => `<div class="li" data-a="openGameFromSheet" data-h="${gameHref(r.g)}"><div class="grow"><div class="t">${esc(shortOpp(r.g.opponent))}</div><div class="s">${D.long(r.g.date)} · ${esc(r.g.type || 'Spiel')}${!r.hs ? ' · im Kader' : r.start ? ' · Startelf' : ' · Bank'}</div></div><b class="einmin ${r.est ? 'est' : ''}">${r.min || 0}′</b></div>`).join('')}</div>`;
   return b;
 }
@@ -1860,6 +1877,11 @@ function beteiligungStat(tr) {
   return { tage: f(tage), zyk: f(zyk) };
 }
 const btZeile = x => `<div class="dt-row bt"><span>${esc(x.l)}</span><span class="dt-bar"><i style="width:${Math.round(x.q * 100)}%;background:${x.q >= .85 ? '#5a43bd' : x.q >= .7 ? '#9b8bd8' : '#c3b6e8'}"></i></span><b>${Math.round(x.q * 100)} %</b></div>`;
+// Trainingsbewertungen: Schnitt je Wochenschwerpunkt
+function bewertungStat() { const c = {}, all = []; for (const w of Store.all('week')) for (const dd of Object.values(w.days || {})) { if (!dd || !+dd.rating || dd.cancelled) continue; all.push(+dd.rating); if (GP[w.phase]) (c[w.phase] ||= []).push(+dd.rating); }
+  const q = a => a.reduce((x, y) => x + y, 0) / a.length; return { n: all.length, avg: all.length ? q(all) : 0, rows: Object.entries(c).map(([k, a]) => ({ k, n: a.length, q: q(a) })).sort((a, b) => b.q - a.q) }; }
+function bewertungCard() { const s = bewertungStat(); if (s.n < 3 || !s.rows.length) return '';
+  return sec('Bewertung je Wochenschwerpunkt', `<span class="tiny">Schnitt ${s.avg.toFixed(1).replace('.', ',')}</span>`) + `<div class="card">${s.rows.map(x => `<div class="dt-row bt"><span>${esc(GP[x.k].s)} <small class="mute">${x.n}×</small></span><span class="dt-bar"><i style="width:${x.q * 20}%;background:${GP[x.k].c}"></i></span><b>${x.q.toFixed(1).replace('.', ',')}</b></div>`).join('')}</div>`; }
 const vollText = x => `💜 Voll dabei – ${x.l}\nBei allen ${x.n} Trainings da:\n${x.voll.map(playerName).join(', ')}\nStark, Jungs!`;
 function beteiligungView() {
   const { tr, rows, avg } = beteiligungData();
@@ -1870,7 +1892,7 @@ function beteiligungView() {
     + (ehre.length ? sec('Voll dabei', inf('Spieler, die in einem Zyklus bei jedem nachgetragenen Training da waren (ab 3 Trainings).')) + `<div class="card list">${ehre.map(x => `<div class="li"><div class="grow"><div class="t">${esc(x.l)} · ${cap(x.voll.length, 'Spieler', 'Spieler')}</div><div class="s">${x.voll.map(i => esc(playerName(i))).join(', ')}</div></div><button class="btn sm" data-a="vollShare" data-id="${esc(x.p.id)}">Teilen</button></div>`).join('')}</div>` : '');
   return sec(`${cap(tr.length, 'Training', 'Trainings')} seit ${D.short(tr[0].date)}`, `<span class="tiny">Schnitt ${Math.round(avg * 100)} %</span>${inf('Gezählt werden nur Trainings (keine Spiele), die nachgetragen wurden und in denen mindestens ein Spieler war. Der Strich ist der Mannschaftsschnitt. Kräftiges Lila = ab 85 %, heller = darunter. ★ = stark aufgefallen.')}`)
     + `<div class="card list einsatz">${rows.map(x => { const st = tr.filter(q => q.best.includes(x.p.id)).length; return `<div class="li" data-a="devPlayer" data-tab="training" data-id="${esc(x.p.id)}"><span class="num" style="background:${tierOf(x.p.tier).c}">${esc(x.p.number || '?')}</span>
-    <div class="esx"><div class="t">${esc(x.p.short || x.p.name)}</div><div><div class="esb"><i style="width:${Math.round(x.share * 100)}%;--bc:${x.share >= 0.85 ? '#5a43bd' : x.share >= 0.7 ? '#9b8bd8' : '#c3b6e8'}"></i><b style="left:${Math.round(avg * 100)}%"></b></div><div class="s">${x.n} von ${tr.length}${st ? ` · <b class="tstar">★ ${st}</b>` : ''}</div></div><b class="esp">${Math.round(x.share * 100)}%</b></div></div>`; }).join('')}</div>` + extra;
+    <div class="esx"><div class="t">${esc(x.p.short || x.p.name)}</div><div><div class="esb"><i style="width:${Math.round(x.share * 100)}%;--bc:${x.share >= 0.85 ? '#5a43bd' : x.share >= 0.7 ? '#9b8bd8' : '#c3b6e8'}"></i><b style="left:${Math.round(avg * 100)}%"></b></div><div class="s">${x.n} von ${tr.length}${st ? ` · <b class="tstar">★ ${st}</b>` : ''}</div></div><b class="esp">${Math.round(x.share * 100)}%</b></div></div>`; }).join('')}</div>` + extra + bewertungCard();
 }
 const tierLegend = () => `<div class="legend" style="margin:8px 4px 2px">${TIERS.slice(0, 4).map(t => `<span><span class="dot" style="background:${t.c};width:9px;height:9px"></span> ${esc(t.l)}</span>`).join('')}
   <span><span class="pos l1">Stamm</span></span><span><span class="pos l2">in Frage</span> = eine Stufe tiefer</span></div>`;
@@ -3075,7 +3097,7 @@ function viewZiele(parts) {
     for (const a of ZAREAS.filter(x => x.k !== 'ideen')) { const list = goals(a.k); if (!list.length) continue; h += sec(a.l, `<button class="link" data-a="open" data-h="#/mehr/ziele/${a.k}">öffnen</button>`) + list.map(goalCard).join(''); }
     return { title: 'Ziele', back: true, html: h, fab: 'newGoal' };
   }
-  if (area === 'entw') h += devTeamCard() + devCard();
+  if (area === 'entw') h += devTeamCard() + teamBauCard() + devCard();
   if (area === 'ideen') {
     for (const sub of IDEA_SUBS) {
       const list = goals('ideen').filter(g => (g.sub || 'Multisportiv') === sub), open = list.filter(g => !g.done), done = list.filter(g => g.done);
@@ -3350,6 +3372,13 @@ const attrTeamAvg = keys => { const v = []; for (const p of players()) { const l
 function devVs(pid, team = devTeam()) { const a = devAvgP(pid); if (!a || !team.avg) return null; const d = a - team.avg; return { a, d, cls: d > 0.2 ? 'up' : d < -0.2 ? 'dn' : 'eq', l: d > 0.2 ? 'über Schnitt' : d < -0.2 ? 'unter Schnitt' : 'im Schnitt' }; }
 const devVsBadge = (pid, team) => { const v = devVs(pid, team); return v ? `<span class="vsb ${v.cls}">⌀ ${v.a.toFixed(1)} · ${v.l}</span>` : ''; };
 const DEV_TARGET = 7;
+// Häufigste Baustellen im Team (aus dem jeweils letzten Check): [{ k, ids }], erst ab 2 Spielern
+function teamBau() { const c = {}; for (const p of players()) for (const k of devFocus(p.id)) (c[k] ||= []).push(p.id);
+  return Object.entries(c).filter(([k, ids]) => DEVA[k] && ids.length > 1).map(([k, ids]) => ({ k, ids })).sort((a, b) => b.ids.length - a.ids.length || DEVA[a.k].l.localeCompare(DEVA[b.k].l)); }
+function teamBauCard() { const l = teamBau().slice(0, 5), n = players().length; if (!l.length) return '';
+  return `<div class="card"><h3><span class="grow">Häufigste Baustellen im Team</span>${inf('Aus dem letzten Entwicklungs-Check jedes Spielers. Antippen zeigt die Spieler und passende Übungen – gut als Trainingsschwerpunkt für die nächsten Wochen.')}</h3>${l.map(x => `<button class="tbau" data-a="teamBau" data-k="${esc(x.k)}"><span>${esc(DEVA[x.k].l)}</span><span class="dt-bar"><i style="width:${x.ids.length / n * 100}%;background:${DEVA[x.k].c}"></i></span><b>${x.ids.length}</b></button>`).join('')}</div>`; }
+function teamBauSheet(k) { const x = teamBau().find(q => q.k === k); if (!x) return; const tips = devTips(k);
+  Sheet.open(DEVA[k].l, `<div class="att-sub">${cap(x.ids.length, 'Spieler', 'Spieler')} mit dieser Baustelle</div><div class="att-chips">${x.ids.map(id => `<button class="attc" data-a="devPlayer" data-id="${esc(id)}">${esc(playerName(id))}</button>`).join('')}</div>${tips.length ? `<div class="att-sub">Übungen dafür</div><ul class="tbtips">${tips.map(q => `<li>${esc(q)}</li>`).join('')}</ul>` : ''}`, `<button class="btn primary" data-a="sheetClose">Fertig</button>`); }
 function devTeamCard() {
   const T = devTeam(); if (!T.n) return `<div class="card devteam"><b>Team-Zusammenfassung</b><div class="tiny mute" style="margin-top:4px">Sobald Spieler eingestuft sind, steht hier der Mannschaftsschnitt.</div></div>`;
   const bar = (v, c) => `<span class="dt-bar"><i style="width:${v * 10}%;background:${c}"></i><b style="left:${DEV_TARGET * 10}%"></b></span>`;
@@ -4023,6 +4052,7 @@ const A = {
   devLvNo: el => { const id = el.dataset.id, k = el.dataset.k, p = { ...devP(id) }; p.since = { ...(p.since || {}), [k]: periodKey() }; Store.put('devp:' + id, 'devp', p); render(); if (UI.dev && UI.dev.sug) devStep(); else devPlayerView(id); },
   devSugDone: () => A.devNext(),
   devShare: el => { const t = devShareText(el.dataset.id); if (!t) return toast('Keine Baustellen markiert'); textSheet('Übungen schicken', t); },
+  teamBau: el => teamBauSheet(el.dataset.k),
   devTipEdit: el => { const k = el.dataset.k; openForm({ title: DEVA[k].l, value: { t: devTips(k).join('\n') }, fields: [{ k: 't', l: 'Übungen (eine pro Zeile)', t: 'textarea' }],
     onSave: async v => { const all = { ...(Store.data('setting:devtips') || {}) }; all[k] = String(v.t || '').split('\n').map(x => x.trim()).filter(Boolean); Store.put('setting:devtips', 'setting', all); await Sheet.close(); render(); } }); },
   likeLast: el => { const g = Store.data(el.dataset.id), id = el.dataset.id; if (!g) return;
@@ -4359,6 +4389,9 @@ const A = {
   // Material
   matTab: el => { UI.mat = el.dataset.v; render(); },
   matAdj: el => { const id = el.dataset.id, m = { id, ...Store.data(id) }, f = el.dataset.f, cur = f === 'need' ? matNeed(m) : +m.have || 0; Store.patch(id, 'material', { [f]: Math.max(0, cur + +el.dataset.d) }); render(); },
+  lobEdit: el => { const { id, p } = el.dataset, g = Store.data(id); if (!g) return;
+    openForm({ title: 'Lob für ' + playerName(p), value: { t: (g.lob || {})[p] || '' }, fields: [{ k: 't', l: 'Was war stark?', t: 'textarea', auto: true, ph: 'z. B. stark im 1 gegen 1' }],
+      onSave: async v => { const lob = { ...(Store.data(id).lob || {}) }; if (v.t) lob[p] = v.t; else delete lob[p]; Store.patch(id, 'game', { lob }); await Sheet.close(); render(); } }); },
   matBack: el => { Store.patch(el.dataset.id, 'material', { lent: '', lentAt: '' }); toast('Wieder da'); render(); },
   invDone: () => { Store.put('setting:inventur', 'setting', { last: D.today() }); toast('Inventur abgehakt'); render(); },
   newMat: () => matForm({}, true),
