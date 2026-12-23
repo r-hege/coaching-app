@@ -14,7 +14,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SCHATTEN } from './leben.js';
+import { SCHATTEN, BLICK } from './leben.js';
 import { raumLicht, strahlen } from './raumlicht.js';
 
 const $ = id => document.getElementById(id), RM = matchMedia('(prefers-reduced-motion: reduce)').matches, TEST = window.__test || null;
@@ -100,7 +100,7 @@ let W = innerWidth, Hh = innerHeight; const rt = new THREE.WebGLRenderTarget(W, 
 composer.addPass(new RenderPass(scene, camera)); const ao = new GTAOPass(scene, camera, W, Hh); ao.updateGtaoMaterial({ radius: .8, distanceExponent: 1.3, thickness: 1.4, scale: 1.35, samples: 8, distanceFallOff: 1, screenSpaceRadius: false }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1, rings: 2, samples: 12 }); ao.blendIntensity = 1;
 { const a = ao.overrideVisibility.bind(ao), b = ao.restoreVisibility.bind(ao); const war = []; const FERN = [GEL.g, STA.g, P.zug?.g, P.enten?.g].filter(Boolean); ao.overrideVisibility = () => { a(); war.length = 0; war.f = FERN.map(g => g.visible); FERN.forEach(g => g.visible = false); geblendet.forEach(o => { war.push(o.visible); o.visible = false; }); sky.visible && (war.sky = true, sky.visible = false); }; ao.restoreVisibility = () => { b(); FERN.forEach((g, i) => g.visible = war.f[i]); geblendet.forEach((o, i) => o.visible = war[i]); if (war.sky) { sky.visible = true; war.sky = false; } }; }
 composer.addPass(ao); const strahl = strahlen(); strahl.uniforms.tT.value = ao.depthTexture; composer.addPass(strahl); const bloom = new UnrealBloomPass(new THREE.Vector2(W / 2, Hh / 2), .22, .5, .95); { const q = bloom.materialHighPassFilter, f = q.fragmentShader; q.fragmentShader = f.replace(/(vec4 texel = [^;]+;)/, '$1 if (any(isnan(texel)) || any(isinf(texel))) texel = vec4(0.);'); if (q.fragmentShader === f) console.warn('Schutz im Leuchten fehlt'); }   // ein ungültiger Bildpunkt würde sonst das ganze Bild schwärzen. Nur hier prüfen: in den Materialien macht isnan den Mac viermal langsamer
-// Leuchten mit 60 % Auflösung: sieht gleich weich aus und spart auf dem MacBook spürbar Zeit
+// Leuchten mit 60 % Auflösung: sieht gleich weich aus und braucht weniger Speicher
 { const alt = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => alt(w * bloom.anteil, h * bloom.anteil); bloom.anteil = .6; }
 composer.addPass(bloom); composer.addPass(new OutputPass());
 const fein = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uK: { value: 0 }, uR: { value: new THREE.Vector2() }, uV: { value: .2 } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
@@ -260,7 +260,7 @@ const appUrl = r => new URL(APPDATEI + '?embed=1' + r, location.href).href;   //
 function appSeite(r) { wunsch = r; if (!rahmen) { rahmen = document.createElement('iframe'); rahmen.title = 'App'; rahmen.src = appUrl(r || '#/heute'); rahmen.onload = () => { rahmenDa = true; let h = ''; try { h = rahmen.contentWindow.location.hash; } catch (_) { } if (wunsch && h && h !== wunsch) rahmen.contentWindow.location.replace(appUrl(wunsch)); setTimeout(datenHolen, 900); }; $('b-f').append(rahmen); return; } const w = innen(); if (!w || !r) return; let h = ''; try { h = w.location.hash; } catch (_) { } if (h !== r) w.location.replace(appUrl(r)); }
 let datenAlt = ''; function datenHolen() { const w = innen(); let d; try { if (!w || typeof w.heimDaten !== 'function') return; d = w.heimDaten(); } catch (_) { return; } if (!d || !d.fertig) return; const t = JSON.stringify(d); if (t === datenAlt) return; datenAlt = t; Object.assign(DATEN, JSON.parse(t)); ZAHL = DATEN.zahlen || {}; tafelnNeu(); parken(); if (!flug) ui(); }
 // Parkplatz: am Heimspieltag voll, am Trainingstag gut besucht, sonst fast leer
-function parken() { const w = (DATEN.tage || [])[(new Date().getDay() + 6) % 7] || ''; GEL.belegung(w === 'Heimspiel' ? 1 : /Training|Spiel$/.test(w) ? .62 : .24); schattenNeu = Math.max(schattenNeu, 1); dirty = 3; }
+function parken() { const w = (DATEN.tage || [])[(new Date().getDay() + 6) % 7] || ''; GEL.belegung(w === 'Heimspiel' ? 1 : /Training|Spiel$/.test(w) ? .62 : .24); schattenNeu = Math.max(schattenNeu, 2); dirty = 3; }
 const tafelnNeu = () => { scene.traverse(o => { const u = o.userData; if (!u.draw || !u.canvas) return; const g = u.canvas.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, u.canvas.width, u.canvas.height); u.draw(g, u.canvas.width, u.canvas.height); u.tex.needsUpdate = true; }); dirty = 3; };
 const umrisse = () => { for (const id in HOTS) { const an = id === hover; if (!an) HOTS[id].umriss.forEach(u => u.visible = false); } if (hover && HOTS[hover]) HOTS[hover].umriss.forEach(u => u.visible = true); };
 function setHover(id) { if (hover === id) return; hover = id; umrisse(); document.querySelectorAll('#l-o button').forEach(b => b.classList.toggle('an', b.dataset.id === stamm(id))); dirty = 2; }
@@ -344,7 +344,7 @@ function schritt(dt) {
   // Schiebetüren
   const td = Math.hypot(camera.position.x - H.TX + H.TR, camera.position.z), auf = (S.modus === 'intro' && prog <= 1) || (S.modus === 'raum' && S.gehen && S.raum === 'foyer') ? 1 - glatt(clamp((td - 3.2) / 9, 0, 1)) : 0; const gleich = P.tuerB.g.rotation.y; P.tuerA.g.rotation.y = -auf * .21; P.tuerB.g.rotation.y = auf * .21; if (Math.abs(gleich - auf * .21) > .0002) dirty = Math.max(dirty, 1);
   if (letzte && !zieh && !flug) { zeigen(letzte); letzte = null; }
-  const t = TEST ? (window.__t || 8) : jetzt; if (lebt() || TEST) { anim.forEach(f => f(t)); sky.material.uniforms.t.value = t; if (!RM) crest.rotation.y = t * .55; } { const z = wpAn ? 1.14 : 1; if (Math.abs(crest.scale.x - z) > .002) { crest.scale.setScalar(mix(crest.scale.x, z, Math.min(1, dt * 10))); dirty = Math.max(dirty, 2); } }
+  const t = TEST ? (window.__t || 8) : jetzt; if (lebt() || TEST) { BLICK.copy(camera.position); anim.forEach(f => f(t)); sky.material.uniforms.t.value = t; if (!RM) crest.rotation.y = t * .55; } { const z = wpAn ? 1.14 : 1; if (Math.abs(crest.scale.x - z) > .002) { crest.scale.setScalar(mix(crest.scale.x, z, Math.min(1, dt * 10))); dirty = Math.max(dirty, 2); } }
   fl.visible = FOCUS.uSnow.value > .02 && S.modus !== 'etage' && !(S.modus === 'raum' && !S.gehen && S.raum !== 'stadion'); if (fl.visible && fl.uT) { fl.uT.value = t; fl.uC.value.copy(camera.position).addScaledVector(camera.getWorldDirection(V()), Math.min(38, zielAbstand * .5)); fl.material.opacity = FOCUS.uSnow.value * .9; }
 }
 // Spiegelung in den Becken am Eingang: Haus und Himmel klein ein zweites Mal gezeichnet, nur wenn man draußen davor steht

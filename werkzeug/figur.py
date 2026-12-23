@@ -59,9 +59,22 @@ teile[8] = rs
 ring = np.sqrt((np.sqrt((X / 1.05) ** 2 + (Z + .008) ** 2) - .072) ** 2 + ((Y - 1.487 + Z * .12) * .8) ** 2) - .031
 teile[10] = smin(ring, smin(kap((.03, 1.46, .092), (.05, 1.32, .124), .03, .034, 1.15, .42), kap((.05, 1.32, .124), (.056, 1.1, .118), .034, .036, 1.15, .4), .02), .02)
 
-def netz(d, ziel):
+rauminhalt = lambda v, f: abs(np.einsum('ij,ij->i', v[f[:, 0]], np.cross(v[f[:, 1]], v[f[:, 2]])).sum()) / 6
+def einfach(v, f, ziel, genau=.04):   # so stark vereinfachen wie möglich, ohne dass die Form einbricht (Rauminhalt und Umriss bleiben)
+    v0, best = rauminhalt(v, f), None
+    for z in (ziel, ziel * 1.3, ziel * 1.7, ziel * 2.3, ziel * 3, ziel * 5, ziel * 9):
+        for a in (1, 2, 3, 4, 5, 6):
+            w, g = fs.simplify(v.astype(np.float32), f.astype(np.int32), target_count=int(z), agg=a)
+            if len(g) < 4 or len(g) > z * 1.15: continue
+            k = np.sort(np.concatenate([g[:, [0, 1]], g[:, [1, 2]], g[:, [2, 0]]]), 1); offen = (np.unique(k, axis=0, return_counts=True)[1] != 2).mean()
+            fehler = abs(rauminhalt(w, g) / v0 - 1) + np.abs(np.ptp(w, 0) / np.ptp(v, 0) - 1).max() + offen * 4
+            if best is None or fehler < best[0]: best = (fehler, w, g)
+        if best and best[0] < genau: break
+    if best is None: best = (9, *fs.simplify(v.astype(np.float32), f.astype(np.int32), target_count=ziel, agg=4))
+    print('  leicht:', len(best[2]), 'Dreiecke, Abweichung', round(float(best[0]), 3)); return best[1], best[2]
+def netz(d, ziel, viele=False):
     v, f, _, _ = marching_cubes(np.pad(d, 1, constant_values=1).astype(np.float32), 0); v = (v - 1) * H + [X[0, 0, 0], Y[0, 0, 0], Z[0, 0, 0]]
-    v2, f2 = fs.simplify(v.astype(np.float32), f.astype(np.int32), target_count=ziel, agg=4)
+    v2, f2 = einfach(v, f, ziel, .17) if viele else fs.simplify(v.astype(np.float32), f.astype(np.int32), target_count=ziel, agg=4)
     if np.einsum('ij,ij->i', v2[f2[:, 0]], np.cross(v2[f2[:, 1]], v2[f2[:, 2]])).sum() < 0: f2 = f2[:, ::-1]   # außen ist vorne
     return v2, f2
 def normalen(v, f):
@@ -69,11 +82,11 @@ def normalen(v, f):
     for i in range(3): np.add.at(n, f[:, i], q)
     l = np.linalg.norm(n, axis=1, keepdims=True); n = np.where(l < 1e-9, [0, 1, 0], n); return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
 def probe(d, v): i = np.clip(np.round((v - [X[0, 0, 0], Y[0, 0, 0], Z[0, 0, 0]]) / H).astype(int), 0, np.array(d.shape) - 1); return d[i[:, 0], i[:, 1], i[:, 2]]
-FEIN = {1: 1150, 2: 720, 4: 280, 9: 100, 0: 1050, 3: 420, 6: 130, 7: 240, 8: 380, 10: 260}; GROB = {1: 230, 2: 170, 4: 60, 9: 24, 0: 190, 3: 80, 6: 30, 7: 50, 8: 60, 10: 50}
+FEIN = {1: 1150, 2: 720, 4: 280, 9: 100, 0: 1050, 3: 420, 6: 130, 7: 240, 8: 380, 10: 260}; GROB = {1: 230, 2: 170, 4: 60, 9: 24, 0: 190, 3: 80, 6: 30, 7: 50, 8: 60, 10: 50}; FERN = {1: 84, 2: 72, 4: 20, 9: 10, 0: 60, 3: 26, 6: 12, 7: 18, 8: 22, 10: 18}
 def paket(ziele):
     P, N, K, I, o = [], [], [], [], 0
     for k, d in teile.items():
-        v, f = netz(d, ziele[k]); n = normalen(v, f); s = np.sign(v[:, 0]); art = np.zeros(len(v)); w = np.zeros(len(v))
+        v, f = netz(d, ziele[k], ziele is FERN); n = normalen(v, f); s = np.sign(v[:, 0]); art = np.zeros(len(v)); w = np.zeros(len(v))
         if k == 1: w = ss(-.012, .02, probe(DR, v) - probe(DA, v)) * ss(.12, .19, np.abs(v[:, 0])); art = np.where(w > .004, 2 * s, 0)
         if k == 2: w = (1 - ss(.78, .93, v[:, 1])) * ss(0, .03, np.abs(v[:, 0])); art = np.where(w > .004, s, 0)
         if k in (4, 9): w[:] = 1; art = s
@@ -82,7 +95,7 @@ def paket(ziele):
     P, N, K, I = map(np.concatenate, (P, N, K, I)); assert o < 65536
     b = np.concatenate([np.round(P * 16000).astype('<i2').tobytes() and np.frombuffer(np.round(P * 16000).astype('<i2').tobytes(), 'u1'), np.frombuffer(np.round(N * 127).astype('i1').tobytes(), 'u1'), np.frombuffer(K.astype('i1').tobytes(), 'u1')])
     pad = (2 - len(b) % 2) % 2; b = np.concatenate([b, np.zeros(pad, 'u1'), np.frombuffer(I.astype('<u2').tobytes(), 'u1')]); print(o, 'Punkte', len(I), 'Dreiecke', len(b) // 1024, 'KB'); return dict(n=o, i=int(I.size), d=base64.b64encode(b.tobytes()).decode())
-aus = {'fein': paket(FEIN), 'grob': paket(GROB)}
+aus = {'fein': paket(FEIN), 'grob': paket(GROB), 'fern': paket(FERN)}   # fern: ab 40 m Abstand
 
 # ---------- Autos: x = nach vorn, Räder auf y = 0. Fenster, Fugen, Lampen und Felgen malt der Shader in leben.js nach der Lage auf der Karosserie
 def poly(P, x, y):   # Abstand zu einem Vieleck
@@ -96,13 +109,13 @@ WAGEN = [   # Länge, halbe Breite, Radstand vorn/hinten, Unterbau, Kabine
     dict(l=2.34, w=.9, r=(1.45, -1.42), u=[(-2.26, .32), (-2.31, .76), (-2.2, .99), (1.05, 1.0), (1.95, .87), (2.29, .66), (2.26, .32)], k=[(-2.24, .92), (-2.02, 1.4), (-1.8, 1.47), (0, 1.5), (.26, 1.45), (1.24, .94)]),
     dict(l=2.46, w=.97, r=(1.5, -1.5), u=[(-2.4, .34), (-2.44, .9), (-2.4, 1.2), (1.5, 1.2), (2.2, 1.0), (2.42, .74), (2.4, .34)], k=[(-2.42, 1.1), (-2.36, 1.88), (-2.2, 1.97), (.75, 1.98), (1.0, 1.92), (1.86, 1.12)])]
 def wagen(c, ziel):
-    h = .032; x, y, z = np.meshgrid(np.arange(-c['l'] - .1, c['l'] + .1, h), np.arange(.1, 2.1, h), np.arange(-1.1, 1.1, h), indexing='ij'); az = np.abs(z); hoch = c['u'][2][1]
+    h = .032 if ziel > 1000 else .06; x, y, z = np.meshgrid(np.arange(-c['l'] - .1, c['l'] + .1, h), np.arange(.1, 2.1, h), np.arange(-1.1, 1.1, h), indexing='ij'); az = np.abs(z); hoch = c['u'][2][1]
     ende = np.clip((np.abs(x) - c['l'] + .62) / .62, 0, 1); w = c['w'] - .2 * ende ** 2.4 - .1 * np.clip(.5 - y, 0, 1) + .018 * np.exp(-((y - hoch + .16) / .07) ** 2) - .012 * np.exp(-((y - .52) / .05) ** 2)
     unten = smax(poly(c['u'], x, y) - .05, az - w, .13); wk = c['w'] - .075 - .3 * np.clip(y - hoch, 0, 1) - .1 * np.clip((x - .1) / 1.2, 0, 1) ** 2; oben = smax(poly(c['k'], x, y) - .035, az - wk, .1); d = smin(unten, oben, .045)
     for xr in c['r']: rr = np.hypot(x - xr, y - .335); d = smax(d, -smax(rr - .4, .55 - az, .03), .025)
-    v, f, _, _ = marching_cubes(np.pad(d, 1, constant_values=1).astype(np.float32), 0); v = (v - 1) * h + [x[0, 0, 0], y[0, 0, 0], z[0, 0, 0]]; v, f = fs.simplify(v.astype(np.float32), f.astype(np.int32), target_count=ziel, agg=4)
+    v, f, _, _ = marching_cubes(np.pad(d, 1, constant_values=1).astype(np.float32), 0); v = (v - 1) * h + [x[0, 0, 0], y[0, 0, 0], z[0, 0, 0]]; v, f = einfach(v, f, ziel) if ziel < 1000 else fs.simplify(v.astype(np.float32), f.astype(np.int32), target_count=ziel, agg=4)
     if np.einsum('ij,ij->i', v[f[:, 0]], np.cross(v[f[:, 1]], v[f[:, 2]])).sum() < 0: f = f[:, ::-1]
     n = normalen(v, f); b = np.concatenate([np.frombuffer(np.round(v * 12000).astype('<i2').tobytes(), 'u1'), np.frombuffer(np.round(n * 127).astype('i1').tobytes(), 'u1')]); b = np.concatenate([b, np.zeros(len(b) % 2, 'u1'), np.frombuffer(f.astype('<u2').tobytes(), 'u1')]); print('Auto', len(v), 'Punkte', len(f), 'Dreiecke')
     return dict(n=len(v), i=int(f.size), d=base64.b64encode(b.tobytes()).decode(), r=c['r'], w=c['w'], l=c['l'], h=hoch)
-autos = [wagen(c, 1500) for c in WAGEN]
+autos = [{**wagen(c, 1500), 'fern': wagen(c, 420)} for c in WAGEN]
 Path(__file__).parent.parent.joinpath('vh/js/figur.js').write_text('// Erzeugt von werkzeug/figur.py – nicht von Hand ändern\nexport const FIGUR = ' + json.dumps(aus) + ';\nexport const WAGEN = ' + json.dumps(autos) + ';\n')
