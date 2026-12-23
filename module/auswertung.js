@@ -1,0 +1,54 @@
+/* Trainingsarchiv, Kurzreflexion nach dem Spiel, Saisonziele, Übungen zu Baustellen (Version 4.11)
+   Foto vom Training: week.days[d].pic = { p, t, w, h, b } im Bilder-Speicher der Übungen
+   Kurzreflexion: game.refl { auf, ko, zk, dr } je 1–5 */
+
+// ── Foto pro Training ──
+const picBox = (key, d, dd) => `<div class="sub"><span class="grow">Foto vom Training</span></div>${dd.pic ? `<div class="tpic"><button data-a="dayPicOpen" data-week="${key}" data-day="${d}" aria-label="Foto groß anzeigen">${Img.tag(dd.pic.t || dd.pic.p, '', 'Foto vom Training')}</button><button class="iconbtn" data-a="dayPicDel" data-week="${key}" data-day="${d}" aria-label="Foto löschen">${icon('trash')}</button></div>`
+  : `<label class="addbox tpadd">${icon('plus')}<span><b>Foto hinzufügen</b><small>Am besten nur Aufbau oder Tafel. Spieler nur mit Einwilligung der Eltern.</small></span><input type="file" accept="image/*" hidden data-a="dayPic" data-week="${key}" data-day="${d}"></label>`}`;
+async function dayPicAdd(el) {
+  const f = el.files[0], { week: k, day: d } = el.dataset; el.value = ''; if (!f) return; toast('Foto wird gespeichert …');
+  try { const im = await Img.store('training-' + D.add(D.fromKey(k), d - 1), await Img.shrink(f)); setDay(k, +d, { pic: im }); toast('Foto gespeichert'); render(); } catch (err) { alert(imgErr(err)); }
+}
+function trainingPics() { const l = []; for (const w of Store.all('week')) { const key = w.id.slice(5); if (!/^\d{4}-W\d\d$/.test(key)) continue; for (const [d, dd] of Object.entries(w.days || {})) if (dd && dd.pic) l.push({ key, d: +d, dd, date: D.add(D.fromKey(key), d - 1), ph: w.phase || '' }); } return l.sort((a, b) => b.date.localeCompare(a.date)); }
+function viewArchiv() {
+  const all = trainingPics(), f = UI.archiv || '', ph = [...new Set(all.map(x => x.ph).filter(p => GP[p]))], l = f ? all.filter(x => x.ph === f) : all;
+  let h = ph.length > 1 ? chips([['', 'Alle'], ...ph.map(k => [k, gpS(k)])], f, 'archivPh') : '';
+  h += l.length ? `<div class="tarch">${l.map(x => `<button data-a="dayPicOpen" data-week="${x.key}" data-day="${x.d}">${Img.tag(x.dd.pic.t || x.dd.pic.p, '', 'Training ' + D.short(x.date))}<b>${WD[x.d].slice(0, 2)} ${D.short(x.date)}</b><small>${esc([GP[x.ph] ? gpS(x.ph) : '', (x.dd.topics || []).map(i => (Store.data(i) || {}).title).filter(Boolean)[0] || ''].filter(Boolean).join(' · ') || 'ohne Schwerpunkt')}</small></button>`).join('')}</div>` : '<div class="empty">Noch keine Fotos. Du fügst sie im Trainingstag hinzu: Training → Trainingswoche → Tag antippen.</div>';
+  return { title: 'Archiv', back: true, html: h };
+}
+
+// ── Kurzreflexion: vier Fragen, passend zu den Zielen mit „Kurzbewertung nach dem Spiel“ ──
+const REFLQ = [['auf', 'Aufbau mit dem Torwart', 'EBB', /torwart ins spiel/i], ['ko', 'Kommandos und Coaching untereinander', '', /kommunikation auf dem platz/i], ['zk', 'Zweikämpfe, Reaktion nach Gegentoren', 'GBB', /zweikampfst/i], ['dr', 'Durchschlagskraft im letzten Drittel', 'EBB', /letztes drittel/i]];
+const reflRows = (g, id) => REFLQ.map(([k, l]) => `<div class="rfq"><span>${l}</span><div class="rate">${[1, 2, 3, 4, 5].map(n => `<button class="${(g.refl || {})[k] === n ? 'on' : ''}" style="--rc:${RATE[n].c}" data-a="reflSet" data-id="${esc(id)}" data-k="${k}" data-v="${n}" aria-label="${l}: ${n} von 5">${n}</button>`).join('')}</div></div>`).join('');
+const reflAvg = k => { const l = Store.all('game').filter(g => !g.cancelled && (g.refl || {})[k]).sort(byDate).slice(-5).map(g => g.refl[k]); return l.length ? { n: l.length, q: l.reduce((a, b) => a + b, 0) / l.length } : null; };
+function reflSheet(id) { const g = Store.get(id); if (!g) return; Sheet.open('Kurz zum Spiel', `<div class="att-top"><b>${esc(shortOpp(g.opponent))}</b><span>${esc(resText(g))}</span></div><div class="tiny mute" style="margin-bottom:4px">1 = schwach, 5 = stark. Alles freiwillig.</div>${reflRows(g, id)}`, `<button class="btn primary" data-a="reflDone" data-id="${esc(id)}">Fertig</button>`); Sheet.kind = 'refl'; }
+// Schwächster Punkt (höchstens 2) → Vorschlag für den Wochenschwerpunkt
+function reflSuggest(mon) { const g = Store.all('game').filter(x => x.refl && !x.cancelled && x.date < mon && D.diff(x.date, mon) <= 10).sort(byDate).pop(); if (!g) return null;
+  const s = REFLQ.filter(q => q[2] && g.refl[q[0]] && g.refl[q[0]] <= 2).sort((a, b) => g.refl[a[0]] - g.refl[b[0]])[0]; return s ? { ph: s[2], why: `${s[1]}: ${g.refl[s[0]]} von 5 gegen ${shortOpp(g.opponent)}` } : null; }
+const reflGoal = g => { const q = REFLQ.find(x => x[3].test(g.title || '')); if (!q) return null; const a = reflAvg(q[0]); return a ? `${a.q.toFixed(1).replace('.', ',')} von 5 in ${a.n === 1 ? 'einem Spiel' : `den letzten ${a.n} Spielen`}` : null; };
+
+// ── Saisonziele in der Kabine ──
+function saisonZiele() {
+  const ps = phases(); if (!ps.length) return ''; const t = D.today(), hol = holidays(), wk = [...new Set(ps.flatMap(p => weeksOf(p).map(w => w.key)))].filter(k => !hol[k] && D.fromKey(k) <= t && weekData(k).phase && weekData(k).phase !== 'FREI'), Z = [];
+  if (wk.length >= 4) { const c = {}; wk.forEach(k => { const p = weekData(k).phase; c[p] = (c[p] || 0) + 1; }); const ok = GP_MAIN.filter(k => (c[k] || 0) / wk.length >= GP_TARGET), low = GP_MAIN.filter(k => !ok.includes(k));
+    Z.push(['Schwerpunkte über 18 %', `${ok.length} von ${GP_MAIN.length}`, ok.length / GP_MAIN.length, low.length ? 'fehlt: ' + low.map(gpS).join(', ') : 'alle im Plan', '#/training/periodisierung']); Z.push(['Spaßwochen', `${c.FUN || 0} von ${FUN_TARGET}`, Math.min(1, (c.FUN || 0) / FUN_TARGET), '', '#/training/periodisierung']); }
+  const b = beteiligungData(); if (b.tr.length >= 3) Z.push(['Trainingsbeteiligung', Math.round(b.avg * 100) + ' %', Math.min(1, b.avg / .85), b.avg >= .85 ? 'Ziel 85 % erreicht' : 'Ziel 85 %', '#/kader/beteiligung']);
+  const lg = Store.all('game').filter(g => g.type === 'Liga' && !g.cancelled && !noRate(g) && g.date <= t && parseResult(g.result)); if (lg.length) { const q = lg.reduce((s, x) => s + ({ S: 3, U: 1, N: 0 })[outcome(x)], 0) / lg.length; Z.push(['Punkte pro Ligaspiel', q.toFixed(2).replace('.', ','), q / 3, cap(lg.length, 'Spiel', 'Spiele'), '#/saison/spiele']); }
+  return Z.length ? sec('Saisonziele', `<button class="link" data-a="open" data-h="#/mehr/ziele">Alle Ziele</button>`) + `<div class="card szi">${Z.map(([l, v, q, s, href]) => `<button data-a="open" data-h="${href}"><span class="szl"><span>${l}</span><b>${v}</b></span><span class="prog"><i style="width:${Math.round(q * 100)}%"></i></span>${s ? `<small>${esc(s)}</small>` : ''}</button>`).join('')}</div>` : '';
+}
+
+// ── Übungen zu Baustellen: zuerst von Hand zugeordnete, sonst Treffer im Text ──
+const BAUWORT = { wf: 'schwach|beidfüß', vis: 'übersicht|umblick|vororient', dec: 'entscheid', posb: 'freilauf|positionsspiel', posn: 'stellungsspiel|verschieb' };
+function bauUebungen(k) { const L = DEVA[k]; if (!L) return []; const all = Store.all('exercise'), hand = all.filter(e => (e.bau || []).includes(k)), rx = new RegExp(BAUWORT[k] || L.l.toLowerCase().replace(/[^a-zäöüß ]/g, '').split(' ').filter(w => w.length > 4).map(w => w.slice(0, 9)).join('|') || '$^', 'i');
+  const text = all.filter(e => !hand.includes(e) && rx.test([e.name, e.focusTxt, e.expl, e.coach, e.cat].filter(Boolean).join(' '))); return [...hand, ...text].slice(0, 6); }
+const bauUebList = k => { const l = bauUebungen(k); return l.length ? `<div class="att-sub">Aus deinen Übungen</div><div class="list einrows">${l.map(e => `<div class="li" data-a="exOpen" data-id="${esc(e.id)}"><div class="grow"><div class="t">${esc(exName(e))}</div><div class="s">${(e.bau || []).includes(k) ? 'von dir zugeordnet' : 'passt vom Text her'}</div></div>${icon('chev', 'chev')}</div>`).join('')}</div>` : ''; };
+// Wie liefen Trainings mit dieser Übung?
+const exTrainings = id => { const r = []; for (const w of Store.all('week')) for (const d of Object.values(w.days || {})) if (d && !d.cancelled && +d.rating && (d.exercises || []).includes(id)) r.push(+d.rating); return r.length ? `Trainings mit dieser Übung: ⌀ ${(r.reduce((a, b) => a + b, 0) / r.length).toFixed(1).replace('.', ',')} von 5 (${r.length}×)` : ''; };
+
+window.AX = Object.assign(window.AX || {}, {
+  dayPicOpen: el => { const dd = (weekData(el.dataset.week).days || {})[el.dataset.day]; if (!dd || !dd.pic) return; const s = Img.src(dd.pic.p) || el.querySelector('img')?.src; if (s) lightbox(s); },
+  dayPicDel: el => { const { week: k, day: d } = el.dataset, dd = (weekData(k).days || {})[d]; if (!dd || !dd.pic || !confirmDel('Foto')) return; Img.remove([dd.pic.p, dd.pic.t]); setDay(k, +d, { pic: null }); render(); },
+  archivPh: el => { UI.archiv = el.dataset.v; render(); },
+  reflSet: el => { const { id, k, v } = el.dataset, r = { ...((Store.data(id) || {}).refl || {}) }; if (r[k] === +v) delete r[k]; else r[k] = +v; Store.patch(id, 'game', { refl: r }); render(); if (!$('#sheet').hidden && Sheet.kind === 'refl') reflSheet(id); },
+  reflDone: async el => { const g = Store.data(el.dataset.id); await Sheet.close(); if (g && (g.squad || []).length && !(g.subs || []).length && !g.live) subsSheet(el.dataset.id); },
+});

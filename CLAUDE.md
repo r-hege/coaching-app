@@ -20,7 +20,7 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 | Datei | Inhalt |
 |---|---|
 | `app.js` | die ganze App (über 4.000 Zeilen) |
-| `module/` | große Bereiche neben `app.js`: `live.js` (Live-Modus), `kadervorschlag.js`, `training.js` (Reiter Training, Coaching-Karten, Übungs-Import), `kalender.js` (Abo und .ics), `spieltag.js` (Spieltags-Aufgaben, Gegner-Karte, Startelf ↔ Tafel), `team.js` (Meeting-Protokoll), `werkzeuge.js` (Suche, Menü, Feiertage, Einrichtung), `spieler.js` (Spieler-Seite: SQL, Antworten, Absagen, Zugänge), `notizen.js` (Notiz-Eingang, Nachricht an die Sportliche Leitung, Fahrten) |
+| `module/` | große Bereiche neben `app.js`: `live.js` (Live-Modus), `kadervorschlag.js`, `training.js` (Reiter Training, Coaching-Karten, Übungs-Import), `kalender.js` (Abo und .ics), `spieltag.js` (Spieltags-Aufgaben, Gegner-Karte, Startelf ↔ Tafel), `team.js` (Meeting-Protokoll), `werkzeuge.js` (Suche, Menü, Feiertage, Einrichtung), `spieler.js` (Spieler-Seite: SQL, Antworten, Absagen, Zugänge), `notizen.js` (Notiz-Eingang, Nachricht an die Sportliche Leitung, Fahrten), `auswertung.js` (Trainingsarchiv, Kurzreflexion, Saisonziele, Übungen zu Baustellen) |
 | `spieler.html/.js/.css` | eigene kleine Seite für die Spieler mit eigenem Login; lädt nichts aus der Trainer-App |
 | `styles.css` | Gestaltung; spätere Abschnitte („Version 1.x“) überschreiben frühere |
 | `sw.js` | Offline-Zwischenspeicher |

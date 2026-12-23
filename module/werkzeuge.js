@@ -14,6 +14,7 @@ function menuItems() {
     ['team', 'users', 'Trainerteam', `${cap(staffAll().length, 'Person', 'Personen')} · ${open ? cap(open, 'offener Beschluss', 'offene Beschlüsse') : 'Aufgaben, Meetings, Themen'}`],
     ['spieltag', 'spiele', 'Spieltags-Aufgaben', 'Eigene Aufgaben und Vorlagen je Spielart'],
     ['lexikon', 'training', 'Lexikon', `Taktik & Technik · ${cap(cu, 'Coaching-Karte', 'Coaching-Karten')}`],
+    ['archiv', 'eye', 'Trainingsarchiv', (() => { const n = trainingPics().length; return n ? cap(n, 'Foto', 'Fotos') + ' aus Trainings' : 'Ein Foto pro Training, nach Schwerpunkt wiederfinden'; })()],
     ['athletik', 'heute', 'Athletik', `${cap(n('athletic'), 'Übung', 'Übungen')} · Einheiten`],
     ['ziele', 'star', 'Ziele', `${cap(gz.length, 'Ziel', 'Ziele')} · ${gz.filter(g => g.pulse === 'new').length} brauchen neue Impulse${lr ? ' · durchgegangen ' + relDay(lr) : ''}`],
     ['taktik', 'board', 'Taktiktafel', 'Aufs Feld malen, als Bild speichern und an die Jungs schicken'],

@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '4.10';
+const VERSION = '4.11';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -1080,6 +1080,7 @@ function viewHeute() {
   let h = liveTile() + spSignale() + weekCal(t) + todoBig() + countdownTile(t);
   const ag = agenda(t);
   if (ag) h += sec('Als Nächstes') + ag;
+  h += saisonZiele();
 
 
   // Form kompakt
@@ -1456,7 +1457,7 @@ function resultForm(g, forceScore) {
       else { if (v.us === '' || v.them === '') return toast('Bitte beide Tore eintragen'); Store.patch(g.id, 'game', { result: `${v.us}:${v.them}`, cancelled: false, ...(liveOn(g) ? { live: { ...g.live, st: 'done', acc: liveMs(g) } } : {}), ...(!g.goals && ls && ls.f === +v.us && ls.a === +v.them ? { goals: liveResult(g).goals } : {}) }); }
       await Sheet.close(); toast('Gespeichert'); render();
       if (!v.cancelled && (+v.us || +v.them)) { UI.gf = null; goalsForm(g.id); }
-      else if (!v.cancelled && (g.squad || []).length) subsSheet(g.id);
+      else if (!v.cancelled) reflSheet(g.id);
     },
   });
 }
@@ -1489,7 +1490,8 @@ function goalTrend(games) {
 }
 // Vorschlag Wochenschwerpunkt aus dem letzten Spiel vor der Woche
 function weekSuggest(key) {
-  const mon = D.fromKey(key), g = Store.all('game').filter(x => x.goals && x.date < mon && D.diff(x.date, mon) <= 10).sort(byDate).pop(); if (!g) return null;
+  const mon = D.fromKey(key), rs = reflSuggest(mon); if (rs) return rs;
+  const g = Store.all('game').filter(x => x.goals && x.date < mon && D.diff(x.date, mon) <= 10).sort(byDate).pop(); if (!g) return null;
   const a = g.goals.a || {}, best = Object.entries(a).filter(([k, v]) => v && GP[k]).sort((x, y) => y[1] - x[1])[0];
   if (best) return { ph: best[0], why: `${best[1]} ${best[1] === 1 ? 'Gegentor' : 'Gegentore'} ${GOAL_A.find(x => x[0] === best[0])[2]} gegen ${shortOpp(g.opponent)}` };
   const f = g.goals.f || {}, weak = ['EBB', 'UBG', 'STD'].find(k => !f[k]); return weak ? { ph: weak, why: `keine Tore ${GOAL_F.find(x => x[0] === weak)[2]} gegen ${shortOpp(g.opponent)}` } : null;
@@ -1705,7 +1707,7 @@ function viewGame(id) {
     h += sec('Lob für Spieler', inf('Kurz notieren, was ein Spieler gut gemacht hat. Steht danach im Spielerprofil unter „Einsatz“ und hilft beim nächsten Gespräch.')) + `<div class="card"><div class="att-chips">${ids.map(x => `<button class="attc pk ${lob[x] ? 'best' : ''}" data-a="lobEdit" data-id="${esc(id)}" data-p="${esc(x)}">${lob[x] ? '★ ' : ''}${esc(playerName(x))}</button>`).join('')}</div>${Object.keys(lob).filter(x => Store.items.has(x) && lob[x]).map(x => `<div class="small loz"><b>${esc(playerName(x))}:</b> ${esc(lob[x])}</div>`).join('')}</div>`; }
   h += carsCard({ ...g, id });
   { const nl = noteList('gid', id); if (nl) h += `<div class="card">${nl.replace('margin-top:14px', 'margin-top:0')}</div>`; }
-  h += sec('Reflexion') + `<div class="card refl"><div class="f"><label>Was lief gut?</label><textarea data-a="gameField" data-id="${esc(id)}" data-f="review" placeholder="z. B. mutiges Aufbauspiel, gutes Gegenpressing">${esc(g.review || '')}</textarea></div>
+  h += sec('Reflexion') + `<div class="card refl">${reflRows(g, id)}<div style="height:12px"></div><div class="f"><label>Was lief gut?</label><textarea data-a="gameField" data-id="${esc(id)}" data-f="review" placeholder="z. B. mutiges Aufbauspiel, gutes Gegenpressing">${esc(g.review || '')}</textarea></div>
     <div class="f" style="margin:0"><label>Was nehmen wir mit ins Training?</label><textarea data-a="gameField" data-id="${esc(id)}" data-f="reviewTrain" placeholder="z. B. Restverteidigung bei eigenen Ecken">${esc(g.reviewTrain || '')}</textarea></div></div>`;
   const tile = (attrs, ic, t, s2) => `<button class="lnk" ${attrs}><span class="lnk-i">${icon(ic)}</span><b>${t}</b><small>${s2}</small></button>`;
   h += sec('Verknüpft') + `<div class="lnkgrid">${tile(`data-a="open" data-h="#/training/woche/${wkKey}"`, 'training', 'Training', `KW ${D.week(g.date).week}`)}
@@ -2397,6 +2399,7 @@ function dayPopup(key, d) {
       <div class="f" style="margin:10px 0 0"><textarea data-a="dayNote" data-week="${key}" data-day="${d}" placeholder="Notiz zum Training…" style="min-height:52px">${esc(dd.note || '')}</textarea></div>
       ${spConfBtn(key, d, dd, date, 'block')}
       ${date <= D.today() ? rateRow(key, d, dd) : ''}
+      ${ROLE === 'viewer' ? '' : picBox(key, d, dd)}
       ${isX ? `<button class="link sm" data-a="xDayDel" data-week="${key}" data-day="${d}" style="margin-top:8px">Zusatztraining entfernen</button>` : ''}`;
   }
   Sheet.open(`${WD[d]} ${D.short(date)}${trainTime(key, d) ? ' · ' + trainTime(key, d) : ''}`, b);
@@ -2462,7 +2465,7 @@ function exerciseDetail(id) {
     ${secs.length ? secs.map(([k, v]) => `<div class="exsec"><div class="sub">${esc(k)}</div>${k === 'Coaching' ? `<ol class="exnum">${exLines(v).map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : list(v)}</div>`).join('') : '<div class="mute small" style="margin-top:14px">Noch keine Beschreibung – über „Bearbeiten“ ergänzen.</div>'}
     <div class="sub" style="margin-top:14px">Feldspieler (grün = ideal, hell = möglich)${e.players ? ` · laut Vorlage ${esc(e.players)}` : ''}</div><div class="fitgrid">${fitg}</div>
     ${e.link ? `<p><a class="link" href="${esc(e.link)}" target="_blank" rel="noopener">${icon('link')} Video / Link öffnen</a></p>` : ''}
-    <div class="tiny mute" style="margin-top:12px">${plannedIn ? `In ${cap(plannedIn, 'Trainingswoche', 'Trainingswochen')} eingeplant.` : 'Noch in keiner Trainingswoche eingeplant.'}${e.src ? ` · Quelle: ${esc(e.src)}` : ''}</div>`,
+    <div class="tiny mute" style="margin-top:12px">${plannedIn ? `In ${cap(plannedIn, 'Trainingswoche', 'Trainingswochen')} eingeplant.` : 'Noch in keiner Trainingswoche eingeplant.'}${exTrainings(id) ? ' ' + exTrainings(id) : ''}${e.src ? ` · Quelle: ${esc(e.src)}` : ''}</div>`,
     `<button class="btn primary" data-a="editExercise" data-id="${esc(id)}">${icon('edit')} Bearbeiten</button>`);
 }
 // Bilder im Formular: vorhandene {p,t,w,h,b} oder neue {blob, prev, w, h}
@@ -2490,6 +2493,7 @@ function exerciseForm(e = {}, isNew) {
       { k: 'rules', l: 'Regeln', t: 'textarea', ph: 'Ein Punkt pro Zeile' },
       { k: 'focusTxt', l: 'Schwerpunkt (Text)', t: 'textarea' },
       { k: 'phases', l: 'Schwerpunkt-Spielphase (für Filter und Wochenplanung)', t: 'chips', opts: Object.entries(FOCUS).map(([k, v]) => [k, v.s + ' · ' + v.l]) },
+      { k: 'bau', l: 'Hilft bei diesen Baustellen (Spielerentwicklung)', t: 'chips', opts: Object.entries(DEVA).map(([k, v]) => [k, v.l]) },
       { k: 'coach', l: 'Coaching', t: 'textarea', ph: 'Ein Punkt pro Zeile' },
       { k: 'coachDef', l: 'Coaching Verteidiger', t: 'textarea' },
       { k: 'provo', l: 'Provokationsregeln', t: 'textarea', ph: 'Ein Punkt pro Zeile' },
@@ -2590,7 +2594,7 @@ const Img = {
     paths.forEach(p => { this.local.delete(p); delete this.urls[p]; try { localStorage.removeItem('ca_img_' + p); } catch (_) { } }); this.saveUrls();
     if (REMOTE) { const { error } = await Store.sb.storage.from(IMG_BUCKET).remove(paths); if (error) console.warn('Bilder löschen', error); }
   },
-  used() { return Store.all('exercise').reduce((s, e) => s + (e.imgs || []).reduce((a, i) => a + (i.b || 0), 0), 0); },
+  used() { return Store.all('exercise').reduce((s, e) => s + (e.imgs || []).reduce((a, i) => a + (i.b || 0), 0), 0) + trainingPics().reduce((s, x) => s + (x.dd.pic.b || 0), 0); },
 };
 function lightbox(src) {
   let lb = $('#lightbox'); if (!lb) { lb = document.createElement('div'); lb.id = 'lightbox'; lb.dataset.a = 'lbClose'; document.body.appendChild(lb); }
@@ -3240,7 +3244,7 @@ function feedbackGoal() {
 const goalOk = g => /feedback/i.test(g.title || '') && /eltern/i.test(g.title || '') && feedbackGoal().ok;
 // Automatischer Wert zu einem Ziel – nur aus Daten, die die App schon hat
 function goalAuto(g) {
-  const k = g.auto || (/feedback/i.test(g.title || '') && /eltern/i.test(g.title || '') ? 'feedback' : ''); if (!k) return null;
+  const k = g.auto || (/feedback/i.test(g.title || '') && /eltern/i.test(g.title || '') ? 'feedback' : ''), rg = reflGoal(g); if (!k || (rg && !g.auto)) return rg;
   if (k === 'feedback') return feedbackGoal().text;
   const t = D.today(), past = Store.all('game').filter(x => x.date < t && !x.cancelled && !noRate(x));
   const scored = past.filter(x => parseResult(x.result)), withG = scored.filter(x => x.goals);
@@ -3385,7 +3389,7 @@ function teamBau() { const c = {}; for (const p of players()) for (const k of de
 function teamBauCard() { const l = teamBau().slice(0, 5), n = players().length; if (!l.length) return '';
   return `<div class="card"><h3><span class="grow">Häufigste Baustellen im Team</span>${inf('Aus dem letzten Entwicklungs-Check jedes Spielers. Antippen zeigt die Spieler und passende Übungen – gut als Trainingsschwerpunkt für die nächsten Wochen.')}</h3>${l.map(x => `<button class="tbau" data-a="teamBau" data-k="${esc(x.k)}"><span>${esc(DEVA[x.k].l)}</span><span class="dt-bar"><i style="width:${x.ids.length / n * 100}%;background:${DEVA[x.k].c}"></i></span><b>${x.ids.length}</b></button>`).join('')}</div>`; }
 function teamBauSheet(k) { const x = teamBau().find(q => q.k === k); if (!x) return; const tips = devTips(k);
-  Sheet.open(DEVA[k].l, `<div class="att-sub">${cap(x.ids.length, 'Spieler', 'Spieler')} mit dieser Baustelle</div><div class="att-chips">${x.ids.map(id => `<button class="attc" data-a="devPlayer" data-id="${esc(id)}">${esc(playerName(id))}</button>`).join('')}</div>${tips.length ? `<div class="att-sub">Übungen dafür</div><ul class="tbtips">${tips.map(q => `<li>${esc(q)}</li>`).join('')}</ul>` : ''}`, `<button class="btn primary" data-a="sheetClose">Fertig</button>`); }
+  Sheet.open(DEVA[k].l, `<div class="att-sub">${cap(x.ids.length, 'Spieler', 'Spieler')} mit dieser Baustelle</div><div class="att-chips">${x.ids.map(id => `<button class="attc" data-a="devPlayer" data-id="${esc(id)}">${esc(playerName(id))}</button>`).join('')}</div>${tips.length ? `<div class="att-sub">Übungen dafür</div><ul class="tbtips">${tips.map(q => `<li>${esc(q)}</li>`).join('')}</ul>` : ''}${bauUebList(k)}`, `<button class="btn primary" data-a="sheetClose">Fertig</button>`); }
 function devTeamCard() {
   const T = devTeam(); if (!T.n) return `<div class="card devteam"><b>Team-Zusammenfassung</b><div class="tiny mute" style="margin-top:4px">Sobald Spieler eingestuft sind, steht hier der Mannschaftsschnitt.</div></div>`;
   const bar = (v, c) => `<span class="dt-bar"><i style="width:${v * 10}%;background:${c}"></i><b style="left:${DEV_TARGET * 10}%"></b></span>`;
@@ -3456,7 +3460,7 @@ function devPlayerView(pid, tab) {
   else {
     if (sug.length) b += `<div class="devsug-note">${cap(sug.length, 'Level-Vorschlag', 'Level-Vorschläge')}</div>` + sug.map(s => `<div class="sugrow"><div class="grow"><b>${esc(DEVA[s.a].l)}</b><div class="sugq">Auf <b>Level ${s.from + s.dir}</b> setzen? (bisher ${s.from})</div></div><div class="sugb"><button class="btn sm primary" data-a="devLvOk" data-id="${esc(pid)}" data-k="${s.a}" data-dir="${s.dir}">Ja</button><button class="btn sm" data-a="devLvNo" data-id="${esc(pid)}" data-k="${s.a}">Nein</button></div></div>`).join('');
     b += `<div class="dvp-avg">${devG(pid).map(g => { const v = g.a.map(([k]) => (dp.lv || {})[k]).filter(Boolean), a = v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; return `<div style="--gc:${g.c}"><b>${a ? a.toFixed(1) : '–'}</b><span>${g.l}</span></div>`; }).join('')}</div>`;
-    if (f.length) b += `<div class="bau"><b>Baustellen</b>${bau.map(({ k, sev, lv, n }) => `<details class="gtd"><summary><span class="grow"><b>${esc(DEVA[k]?.l || k)}</b><small>Level ${lv || '–'} · ${n}× markiert</small></span><span class="dvp-bar10" style="width:96px">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<i class="${lv && i <= lv ? 'on' : ''}" style="--rc:${sev === 'red' ? '#dc2f2f' : '#ef7d1a'}"></i>`).join('')}</span>${icon('chev', 'chev')}</summary><ul style="margin:0 0 10px;padding-left:20px;font-size:13.5px">${devTips(k).map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>`).join('')}
+    if (f.length) b += `<div class="bau"><b>Baustellen</b>${bau.map(({ k, sev, lv, n }) => `<details class="gtd"><summary><span class="grow"><b>${esc(DEVA[k]?.l || k)}</b><small>Level ${lv || '–'} · ${n}× markiert</small></span><span class="dvp-bar10" style="width:96px">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<i class="${lv && i <= lv ? 'on' : ''}" style="--rc:${sev === 'red' ? '#dc2f2f' : '#ef7d1a'}"></i>`).join('')}</span>${icon('chev', 'chev')}</summary><ul style="margin:0 0 10px;padding-left:20px;font-size:13.5px">${devTips(k).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${bauUebList(k)}</details>`).join('')}
       <button class="btn primary" style="width:100%;margin-top:8px;justify-content:center" data-a="devShare" data-id="${esc(pid)}">Übungen an ${esc(p.short || p.name)} schicken</button></div>`;
     b += devG(pid).map(g => `<div class="dv-g" style="--gc:${g.c}"><div class="dv-gh">${g.l}</div>${g.a.map(([k, l]) => { const v = (dp.lv || {})[k], m = devMarks(pid, k).slice(-4);
       const bz = bau.find(x => x.k === k);
@@ -3666,6 +3670,7 @@ function viewMehr(parts) {
   if (sub === 'team') return viewTeam(parts[1]);
   if (sub === 'erinnerungen') return viewReminders();
   if (sub === 'notizen') return viewNotizen();
+  if (sub === 'archiv') return viewArchiv();
   if (sub === 'lexikon') { UI.lexArea = LEXL[parts[1]] ? parts[1] : 'mt'; return { title: 'Lexikon', back: true, html: lexikonView(parts[1]), fab: 'newTopic' }; }
   if (sub === 'athletik') return { title: 'Athletik', back: true, html: athleticList(), fab: 'newAthletic' };
   if (sub === 'scouting') return viewScouting();
@@ -4021,7 +4026,7 @@ const A = {
   goalsEdit: el => { UI.gf = null; goalsForm(el.dataset.id); },
   gfAdj: el => { const d = UI.gf, side = el.dataset.side, k = el.dataset.k; d[side][k] = Math.max(0, (d[side][k] || 0) + (+el.dataset.d)); goalsForm(d.id); },
   gfSave: async () => { const d = UI.gf, clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v)); Store.patch(d.id, 'game', { goals: { f: clean(d.f), a: clean(d.a) } }); UI.gf = null; await Sheet.close(); toast('Gespeichert'); render();
-    const g = Store.data(d.id); if (g && (g.squad || []).length && !(g.subs || []).length) subsSheet(d.id); },
+    reflSheet(d.id); },
   subsEdit: el => subsSheet(el.dataset.id),
   subAdd: el => { const gid = el.dataset.id, g = Store.data(gid), min = +($('#sub-min')?.value || 0), out = $('#sub-out')?.value, inn = $('#sub-in')?.value, len = gameLen(g);
     if (!min || min < 1 || min >= len) return toast(`Minute zwischen 1 und ${len - 1}`); if (!out || !inn) return toast('Bitte raus und rein wählen');
@@ -4496,6 +4501,7 @@ document.addEventListener('change', e => {
   if (a === 'importFile') return importFile(el.files[0]);
   if (a === 'pptxFile') return pptxFile(el.files[0]);
   if (a === 'pptxPick') { const i = +el.dataset.i; if (el.checked) PPT.sel.add(i); else PPT.sel.delete(i); const b = $('#sheet [data-a="pptxGo"]'); if (b) b.textContent = `${PPT.sel.size} Übungen übernehmen`; return; }
+  if (a === 'dayPic') { dayPicAdd(el); return; }
   if (a === 'exImgAdd') { const fs = [...el.files]; el.value = ''; (async () => { for (const f of fs) { try { await exImgFromBlob(f); } catch (err) { alert('Bild konnte nicht gelesen werden: ' + err.message); } } })(); return; }
   if (a === 'itemMin' || a === 'blkMin' || a === 'blkText') {
     const k = el.dataset.week, d = el.dataset.day, bl = blocksCopy(k, d), b = bl[+el.dataset.b], num = el.value === '' ? '' : Math.max(0, +el.value);
