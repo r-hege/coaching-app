@@ -1,0 +1,59 @@
+// Räume und Gegenstände. Regel: Jede App-Seite hat genau EINEN Platz im Haus.
+import { H } from './haus.js';
+import { SITE, st2w } from './gelaende.js';
+const [L0, L1, L2] = H.L;
+// box = Raumquader [min, max] · cam = Blick von oben {t Ziel, az Drehung (0 = vom Eingang, + = von rechts), el Neigung, d Abstand}
+// eye/look = Augenhöhe beim Begehen · geh = Bereich zum Laufen [x0, x1, z0, z1] · aus = Ausgänge · weg = Flugweg vom Foyer
+const W2 = (x, z, y = 0) => { const [a, b] = st2w(x, z); return [a, y, b]; };
+export const RAUM = {
+  foyer: { n: 'Foyer', f: 0, sub: 'Glasturm und drei Treppen', box: [[-9.6, -.2, -8.6], [14.2, 4.6, 8.6]], cam: { t: [3.4, 1.3, 0], az: 0, el: 46, d: 51 }, eye: [-6.4, 1.72, 0], look: [6, 2.85, 0], geh: [-8.3, 7.2, -6, 6], aus: [['trainer', [13.4, 5, -6.95]], ['buero', [15.6, 6.4, 0]], ['scout', [13.4, 5, 6.95]], ['material', [14.1, 2.5, -5.25]], ['kabine', [14.1, 2.5, -2.75]], ['kraft', [14.1, 2.5, 4.97]]] },
+  kabine: { n: 'Kabine', f: 0, sub: 'Quadratisch, 27 Spinde', box: [[14.2, -.2, -4.35], [22.62, 3.4, 4.35]], cam: { t: [18.4, .5, 0], az: -22, el: 57, d: 23.5 }, hide: ['treppen'], eye: [14.9, 1.66, -2.75], look: [20.4, 1.2, .5], geh: [15.4, 21.4, -3, 3], aus: [['foyer', [14.5, 1.9, -2.75]], ['kraft', [22.4, 1.9, 3.2]], ['stadion', [22.4, 2.5, 3.2]]], weg: [[[5, 1.72, -2.9], [14, 1.6, -2.75]], [[11.8, 1.7, -2.75], [20, 1.4, -1.4]]] },
+  kraft: { n: 'Kraftraum', f: 0, sub: 'Kraft, Sprint, Beweglichkeit', box: [[22.6, -.2, -8.6], [28.7, 3.4, 8.6]], cam: { t: [25.4, .4, 0], az: 10, el: 59, d: 31 }, hide: ['treppen', '0M'], eye: [23.3, 1.7, 5], look: [26.4, 1.25, -2.4], geh: [23.3, 27.9, -7.4, 7.4], aus: [['foyer', [22.8, 1.9, 4.97]], ['kabine', [22.8, 1.9, 3.2]], ['stadion', [28.3, 2.2, 0]]], weg: [[[5, 1.72, 3.2], [14, 1.6, 4.97]], [[12, 1.7, 4.97], [22, 1.6, 4.97]], [[19.5, 1.7, 4.97], [25.4, 1.4, 1.5]]] },
+  material: { n: 'Material', f: 0, sub: 'Bälle, Leibchen, Hütchen', box: [[14.2, -.2, -8.6], [22.62, 3.4, -4.2]], cam: { t: [18.4, .5, -6.4], az: 24, el: 57, d: 21 }, eye: [14.9, 1.7, -5.3], look: [20.6, 1.15, -7], geh: [14.9, 21.6, -6.9, -4.8], aus: [['foyer', [14.5, 1.9, -5.25]]], hide: ['treppen'], weg: [[[5, 1.72, -4], [14, 1.6, -5.2]], [[12, 1.7, -5.2], [20, 1.4, -6]]] },
+  technik: { n: 'Technik', f: 0, sub: 'Schaltschrank, Wäsche, Werkbank', box: [[14.2, -.2, 5.7], [22.62, 3.4, 8.6]], cam: { t: [18.4, .5, 7], az: -24, el: 57, d: 20 }, eye: [16.2, 1.7, 6.5], look: [20, 1.15, 7.9], geh: [15.2, 21.6, 6.4, 7.2], aus: [['foyer', [17.4, 1.9, 5.9]]], hide: ['treppen'] },
+  trainer: { n: 'Trainerraum', f: 1, sub: 'Planen, besprechen, Kaffee', box: [[14.2, L1 - .3, -8.7], [28.9, L1 + 3.4, -1.95]], box2: [[20.5, L1 - .3, -2], [28.9, L1 + 3.4, 2]], cam: { t: [22.2, L1 + 1.1, -3.3], az: -26, el: 53, d: 34 }, eye: [14.9, L1 + 1.65, -6.6], look: [23, L1 + 1.2, -4.6], geh: [15, 27.6, -7.8, -2.8], aus: [['foyer', [14.3, L1 + 1.9, -6.95]]], weg: [[[3, 1.72, -3.4], [11, 2.2, -6.95]], [[8.2, 1.8, -6.6], [13.7, 4, -6.95]], [[12.9, L1 + 1.72, -6.95], [20, L1 + 1.4, -6]]] },
+  scout: { n: 'Scouting & Video', f: 1, sub: 'Kino und Gegnerzentrale', box: [[14.2, L1 - .3, 1.95], [28.9, L1 + 3.4, 8.75]], cam: { t: [21.5, L1 + .5, 5.1], az: 24, el: 50, d: 27 }, eye: [15.1, L1 + 1.75, 7.75], look: [23, L1 + 1.25, 4.6], geh: [15, 27.6, 2.9, 7.8], aus: [['foyer', [14.3, L1 + 1.9, 6.95]]], weg: [[[3, 1.72, 3.4], [11, 2.2, 6.95]], [[8.2, 1.8, 6.6], [13.7, 4, 6.95]], [[12.9, L1 + 1.72, 6.95], [20, L1 + 1.4, 6]]] },
+  buero: { n: 'Büro', f: 2, sub: 'Kader und Saison, Blick ins Stadion', box: [[20.5, L2 - .3, -5.7], [28.9, L2 + 3.5, 5.7]], cam: { t: [24.7, L2 + .5, -.1], az: -24, el: 46, d: 23.5 }, eye: [21.1, L2 + 1.68, 0], look: [27.4, L2 + 1.2, .6], geh: [21.2, 27.7, -4.4, 4.6], aus: [['foyer', [20.6, L2 + 1.9, 0]], ['stadion', [28.5, L2 + 2.4, -.7]]], weg: [[[-1, 1.75, 0], [12, 3.4, 0]], [[9.8, 3, 0], [18.5, 7.6, 0]], [[18.8, L2 + 1.66, 0], [27, L2 + 1.5, 0]]] },
+  stadion: { n: 'Stadion', f: 'S', sub: 'Durch den Tunnel auf den Rasen', box: [[29.5, -1, -150], [280, 40, 150]], cam: { t: [...W2(SITE.SX - 27, 0)], az: 135, el: 24, d: 98, fov: 36 }, eye: W2(41.5, 0, 1.75), look: W2(80, 0, 3), lok: [40, 118, -48, 48], aus: [['kabine', W2(38.6, 0, 3.3)]] },
+};
+export const ETAGE = { 2: { n: '2. OG', sub: 'Büro mit zwei Dachterrassen', r: ['buero'] }, 1: { n: '1. OG', sub: 'Trainerraum und Scouting', r: ['trainer', 'scout'] }, 0: { n: 'EG', sub: 'Foyer, Kabine, Kraftraum, Technik', r: ['foyer', 'kabine', 'kraft', 'material', 'technik'] } };
+// Bereiche wie in der App: vier Reiter unten + Menü hinter dem Wappen
+export const TAB = { kabine: ['Kabine', '#55468a'], saison: ['Saison', '#5a3fc0'], kader: ['Kader', '#0e7490'], training: ['Training', '#14918a'], wappen: ['Wappen-Menü', '#c8102e'] };
+// i = Symbol aus der App · r = Seite · d = was man dort macht · u = Unterpunkte (eigene anklickbare Teile, id „ding:teil“)
+export const DING = {
+  anzeige: { room: 'foyer', tab: 'kabine', i: 'heute', t: 'Anzeigetafel', s: 'Heute', r: '#/heute', d: ['Was heute und diese Woche ansteht', 'Offene Aufgaben abhaken', 'Countdown zum nächsten Spiel'] },
+  brett: { room: 'foyer', tab: 'wappen', i: 'bell', t: 'Schwarzes Brett', s: 'Erinnerungen', r: '#/mehr/erinnerungen', d: ['Erinnerungen für bestimmte Tage', 'Wiederholen: jede Woche, jeden Monat, vor jedem Spiel'] },
+  vitrine: { room: 'foyer', tab: 'saison', i: 'spiele', t: 'Pokalvitrine', s: 'Spiele & Form', blick: [66, 14, 3.1], r: '#/saison/spiele', d: ['Alle Spiele mit Ergebnis', 'Formkurve und Tore'] },
+  empfang: { room: 'foyer', tab: 'wappen', i: 'mehr', t: 'Empfang', s: 'Menü', r: '#/mehr', d: ['Das ganze Menü hinter dem Wappen', 'Kommst du auch über das Wappen oben links hin'] },
+  spinde: { room: 'kabine', tab: 'kader', i: 'users', t: 'Spinde', s: 'Spieler', r: '#/kader/spieler', d: ['Jeder Spind ist ein Spieler', 'Stammdaten und Entwicklung'] },
+  anwesend: { room: 'kabine', tab: 'kader', i: 'kader', t: 'Trikots auf der Bank', s: 'Beteiligung', r: '#/kader/beteiligung', d: ['Trikot liegt da = war beim Training dabei', 'Trainingsbeteiligung je Spieler'] },
+  feld: { room: 'kabine', tab: 'kader', i: 'feld', t: 'Aufstellungstafel', s: 'Feld', r: '#/kader/feld', d: ['Startelf auf dem Feld aufstellen'] },
+  kraftstation: { room: 'kraft', tab: 'wappen', i: 'hantel', t: 'Kraftstation', s: 'Athletik', r: '#/mehr/athletik', d: ['Athletik-Übungen und fertige Einheiten'] },
+  regale: { room: 'material', tab: 'wappen', i: 'box', t: 'Materialregale', s: 'Material', r: '#/mehr/material', d: ['Was da ist und was fehlt', 'Einkaufsliste'] },
+  schaltschrank: { room: 'technik', tab: 'wappen', i: 'gear', t: 'Schaltschrank', s: 'Einstellungen', r: '#/mehr/einstellungen', d: ['Trainingstage, Saisonphasen, Farbcode', 'Sicherung: Import und Export'] },
+  whiteboard: { room: 'trainer', tab: 'training', i: 'training', t: 'Whiteboard', s: 'Trainingswoche', r: '#/training/woche', d: ['Trainingsblöcke der Woche planen', 'Trainer je Block einteilen'] },
+  uebungen: { room: 'trainer', tab: 'training', i: 'filter', t: 'Übungswand', s: 'Übungen', r: '#/training/uebungen', d: ['Alle Übungen nach Spielphase', 'B+, B−, U+, U−, Standards, Aktivierung, Spielform, Abschluss'] },
+  trainingsplan: { room: 'trainer', tab: 'training', i: 'saison', t: 'Trainingsplan', k: 'Periodisierung', s: 'Training: Periodisierung', r: '#/training/periodisierung', d: ['Schwerpunkt und Belastung je Woche', 'Reiter „Periodisierung“ im Training'] },
+  lexikon: { room: 'trainer', tab: 'wappen', i: 'training', t: 'Bücherregal', s: 'Lexikon', blick: [-68, 14, 2.6], r: '#/mehr/lexikon/mt', d: ['Jedes Regalfach ist ein Bereich'], u: { mt: ['Mannschaftstaktik', '#/mehr/lexikon/mt'], gt: ['Gruppentaktik', '#/mehr/lexikon/gt'], it: ['Individualtaktik', '#/mehr/lexikon/it'], tech: ['Individualtechnik', '#/mehr/lexikon/tech'] } },
+  taktik: { room: 'trainer', tab: 'wappen', i: 'board', t: 'Taktiktisch', s: 'Taktiktafel', r: '#/mehr/taktik', d: ['Aufs Feld malen', 'Als Bild speichern und verschicken'] },
+  kuehlschrank: { room: 'trainer', tab: 'saison', i: 'saison', t: 'Kühlschrank', k: 'Woche', s: 'Saison: Woche', r: '#/saison/woche', d: ['Termine dieser Woche auf einen Blick'] },
+  aufgaben: { room: 'trainer', tab: 'wappen', i: 'users', t: 'Aufgabentafel', k: 'Aufgaben', s: 'Trainerteam: Aufgaben', r: '#/mehr/team/aufgaben', d: ['Wer ist für was zuständig', 'Antippen wechselt die Person'] },
+  meetings: { room: 'trainer', tab: 'wappen', i: 'chat', t: 'Besprechungstisch', k: 'Meetings', s: 'Trainerteam: Meetings', blick: [-30, 34, 3.4], r: '#/mehr/team/meetings', d: ['Meetings planen', 'Agenda automatisch erstellen'] },
+  themen: { room: 'trainer', tab: 'wappen', i: 'edit', t: 'Flipchart', k: 'Themen', s: 'Trainerteam: Themen', r: '#/mehr/team/themen', d: ['Themen fürs nächste Meeting sammeln'] },
+  video: { room: 'scout', tab: 'wappen', i: 'video', t: 'Videowand', s: 'Videoanalyse', hoch: 1.15, r: '#/mehr/video', d: ['Veo-Aufnahme zum Spiel', 'Szenen mit Zeit, Spielphase und Notiz', 'Szenen ins nächste Training übernehmen'] },
+  vereine: { room: 'scout', tab: 'wappen', i: 'tests', t: 'Regionalkarte', s: 'Vereine', r: '#/mehr/vereine', d: ['Alle Gegner mit Liga und Stärke', 'Entfernung ab Hennef'] },
+  pool: { room: 'scout', tab: 'saison', i: 'tests', t: 'Ledermappen', k: 'Gegnerpool', s: 'Testspiele: Gegnerpool', r: '#/saison/spiele/tests/pool', d: ['Mögliche Testspielgegner'] },
+  sichtung: { room: 'scout', tab: 'wappen', i: 'eye', t: 'Sichtungsboard', s: 'Scouting', r: '#/mehr/scouting', d: ['Spieler auf der Liste', 'Vom Beobachten bis zur Zusage'] },
+  testspiele: { room: 'scout', tab: 'saison', i: 'clock', t: 'Terminwand', k: 'Offene Termine', s: 'Testspiele: offene Termine', r: '#/saison/spiele/tests/termine', d: ['Freie Wochenenden (???) mit Gegnern füllen'] },
+  kaderwand: { room: 'buero', tab: 'kader', i: 'kader', t: 'Kaderwand', s: 'Tiers', r: '#/kader/tiers', d: ['Spieler nach Stufen: Top, Gut, Okay, ?'] },
+  modell: { room: 'buero', tab: 'kader', i: 'feld', t: 'Spielfeld-Modell', s: 'Positionen', r: '#/kader/positionen', d: ['Wer kann was spielen', 'Tiefe je Position'] },
+  saisonplan: { room: 'buero', tab: 'saison', i: 'saison', t: 'Saisonplan', s: 'Zyklen', r: '#/saison/zyklen', d: ['Hinrunde, Rückrunde, Vorbereitung', 'Aufgaben je Zyklus'] },
+  periode: { room: 'buero', tab: 'saison', i: 'saison', t: 'Fernseher', k: 'Saisonkalender', s: 'Saison: Periodisierung', r: '#/saison/periodisierung', d: ['Kalender mit Belastung und Schwerpunkten'] },
+  team: { room: 'buero', tab: 'wappen', i: 'users', t: 'Trainerteam', k: 'Trainerteam', s: 'Trainerteam: Personen', r: '#/mehr/team/team', d: ['Wer gehört dazu, wer macht was'] },
+  telefon: { room: 'buero', tab: 'wappen', i: 'phone', t: 'Telefon', s: 'Kontakte', blick: [-24, 34, 4.6], r: '#/mehr/kontakte', d: ['Trainer, Eltern, Vereine: direkt anrufen'] },
+  ziele: { room: 'buero', tab: 'wappen', i: 'star', t: 'Ordner & Kompass', s: 'Ziele', blick: [66, 22, 2.5], r: '#/mehr/ziele/alle', d: ['Kompass = alle Ziele, jeder Ordner = ein Bereich'], u: { alle: ['Kompass: alle Ziele', '#/mehr/ziele/alle'], training: ['Training', '#/mehr/ziele/training'], spiel: ['Spiel', '#/mehr/ziele/spiel'], platz: ['Neben dem Platz', '#/mehr/ziele/platz'], entw: ['Entwicklung', '#/mehr/ziele/entw'], ideen: ['Ideen', '#/mehr/ziele/ideen'] } },
+  ersatzbank: { room: 'stadion', tab: 'kader', i: 'clock', t: 'Ersatzbank', s: 'Einsatz', r: '#/kader/einsatz', d: ['Wer hat wie viel gespielt'] },
+  spieltag: { room: 'stadion', tab: 'saison', i: 'spiele', t: 'Klemmbrett', s: 'Nächstes Spiel', r: '#/spiele/naechstes', d: ['Aufgaben am Spieltag, Kader, Wechsel'] },
+  tafel: { room: 'stadion', t: 'Stadionanzeige', s: 'Nur Deko', r: '', deko: 1 },
+};
+export const TREPPE = { tL: 'trainer', tM: 'buero', tR: 'scout' };

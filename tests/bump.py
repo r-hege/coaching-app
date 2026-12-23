@@ -17,7 +17,7 @@ def sub(name, pattern, repl):
 
 plus1 = lambda m: m[1] + str(int(m[2]) + 1)
 sub('app.js', r"const VERSION = '[^']+'", f"const VERSION = '{sys.argv[1]}'")
-for name in ('index.html', 'vereinsheim.html', 'spieler.html', 'sw.js'):
+for name in ('index.html', 'vereinsheim.html', 'vereinsheim-alt.html', 'spieler.html', 'sw.js'):
     sub(name, r'(\.(?:js|css)\?v=)(\d+)', plus1)
 sub('sw.js', r"(coaching-v)(\d+)", plus1)
 print('Version', sys.argv[1])

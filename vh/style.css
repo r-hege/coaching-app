@@ -93,3 +93,5 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:120px;background:li
 #marke{display:flex;align-items:center;gap:10px;cursor:pointer}
 #blatt.app #b-n{order:3}.offen #ueberspringen{display:none!important}
 .offen .titel,.offen #scrollhinweis{opacity:0!important}
+
+.alt-link { margin: 18px 0 0; font-size: 14px; opacity: .8 } .alt-link a { color: inherit }

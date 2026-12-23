@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0e0c11">
+<title>FC Hennef · Vereinsheim</title><link rel="icon" href="icons/icon-192.png">
+<link rel="preload" href="vh/lib/font/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vh/style.css?v=9">
+<script type="importmap">{"imports":{"three":"./vh/lib/three.module.js","three/addons/":"./vh/lib/addons/"}}</script>
+</head><body class="intro">
+<canvas id="c" tabindex="0" aria-label="3D-Ansicht des Vereinsheims"></canvas>
+<div id="blende"></div>
+<div id="pins"></div>
+
+<header>
+  <button id="marke" title="Menü öffnen"><img src="vh/wappen.png" alt=""><span>Menü</span></button>
+  <nav id="pfad" aria-label="Wo bin ich"></nav>
+  <div class="luft"></div>
+  <button id="suche-auf" class="knopf">Alle Funktionen</button>
+  <div class="wahl" id="tod" role="group" aria-label="Tageszeit"><button data-t="tag">Tag</button><button data-t="abend">Abend</button><button data-t="nacht">Nacht</button></div>
+  <button id="schnee" class="knopf" aria-pressed="false">Schnee</button>
+  <button id="hilfe-auf" class="knopf rund" aria-label="Steuerung anzeigen"></button>
+</header>
+
+<section class="titel links" id="i0"><p>U14, Saison 26/27</p><h1>FC Hennef</h1></section>
+<section class="titel links" id="i1"><h2>Unser Gelände</h2><p>Vorne Stadion und Vereinsheim, dahinter die Kunstrasen, die Bahn und die Autobahn.</p></section>
+<section class="titel links" id="i2"><h2>Komm rein</h2><p>Durch den Glasturm ins Foyer. Dort kannst du dich frei umsehen.</p></section>
+<section class="titel links" id="i3"><h2>Alles auf einen Blick</h2><p>Stockwerk anklicken, dann siehst du die Räume von oben.</p></section>
+<div id="scrollhinweis"><span>Scrollen</span><i></i></div>
+<button id="ueberspringen" class="knopf">Direkt ins Foyer</button>
+
+<aside id="liste" aria-label="Was gibt es hier"><h2 id="l-n"></h2><ol id="l-o"></ol><div id="l-u"></div></aside>
+<aside id="blatt" class="app" role="dialog" aria-label="App-Seite"><div class="b-k"><h2 id="b-t"></h2><a id="b-a" title="Groß öffnen" aria-label="Groß öffnen"></a><button class="zu" id="blatt-zu" aria-label="Schließen">×</button></div><div id="b-u" hidden></div><div id="b-f"></div></aside>
+
+<nav id="plan" aria-label="Hausplan"></nav>
+<div id="modus" class="wahl" role="group" aria-label="Ansicht"><button data-m="oben">Von oben</button><button data-m="gehen">Begehen</button></div>
+<button class="rand" id="rand-l" aria-label="Nach links drehen"></button><button class="rand" id="rand-r" aria-label="Nach rechts drehen"></button>
+<button id="nochmal" class="knopf">Flug nochmal ansehen</button>
+<p id="hilfe"></p>
+
+<div id="tipp"></div>
+<div id="suche" role="dialog" aria-label="Alle Funktionen"><div><div class="kopf"><input id="s-i" type="text" placeholder="Suchen, zum Beispiel Kader, Übungen, Kontakte" autocomplete="off" spellcheck="false"><button id="s-zu" aria-label="Schließen">×</button></div><div id="s-z"></div><div id="s-v"></div><div id="s-l"></div></div></div>
+<div id="steuerung" role="dialog" aria-label="Steuerung"><div><h2>Steuerung</h2><dl>
+<dt>Anklicken</dt><dd>Schild, Gegenstand, Treppe oder Raum öffnen</dd><dt>Ziehen</dt><dd>Drehen oder umsehen</dd><dt>Scrollen</dt><dd>Zoomen. Im Foyer: hoch zum Haus von oben</dd><dt>Pfeiltasten</dt><dd>Beim Begehen laufen und drehen</dd><dt>1 bis 9</dt><dd>Gegenstand aus der Liste öffnen</dd><dt>V</dt><dd>Zwischen „Von oben“ und „Begehen“ wechseln</dd><dt>⌘K oder /</dt><dd>Alle Funktionen und Suche</dd><dt>Esc</dt><dd>Einen Schritt zurück</dd></dl><p class="alt-link"><a href="vereinsheim.html">Neue Ansicht öffnen</a></p></div></div>
+<div id="laden"><img src="vh/wappen.png" alt=""><p>Das Vereinsheim wird aufgebaut</p><i><b id="l-b"></b></i></div>
+<script>window.VH_APP = true; window.VH_PFAD = 'vh/';</script>
+<script type="module" src="vh/alt/js/app.js?v=9"></script>
+</body></html>
