@@ -5,7 +5,7 @@ ZONEN = {'eg': (['rohbau0', 'h0', '0L', '0R', '0F', '0M'], 2048), 'foyer': (['fo
          'kabine': (['kabine'], 1536), 'kraft': (['kraft'], 1024), 'lager': (['material', 'technik'], 1024), 'trainer': (['trainer'], 1536), 'scout': (['scout'], 1536), 'buero': (['buero'], 1024)}
 PROBEN = {'L': 72, 'S': 40, 'D': 40}
 STOFF = {'wood': (.188, .12, .074), 'oakfloor': (.235, .15, .093), 'terrazzo': (.55, .5, .47), 'metal': (.45,) * 3, 'leaf': (.55, .62, .4), 'concrete': (.75,) * 3, 'fabric': (.72,) * 3, 'carpet': (.65,) * 3, 'rubber': (.32,) * 3, 'gloss': (.8,) * 3, 'brick': (.35, .12, .09), 'turf': (.55, .6, .4)}
-GLUT = {'glowW': 11, 'glowF': 4, 'glowR': 5, 'glowG': 3}
+GLUT = {'glowW': 11, 'glowF': 4, 'glowR': 1.6, 'glowG': 2}
 BL = lambda P: np.stack([P[..., 0], -P[..., 2], P[..., 1]], -1)   # three.js → Blender
 
 def laden(npz):

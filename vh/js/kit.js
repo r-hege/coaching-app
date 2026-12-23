@@ -14,7 +14,7 @@ const ENVCH = THREE.ShaderChunk.envmap_physical_pars_fragment
   .replace('return PI * envMapColor.rgb * envMapIntensity;', `vec3 e_ = envMapColor.rgb * hausK(); if (rIn * uRm > .001) e_ = mix(e_, rf(textureCubeUV(uRE, worldNormal, 1.0).rgb) * uRi, rIn * uRm); return PI * e_ * envMapIntensity;`)
   .replace('return envMapColor.rgb * envMapIntensity;', `vec3 e_ = envMapColor.rgb * hausK(); if (rIn * uRm > .001) { vec3 s_ = (mix(uRa, uRb, step(0., reflectVec)) - vWp) / (abs(reflectVec) + 1e-4) * sign(reflectVec); float t_ = max(0., min(min(abs(s_.x), abs(s_.y)), abs(s_.z)));
       vec3 b_ = mix(vWp + reflectVec * t_ - uRp, reflectVec * 8., roughness * roughness); e_ = mix(e_, mix(rf(textureCubeUV(uRE, normalize(b_), roughness).rgb), textureCubeUV(uRE, normalize(b_), roughness).rgb, .4) * uRi, rIn * uRm); } return e_ * envMapIntensity;`);
-const LICHTCH = THREE.ShaderChunk.lights_fragment_begin.replace('irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );', 'irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal ) * hemiK();');
+const LICHTCH = THREE.ShaderChunk.lights_fragment_begin.replace('irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );', 'irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal ) * hemiK();').replace(/defined\( RE_Direct \)/g, 'defined( RE_Direct ) && ! defined( USE_LIGHTMAP )');   // mit Lichtkarte rechnet keine Lampe mehr live
 if (ENVCH.split('hausK').length !== 3 || !LICHTCH.includes('hemiK')) console.error('Raumlicht: Shader-Stelle nicht gefunden');
 export function patch(mat, fade, opt = {}) {
   mat.onBeforeCompile = sh => {
@@ -81,7 +81,7 @@ const T = {
 // Material-Rezepte: [Farbe, Textur, Kacheln je Meter, roughness, metalness, extra]
 const MAT = {
   paint: ['#ffffff', 'plaster', 1, .9, 0], satin: ['#ffffff', null, 1, .45, 0], gloss: ['#ffffff', null, 1, .18, 0], metal: ['#ffffff', null, 1, .35, .85],
-  oakfloor: [1.25, 'wood', .4, .42, 0], wood: ['#ffffff', 'wood', .4, .58, 0], terrazzo: ['#ffffff', 'terrazzo', .3333, .14, 0], concrete: ['#ffffff', 'concrete', .35, .85, 0],
+  oakfloor: [.9, 'wood', .4, .42, 0], wood: ['#ffffff', 'wood', .4, .58, 0], terrazzo: ['#ffffff', 'terrazzo', .3333, .14, 0], concrete: ['#ffffff', 'concrete', .35, .85, 0],
   carpet: ['#ffffff', 'carpet', 1, 1, 0], fabric: ['#ffffff', 'fabric', 2.4, .95, 0], rubber: ['#ffffff', 'rubber', 1, .62, 0], brick: ['#ffffff', 'brick', .5, .92, 0, { snow: .0 }],
   grass: ['#ffffff', 'grass', .12, 1, 0, { snow: .92 }], turf: ['#ffffff', 'grass', .5, 1, 0], asphalt: ['#ffffff', 'asphalt', .3, .95, 0, { snow: .55 }], paving: ['#ffffff', 'paving', .4, .85, 0, { snow: .5 }],
   ziegel: ['#ffffff', 'ziegel', .26, .8, 0, { snow: .95 }], leaf: ['#ffffff', 'grass', .5, .95, 0, { snow: .75 }], roof: ['#ffffff', 'concrete', .3, .9, 0, { snow: .95 }], out: ['#ffffff', 'plaster', 1, .85, 0, { snow: .9 }],
