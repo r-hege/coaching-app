@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '5.1.1';
+const VERSION = '5.2';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -2400,7 +2400,7 @@ function dayPopup(key, d) {
       ${games.map(g => `<div class="gamelink" data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}">${icon('spiele', 'mini')} Spiel: <b>${esc(g.opponent)}</b>${g.kickoff ? ' · ' + esc(g.kickoff) : ''}${icon('chev', 'chev')}</div>`).join('')}
       <div class="sub"><span class="grow">Trainingsschwerpunkt</span><button class="link" data-a="pickDay" data-what="topics" data-week="${key}" data-day="${d}">+ wählen</button></div>
       <div>${tops.map(t => `<button class="topicchip" data-a="topicOpen" data-id="${esc(t.id)}">${esc(t.title)}${topicCues(t).length ? '<i class="hc">3</i>' : ''}</button>`).join('')}${dd.fun ? `<span class="topicchip">Spaß</span>` : ''}${tops.length || dd.fun ? '' : '<span class="tiny mute">Mannschafts-, Gruppen-, Individualtaktik, Technik oder Spaß</span>'}</div>
-      ${trainerRow(key, d, dd)}
+      ${trainerRow(key, d, dd)}${vorabRow(key, d, dd)}
       <div class="sub"><span class="grow">Ablauf</span>${plKnopf(key, d, dd, date)}</div>${platzKnopf(key, d, dd, date)}${dayPlan(key, d, dd)}${materialRow(dd)}
       <div class="f" style="margin:10px 0 0"><textarea data-a="dayNote" data-week="${key}" data-day="${d}" placeholder="Notiz zum Training…" style="min-height:52px">${esc(dd.note || '')}</textarea></div>
       ${spConfBtn(key, d, dd, date, 'block')}

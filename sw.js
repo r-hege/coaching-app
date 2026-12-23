@@ -1,7 +1,7 @@
 // Offline-Cache für die App-Hülle. Daten kommen aus der Datenbank bzw. dem lokalen Speicher.
-const CACHE = 'coaching-v63';
-const SHELL = ['./', 'index.html', 'styles.css?v=60', 'app.js?v=62', 'config.js?v=32', 'vendor/supabase.js',
-  'module/live.js?v=29', 'module/kadervorschlag.js?v=29', 'module/training.js?v=29', 'module/kalender.js?v=29', 'module/spieltag.js?v=29', 'module/team.js?v=29', 'module/werkzeuge.js?v=29', 'module/spieler.js?v=29', 'module/notizen.js?v=29', 'module/auswertung.js?v=29', 'module/prinzipien.js?v=29', 'module/grundformen.js?v=29', 'module/plan.js?v=29', 'module/platz.js?v=29', 'module/schnell.js?v=29', 'module/netz.js?v=29',
+const CACHE = 'coaching-v64';
+const SHELL = ['./', 'index.html', 'styles.css?v=61', 'app.js?v=63', 'config.js?v=33', 'vendor/supabase.js',
+  'module/live.js?v=30', 'module/kadervorschlag.js?v=30', 'module/training.js?v=30', 'module/kalender.js?v=30', 'module/spieltag.js?v=30', 'module/team.js?v=30', 'module/werkzeuge.js?v=30', 'module/spieler.js?v=30', 'module/notizen.js?v=30', 'module/auswertung.js?v=30', 'module/prinzipien.js?v=30', 'module/grundformen.js?v=30', 'module/plan.js?v=30', 'module/platz.js?v=30', 'module/schnell.js?v=30', 'module/netz.js?v=30',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/wappen.png'];
 
 self.addEventListener('install', e => {

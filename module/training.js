@@ -139,7 +139,7 @@ function mdAbsatz(text, path) {
   const flush = () => { if (cur) out.push(cur); cur = null; };
   for (const l of text.split('\n')) { const h = /^#{2,4}\s+(.*)$/.exec(l); if (h) { flush(); sec = mdClean(h[1]).replace(/^(\d+|[A-Z])\.\s*/, ''); continue; }
     const m = /^\*\*(.+?)\*\*\s*:?\s*(.*)$/.exec(l); if (m) { flush(); let n = mdClean(m[1]).replace(/:$/, ''), z = /^(\d{1,2})\.\s*/.exec(n); n = n.replace(/^\d{1,2}\.\s*/, '').replace(/^(neu|eigene idee|bestehend)(\s*\d+)?(\s*\([^)]*\))?\s*[:–-]\s*/i, '').replace(/^(der|die|das|ein|eine) (?=[A-ZÄÖÜ])/, ''); const q = /\s*\(([^()]{4,70})\)$/.exec(n); n = n.replace(/\s*\([^()]*\)$/, '').replace(/[„“"]/g, '').trim();
-      if (n.length < 4 || MD_NEIN.test(mdClean(m[1]).replace(/^\d+\.\s*/, '')) || /^(quellen|fundstücke|länder)/i.test(sec)) continue; cur = { n: n[0].toUpperCase() + n.slice(1), z: z && z[1], sec, q: q ? q[1] : '', t: [mdClean(m[2])] }; continue; }
+      if (n.length < 4 || MD_NEIN.test(mdClean(m[1]).replace(/^\d+\.\s*/, '')) || /^heads up/i.test(n) || /^(quellen|fundstücke|länder)/i.test(sec)) continue; cur = { n: n[0].toUpperCase() + n.slice(1), z: z && z[1], sec, q: q ? q[1] : '', t: [mdClean(m[2])] }; continue; }
     if (cur && l.trim() && !/^[|>*]|^---/.test(l.trim())) cur.t.push(mdClean(l.replace(/^\s*([-*+]|\d+\.)\s+/, ''))); else if (cur && /^---/.test(l)) flush(); }
   flush(); const W = /spieler|feld|meter|\bm\b|ball|verteidiger|angreifer|trainer|gegen|torwart|zone|pass|sprint|partner/gi;
   return out.map(x => ({ ...x, t: x.t.filter(Boolean).join('\n') })).filter(x => x.t.length > 60 && new Set((x.t.match(W) || []).map(w => w.toLowerCase())).size >= 2).map(x => {

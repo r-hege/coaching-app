@@ -7,7 +7,7 @@
 window.AX = window.AX || {};
 const PL_BAU = { klassisch: [['akt', .17], ['uebung', .22], ['spiel', .33], ['abschluss', .28]], dfb: [['akt', .17], ['spiel', .33], ['uebung', .17], ['abschluss', .33]] };
 const PL_BAUL = { klassisch: 'Klassisch', dfb: 'DFB' };
-const plBau = () => PL_BAU[setting().planBau] ? setting().planBau : 'klassisch';
+const plBau = () => PL_BAU[UI.plBau] ? UI.plBau : PL_BAU[setting().planBau] ? setting().planBau : 'klassisch';
 
 // ── Schwerpunkt der Woche: gesetzt > letztes Spiel > was in der Saison zu kurz kam ──
 function plFocus(key, ohne) {
@@ -67,12 +67,12 @@ function plBuild(key, only, ph0) {
   const w = weekData(key), mon = D.fromKey(key), F = ph0 ? { ph: ph0, why: 'von dir gewählt', mein: 1 } : plFocus(key), pool = plPool(), bau = plBaustellen(), used = plUsed(mon), taken = new Set(), sel = [], t = D.today();
   const ATH = F.ph === 'ATH' && Store.all('athletic').length, F2 = F.ph === 'ATH' ? plFocus(key, true) : F, athDa = new Set(); if (F2 !== F) F.why += ` · Spielformen dazu in ${GP[F2.ph].s}`;
   const PZ = pzWoche(F2.ph), alleTage = weekDays(key).filter(d => !((w.days || {})[d] || {}).cancelled);
-  const P = { key, F, bau: plBau(), only: only || 0, days: [] };
+  const P = { key, F, bau: plBau(), only: only || 0, days: [], sig: plSig(key), team: TEAM };
   const wd = weekDays(key).filter(d => !only || d === only);
   // Themen, die in der Woche schon feststehen, nicht noch einmal vorschlagen
   for (const d of weekDays(key)) for (const id of ((w.days || {})[d] || {}).topics || []) sel.push(id);
   for (const d of wd) {
-    const dd = (w.days || {})[d] || {}, date = D.add(mon, d - 1); if (dd.cancelled || (date < t && !only) || dd.rating) continue;
+    const dd = (w.days || {})[d] || {}, date = D.add(mon, d - 1); if (dd.cancelled || (date < t && !only) || dd.rating || (!only && isHoliday(date) && !(GP[w.phase] && w.phase !== 'FREI'))) continue;
     let tag = plTag(date); const vt = P.days[P.days.length - 1]; if (tag.k === 'voll' && vt && vt.tag.k === 'voll' && D.diff(vt.date, date) === 1) tag = { k: 'mittel', l: 'Dosiert', int: 1, s: 'gestern war schon die harte Einheit' };
     const ab = new Set([...spAb(spTid(date)), ...(dd.vorab || [])]).size, n = dd.players ? +dd.players : ab ? Math.max(6, players().length - ab) : dayPlayers(dd), alt = dayBlocks(dd), voll = b => (b.items || []).length || (b.k === 'video' && b.text);
     const has = (dd.topics || []).map(id => Store.get(id)).filter(Boolean)[0]; let topic = has, tl = null, thl = [];
@@ -99,9 +99,10 @@ const plOffen = key => { const t = D.today(), w = weekData(key); return weekDays
 
 // Erste Woche ab heute, in der noch etwas offen ist (höchstens zehn Wochen voraus)
 const plNext = () => { const m = D.week(D.today()).monday; for (let i = 0; i < 10; i++) { const k = D.week(D.add(m, 7 * i)).key; if (plOffen(k).length) return k; } return D.week(D.today()).key; };
+const plSig = key => TEAM + '|' + D.today() + '|' + players().length + '|' + JSON.stringify(weekData(key));   // hat sich die Woche oder das Team geändert, wird neu gerechnet
 function planView(key, only) {
   if (!/^\d{4}-W\d\d$/.test(key || '')) key = plNext(); only = +only || 0;
-  if (!UI.pl || UI.pl.key !== key || UI.pl.only !== only) UI.pl = plBuild(key, only);
+  if (!UI.pl || UI.pl.key !== key || UI.pl.only !== only || UI.pl.sig !== plSig(key)) UI.pl = plBuild(key, only, UI.pl && UI.pl.key === key && UI.pl.team === TEAM && UI.pl.F.mein ? UI.pl.F.ph : '');
   const P = UI.pl, F = P.F, G0 = GP[F.ph], on = P.days.filter(x => x.on && x.blocks.length), kw = D.week(D.fromKey(key)).week;
   let h = `<div class="plh" style="--c:${G0.c}"><small>${only ? WD[only] : 'KW ' + kw} · Vorschlag</small><b><span class="phcode">${esc(G0.s)}</span> ${esc(G0.l)}</b><p>${esc(F.why)}</p>
     <div class="fgrp">${[...new Set([...GP_MAIN, 'STD', F.ph])].map(k => `<button class="chip ${k === F.ph ? 'on' : ''}" data-a="plPh" data-v="${k}">${esc(GP[k].s)}</button>`).join('')}<span class="grow"></span><button class="chip" data-a="plBau" title="Reihenfolge der Blöcke">${PL_BAUL[P.bau]} ⇄</button></div></div>`;
@@ -131,7 +132,7 @@ function plSave() {
     const ord = PL_BAU[P.bau].map(q => q[0]), rest = alt.filter(b => !neu.some(q => q.k === b.k)), front = rest.filter(b => b.k === 'video' || !ord.includes(b.k) && alt.indexOf(b) === 0), blocks = [...front, ...[...neu, ...rest.filter(b => ord.includes(b.k))].sort((a, b) => ord.indexOf(a.k) - ord.indexOf(b.k)), ...rest.filter(b => !front.includes(b) && !ord.includes(b.k))];
     const ex = [], ath = []; for (const b of blocks) for (const it of b.items || []) (b.k === 'ath' ? ath : ex).push(it.id);
     w.days[x.d] = { ...dd, blocks, exercises: [...new Set(ex)], athletics: [...new Set(ath)], ...(x.topic && !x.topicFix ? { topics: [...(dd.topics || []), x.topic.id] } : {}), ...(x.n !== dayPlayers(dd) ? { players: x.n } : {}), ...(x.pz ? { prinz: x.pz[0] } : {}) }; nd++; }
-  if (!w.phase || w.phase === 'FREI' || P.F.mein) w.phase = P.F.ph;
+  if (!w.phase || P.F.mein || (w.phase === 'FREI' && !P.only)) { w.phase = P.F.ph; delete w.phaseAuto; }
   Store.put('week:' + P.key, 'week', w); return nd;
 }
 // Kachel in der Trainingswoche und Knopf im Trainings-Pop-up
@@ -140,12 +141,12 @@ const plKnopf = (key, d, dd, date) => date >= D.today() && dayBlocks(dd).filter(
 
 Object.assign(window.AX, {
   plPh: el => { UI.pl = plBuild(UI.pl.key, UI.pl.only, el.dataset.v); render(); },
-  plBau: () => { const v = plBau() === 'dfb' ? 'klassisch' : 'dfb'; if (ROLE !== 'viewer') Store.put('setting:main', 'setting', { ...setting(), planBau: v }); const P = UI.pl; UI.pl = plBuild(P.key, P.only, P.F.mein ? P.F.ph : ''); render(); },
+  plBau: () => { const v = plBau() === 'dfb' ? 'klassisch' : 'dfb'; UI.plBau = v; if (ROLE !== 'viewer') Store.put('setting:main', 'setting', { ...setting(), planBau: v }); const P = UI.pl; UI.pl = plBuild(P.key, P.only, P.F.mein ? P.F.ph : ''); render(); },
   plTog: el => { const x = UI.pl.days[+el.dataset.i]; x.on = !x.on; render(); },
   plSwap: el => { const b = UI.pl.days[+el.dataset.i].blocks[+el.dataset.j]; b.i = (b.i + 1) % b.l.length; render(); },
   plPz: el => { const x = UI.pl.days[+el.dataset.i], j = x.pzl.findIndex(q => q[0] === x.pz[0]); x.pz = x.pzl[(j + 1) % x.pzl.length]; render(); },
   plThema: el => { const x = UI.pl.days[+el.dataset.i]; x.ti = (x.ti + 1) % x.thl.length; x.topic = x.thl[x.ti].t; x.tl = x.thl[x.ti].L; render(); },
   plShow: el => { const b = UI.pl.days[+el.dataset.i].blocks[+el.dataset.j], x = b.l[b.i].x; if (x.ath) return athSheet(x); x.gf ? gfDetail(x.gf) : exerciseDetail(x.id); },
   plDay: async el => { const { week: k, day: d } = el.dataset; await Sheet.close(); UI.pl = null; go(`#/training/plan/${k}/${d}`); },
-  plTake: () => { const k = UI.pl.key, only = UI.pl.only, n = plSave(); UI.pl = null; toast(only ? 'Training geplant' : `${cap(n, 'Training', 'Trainings')} geplant ✓`); go('#/training/woche/' + k); if (only) setTimeout(() => dayPopup(k, only), 60); },
+  plTake: () => { if (UI.pl.sig !== plSig(UI.pl.key)) { render(); return toast('Die Woche hat sich geändert. Hier ist der neue Vorschlag', 3500); } const k = UI.pl.key, only = UI.pl.only, n = plSave(); UI.pl = null; toast(only ? 'Training geplant' : `${cap(n, 'Training', 'Trainings')} geplant ✓`); go('#/training/woche/' + k); if (only) setTimeout(() => dayPopup(k, only), 60); },
 });

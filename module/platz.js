@@ -1,12 +1,13 @@
 'use strict';
 /* Platz-Modus (Version 5.0): das geplante Training Block für Block auf dem Platz – große Uhr, Skizze, Coaching-Punkte, Auffälligkeiten.
-   Der Stand liegt nur auf diesem Gerät (localStorage ca_platz), bis das Training gespeichert wird:
-     { k: Woche + Tag, i: Block, acc: ms, since: Zeitstempel oder 0, ab/best/push: [Spieler], done } */
+   Der Stand liegt nur auf diesem Gerät (localStorage ca_platz2, je Team und Tag), bis das Training gespeichert wird:
+     { k: Woche + Tag, i: Block, acc: ms, since: Zeitstempel oder 0, ab/best/push: [Spieler], vs: schon berücksichtigte Absagen } */
 window.AX = window.AX || {};
 const Pz = { s: null, t: 0, lock: null, rang: '',
-  load() { if (!this.s) try { this.s = JSON.parse(localStorage.getItem('ca_platz') || 'null'); } catch (_) { } return this.s; },
-  save() { try { localStorage.setItem('ca_platz', JSON.stringify(this.s)); } catch (_) { } },
-  open(k) { const s = this.load(); if (!s || s.k !== k) { this.s = { k, i: 0, acc: 0, since: 0, ab: null, best: [], push: [] }; this.save(); } return this.s; },
+  alle() { try { return JSON.parse(localStorage.getItem('ca_platz2') || '{}') || {}; } catch (_) { return {}; } },
+  save() { try { const a = this.alle(); a[this.s.team + '|' + this.s.k] = this.s; localStorage.setItem('ca_platz2', JSON.stringify(Object.fromEntries(Object.entries(a).slice(-6)))); } catch (_) { } },
+  // Je Team und Trainingstag ein eigener Stand: ein Blick auf einen anderen Tag löscht nichts
+  open(k) { if (!this.s || this.s.k !== k || this.s.team !== TEAM) this.s = this.alle()[TEAM + '|' + k] || { k, team: TEAM, i: 0, acc: 0, since: 0, ab: [], best: [], push: [], vs: [] }; return this.s; },
   ms() { const s = this.s; return s ? s.acc + (s.since ? Date.now() - s.since : 0) : 0; },
   async wach(an) { try { if (an && !this.lock && navigator.wakeLock) { this.lock = await navigator.wakeLock.request('screen'); this.lock.addEventListener('release', () => { this.lock = null; }); } else if (!an && this.lock) { await this.lock.release(); this.lock = null; } } catch (_) { this.lock = null; } } };
 // Ablauf in Schritten: jeder Block mit jeder Übung einzeln
@@ -14,10 +15,11 @@ const pzSteps = dd => dayBlocks(dd).flatMap(b => b.k === 'video' ? (b.text ? [{ 
 const pzFmt = ms => { const neg = ms < 0, s = Math.floor(Math.abs(ms) / 1000); return (neg ? '+' : '') + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 const platzKnopf = (key, d, dd, date) => date === D.today() && !dd.att && pzSteps(dd).length ? `<button class="btn primary pzgo" data-a="pzOpen" data-week="${key}" data-day="${d}">${icon('play')} Platz-Modus starten</button>` : '';
 function platzView(key, d) {
+  if (!/^\d{4}-W\d\d$/.test(key || '')) key = '';
   if (!key) { const tr = trainingOn(D.today()); if (tr && !tr.dd.cancelled) { key = tr.key; d = tr.wd; } }
   d = +d; const dd = ((weekData(key || '').days || {})[d]) || null, st = dd ? pzSteps(dd) : [];
   if (!st.length) return { title: 'Platz-Modus', back: true, html: `<div class="empty">Für ${dd ? 'dieses Training' : 'heute'} ist noch nichts geplant.<br><button class="btn primary" data-a="open" data-h="#/training/plan/${key || D.week(D.today()).key}" style="margin-top:12px">Vorschlag holen</button></div>` };
-  const S = Pz.open(key + '|' + d), date = D.add(D.fromKey(key), d - 1); S.i = Math.min(S.i, st.length - 1); if (!S.ab) S.ab = [...new Set([...spAb(spTid(date)), ...(dd.vorab || [])])];
+  const S = Pz.open(key + '|' + d), date = D.add(D.fromKey(key), d - 1); S.i = Math.min(S.i, st.length - 1); { const jetzt = [...new Set([...spAb(spTid(date)), ...(dd.vorab || [])])], neu = jetzt.filter(id => !S.vs.includes(id)), weg = S.vs.filter(id => !jetzt.includes(id)); if (neu.length || weg.length) { S.ab = [...new Set([...S.ab.filter(id => !weg.includes(id)), ...neu])]; for (const k of ['best', 'push']) S[k] = S[k].filter(id => !neu.includes(id)); S.vs = jetzt; Pz.save(); } }
   const x = st[S.i], e = x.e || {}, T = tphOf(x.b.k), nx = st[S.i + 1], im = (e.imgs || [])[0], g = e.gf && gfOf(e.gf), tops = (dd.topics || []).map(id => Store.get(id)).filter(Boolean), cue = tops.length ? topicCues(tops[0]).length ? topicCues(tops[0]) : cueFor(tops[0].title) || [] : [], tab = UI.pzTab || 'ueb';
   clearInterval(Pz.t); Pz.t = setInterval(pzTick, 500); if (S.since) Pz.wach(true);
   let h = `<div class="pz" style="--bc:${T.c}"><div class="pzbar">${st.map((q, i) => `<button class="${i < S.i ? 'done' : i === S.i ? 'now' : ''}" style="flex:${q.min || 10};--c:${tphOf(q.b.k).c}" data-a="pzTo" data-i="${i}" aria-label="${esc(tphOf(q.b.k).l)}: ${esc(q.n)}"></button>`).join('')}</div>

@@ -119,7 +119,7 @@ const STUFEN = [[2, 1], [1.5, 1], [1.2, 1], [1, 1], [1, 0], [.75, 0]]; let stufe
 // Zwei Bilder: Steht die Kamera, wird scharf gezeichnet (stufe). Bewegt sie sich, zeichnet ein zweites, kleineres Ziel (FLOTT) und der letzte Durchgang schärft nach.
 // Beide Ziele bleiben im Speicher, deshalb kostet der Wechsel nichts. Wie klein, stellt sich nach den gemessenen Bildabständen ein.
 const FLOTT = [1.2, 1.05, .92, .8, .7, .6], rtB = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 4 }), bloomB = new UnrealBloomPass(new THREE.Vector2(8, 8), .22, .5, .95); bloomB.materialHighPassFilter = bloom.materialHighPassFilter; bloomB.highPassUniforms = bloom.highPassUniforms; bloomB.render = bloom.render;
-let klein = false, flott = devicePixelRatio > 1.4 ? 1 : 2, flottMin = 0, gut = 0, ruhig = 0, halb = false, takt = 0; const kamAlt = new THREE.Matrix4();
+let klein = false, flott = devicePixelRatio > 1.4 ? 1 : 2, flottMin = 0, gut = 0, ruhig = 0, halb = false, halbGut = 0, takt = 0; const kamAlt = new THREE.Matrix4();
 function flottGroesse() { const pr = Math.min(devicePixelRatio || 1, FLOTT[flott]), w = Math.round(W * pr), h = Math.round(Hh * pr); rtB.setSize(w, h); bloomB.setSize(Math.round(w * .6), Math.round(h * .6)); }
 // Hat sich die Kamera seit dem letzten Bild sichtbar bewegt?
 function kamFaehrt(dt) { const a = camera.matrixWorld.elements, b = kamAlt.elements; let d = 0; for (let i = 0; i < 12; i++) d += Math.abs(a[i] - b[i]); for (let i = 12; i < 15; i++) d += Math.abs(a[i] - b[i]) / Math.max(1, zielAbstand) * 2; kamAlt.copy(camera.matrixWorld); ruhig = d > .0011 || flug ? 0 : ruhig + dt; return ruhig < .16; }
@@ -395,7 +395,7 @@ function lauf(n) { requestAnimationFrame(lauf); const roh = n - vorher; vorher =
 // Bildabstände auswerten: beim Bewegen Auflösung anpassen, im Stand erst halber Takt, dann eine Stufe weicher
 function messen(n) { const s = zeiten.sort((a, b) => a - b), m = s[15], z = s[25]; zeiten = [];
   if (klein) { if ((m > 18.6 || z > 25) && flott < FLOTT.length - 1) { flott++; flottMin = flott; gut = 0; flottGroesse(); start = n - 900; } else if (m > 23 && flott === FLOTT.length - 1 && stufe < STUFEN.length - 1) { stufe++; groesse(); start = n; } else if (m < 17.4 && z < 18.5 && flott > flottMin) { if (++gut > 5) { gut = 0; flott--; flottGroesse(); start = n - 900; } } else gut = 0; }
-  else if (!halb && m > 18.6) halb = true; else if (halb && m > 26 && stufe < 3) { stufe++; groesse(); start = n; } }
+  else if (!halb && m > 18.6) halb = true; else if (halb && m > 26 && stufe < 3) { stufe++; groesse(); start = n; } else if (halb && m < 17.4 && ++halbGut > 12) { halb = false; halbGut = -1e9; } }   // einmal wieder voller Takt, falls es nur eine kurze Schwäche war
 groesse(); { if (alt.tod) todAuto = false; setTod(window.__tod || alt.tod || todNachSonne(), true); } setInterval(() => { if (!todAuto || window.__tod || document.hidden) return; const k = todNachSonne(); if (k !== todK) setTod(k); }, 6e4); if (alt.schnee) { schnee(true); FOCUS.uSnow.value = 1; }
 schatten('weit'); await balken(96);
 if (Array.isArray(alt.zul)) zuletzt = alt.zul.filter(x => DING[x]); if (!ausHash() && (alt.da && !TEST)) ankommen(); ui(); if (flug) flug.k = 1;

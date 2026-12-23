@@ -41,6 +41,9 @@ function fadenWoche(key) {
 // War der Schwerpunkt im letzten Spiel noch nicht zu sehen, bleibt er Vorschlag
 function fokusSuggest(mon) { const g = Store.all('game').filter(x => x.fokus && !x.cancelled && x.date < mon && D.diff(x.date, mon) <= 10).sort(byDate).pop(); if (!g || g.fokus !== 'nein') return null; const ph = weekData(D.week(g.date).key).phase; return GP_MAIN.includes(ph) || ph === 'STD' ? { ph, why: `war gegen ${shortOpp(g.opponent)} noch nicht zu sehen` } : null; }
 
+// Trainingstag: wer fehlt voraussichtlich? Einträge aus der Schnelleingabe, hier änderbar
+const vorabRow = (key, d, dd) => { const l = (dd.vorab || []).filter(id => Store.items.has(id)); return dd.att ? '' : `<div class="sub"><span class="grow">Fehlt voraussichtlich</span><button class="link" data-a="vorabEdit" data-week="${key}" data-day="${d}">${l.length ? 'Ändern' : '+ Spieler'}</button></div>${l.length ? `<div class="att-chips">${l.map(id => `<button class="attc on" data-a="vorabWeg" data-week="${key}" data-day="${d}" data-id="${esc(id)}" aria-label="${esc(playerName(id))} ist doch da">${esc(playerName(id))} ×</button>`).join('')}</div>` : ''}`; };
+
 // ── Netz an der Übung: Spieler mit passender Baustelle, Trainings ──
 function netzUebung(id) {
   const e = Store.get(id); if (!e) return ''; const ks = (e.bau || []).filter(k => DEVA[k]), sp = ks.length ? players().map(p => ({ p, k: devFocus(p.id).filter(k => ks.includes(k)) })).filter(x => x.k.length) : [], tr = [];
@@ -86,8 +89,10 @@ function viewGespraeche() {
 const gsProfil = pid => { const l = gsOf(pid); return `<div class="dv-gh" style="margin-top:14px">Gespräche</div>${l.slice(0, 4).map(x => `<div class="notq" style="margin-bottom:6px"><b>${D.long(x.date)}</b>${[x.gut, x.ziel && 'Vereinbart: ' + x.ziel, x.wunsch && 'Wunsch: ' + x.wunsch].filter(Boolean).map(q => `<br>${esc(q)}`).join('')}</div>`).join('')}${ROLE === 'viewer' ? '' : `<button class="btn sm" data-a="gsPrep" data-id="${esc(pid)}">${icon('chat')} Gespräch vorbereiten</button>`}`; };
 Object.assign(window.AX, {
   fkSet: el => { const g = Store.data(el.dataset.id), v = g.fokus === el.dataset.v ? '' : el.dataset.v; Store.patch(el.dataset.id, 'game', { fokus: v }); if (v === 'nein') toast('Kommt als Vorschlag für die nächste Woche'); render(); },
+  vorabWeg: el => { const { week: k, day: d, id } = el.dataset, dd = (weekData(k).days || {})[d] || {}; setDay(k, +d, { vorab: (dd.vorab || []).filter(x => x !== id) }); render(); },
+  vorabEdit: el => { const { week: k, day: d } = el.dataset, dd = (weekData(k).days || {})[d] || {}; openForm({ title: 'Wer fehlt?', value: { sel: dd.vorab || [] }, fields: [{ k: 'sel', t: 'multi', opts: players().map(p => ({ v: p.id, l: p.short || p.name })) }], onSave: async v => { setDay(k, +d, { vorab: v.sel }); await Sheet.close(); render(); } }); },
   nzTag: async el => { const { week: k, day: d } = el.dataset; await Sheet.close(); go('#/training/woche/' + k); setTimeout(() => dayPopup(k, d), 60); },
-  gsPrep: el => gsSheet(el.dataset.id),
+  gsPrep: el => ROLE === 'viewer' ? devPlayerView(el.dataset.id, 'training') : gsSheet(el.dataset.id),
   eoAlle: () => { UI.eoA = null; eoAlleSheet(); }, eoATog: el => { const S = UI.eoA, id = el.dataset.id; S.has(id) ? S.delete(id) : S.add(id); eoAlleSheet(); },
   eoAGo: async () => { const l = eoSicher().filter(x => UI.eoA.has(x.e.id)); l.forEach(({ e, v }) => Store.patch(e.id, 'exercise', { tphases: v.t, phases: v.p })); UI.eoA = null; await Sheet.close(); toast(`${cap(l.length, 'Übung', 'Übungen')} eingeordnet`); render(); },
 });
