@@ -20,7 +20,7 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 | Datei | Inhalt |
 |---|---|
 | `app.js` | die ganze App (über 4.000 Zeilen) |
-| `module/` | große Bereiche neben `app.js`: `live.js` (Live-Modus), `kadervorschlag.js`, `training.js` (Reiter Training, Coaching-Karten, Übungs-Import), `kalender.js` (Abo und .ics), `spieltag.js` (Spieltags-Aufgaben, Gegner-Karte, Startelf ↔ Tafel), `team.js` (Meeting-Protokoll), `werkzeuge.js` (Suche, Menü, Feiertage, Einrichtung), `spieler.js` (Spieler-Seite: SQL, Antworten, Absagen, Zugänge), `notizen.js` (Notiz-Eingang, Nachricht an die Sportliche Leitung, Fahrten), `auswertung.js` (Trainingsarchiv, Kurzreflexion, Saisonziele, Übungen zu Baustellen) |
+| `module/` | große Bereiche neben `app.js`: `live.js` (Live-Modus), `kadervorschlag.js`, `training.js` (Reiter Training, Coaching-Karten, Übungs-Import), `kalender.js` (Abo und .ics), `spieltag.js` (Spieltags-Aufgaben, Gegner-Karte, Startelf ↔ Tafel), `team.js` (Meeting-Protokoll), `werkzeuge.js` (Suche, Menü, Feiertage, Einrichtung), `spieler.js` (Spieler-Seite: SQL, Antworten, Absagen, Zugänge), `notizen.js` (Notiz-Eingang, Nachricht an die Sportliche Leitung, Fahrten), `auswertung.js` (Trainingsarchiv, Kurzreflexion, Saisonziele, Übungen zu Baustellen), `grundformen.js` (fertige Übungen mit Skizze), `plan.js` (Wochenplaner), `platz.js` (Platz-Modus), `schnell.js` (Schnelleingabe), `netz.js` (Jetzt dran, roter Faden, Spielergespräche, Seitenleiste) |
 | `spieler.html/.js/.css` | eigene kleine Seite für die Spieler mit eigenem Login; lädt nichts aus der Trainer-App |
 | `styles.css` | Gestaltung; spätere Abschnitte („Version 1.x“) überschreiben frühere |
 | `sw.js` | Offline-Zwischenspeicher |
@@ -30,7 +30,7 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 | `vh/licht/`, `vh/tex/`, `werkzeug/licht/` | Vorberechnetes Licht und Holz-/Terrazzo-Bilder. Ablauf nach jeder Änderung an Form oder Möbeln des Hauses: Seite lokal ausliefern, `holen.py` (Geometrie), `backen.py` (Blender, dauert), `mischen.py`. Eine geänderte Zone ohne neues Licht wird automatisch live beleuchtet (Meldung „Lichtkarte veraltet“) |
 | `vereinsheim-alt.html`, `vh/alt/` | Bisherige Ansicht (4.2) als Ausweichseite, nicht weiterentwickeln |
 | `vendor/` | fremde Bibliotheken, nicht ändern |
-| `tests/` | `smoke.py` (Klick-Test), `funktionen.py` (ganze Abläufe durchklicken, mit Bildern), `bump.py` (Versionsnummern), `run.mjs` (Datensicherheit, siehe `tests/README.md`) |
+| `tests/` | `smoke.py` (Klick-Test), `funktionen.py` (ganze Abläufe durchklicken, mit Bildern), `plan.py` (Wochenplaner, Platz-Modus, Schnelleingabe, Laptop-Ansicht), `bump.py` (Versionsnummern), `run.mjs` (Datensicherheit, siehe `tests/README.md`) |
 
 `app.js` nie ganz lesen. Abschnitte finden mit `grep -n '^// ─' app.js`, Seiten mit `grep -n '^function view' app.js`, dann nur den passenden Bereich öffnen.
 
@@ -38,7 +38,8 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 
 - **Daten:** `Store.all(kind)`, `Store.get(id)`, `Store.put(id, kind, data)`, `Store.remove(id)`. Alles liegt in einer Supabase-Tabelle `items` (id, kind, data) und lokal für offline. Bilder liegen im Storage-Bucket `uebungen`.
 - **Wichtige Arten (`kind`):** player, game, week, phase, ptask, exercise, athletic, topic, club, contact, slot, goal, devp/devc (Entwicklung), staff, material, reminder, note (Notiz-Eingang), mtask (Beschluss aus dem Meeting), setting.
-- **Felder am Spiel:** `live`/`tl`/`subs` (Live-Modus), `subplan` (Wechselplan), `out` (fällt aus), `xtra` (eigene Aufgaben). **Einstellungen:** `setting:gtasks`, `setting:menu`, `setting:kalender`, `setting:setup`.
+- **Gespräche:** `talk` (nur Trainerteam, nie auf der Spieler-Seite). **Wochentag:** `vorab` = vom Trainer eingetragene Absagen, ohne Grund.
+- **Felder am Spiel:** `fokus` (Trainiertes im Spiel gesehen?), `live`/`tl`/`subs` (Live-Modus), `subplan` (Wechselplan), `out` (fällt aus), `xtra` (eigene Aufgaben). **Einstellungen:** `setting:gtasks`, `setting:menu`, `setting:kalender`, `setting:setup`.
 - **Wochen:** Schlüssel `week:2026-W52`, Tage 1 (Mo) bis 7 (So). Datumsfunktionen in `D`.
 - **Seiten:** `VIEWS` ordnet die Adresse (`#/kader/feld`) einer `view…`-Funktion zu; sie gibt `{ title, html, back, fab }` zurück. `render()` zeichnet neu.
 - **Knöpfe:** `data-a="name"` ruft `A.name(el)` auf.

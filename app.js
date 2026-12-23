@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '4.16';
+const VERSION = '5.0';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -503,7 +503,7 @@ function render() {
   lastHash = location.hash;
   if (!location.hash.includes('periodisierung')) periodView._done = false;
   if (!location.hash.includes('kalender')) calView._done = false;
-  $('#tabs').innerHTML = TABS.map(t => `<button data-a="tab" data-k="${t.k}" class="${t.k === (TAB_OF[r.tab] || r.tab) ? 'on' : ''}">${icon(t.k)}<span>${t.l}</span></button>`).join('');
+  $('#tabs').innerHTML = TABS.map(t => `<button data-a="tab" data-k="${t.k}" class="${t.k === (TAB_OF[r.tab] || r.tab) ? 'on' : ''}">${icon(t.k)}<span>${t.l}</span></button>`).join('') + sideX();
   let out;
   try { out = (VIEWS[r.tab] || VIEWS.heute)(r.parts); }
   catch (e) { console.error(e); out = { title: 'Fehler', html: `<div class="card">Da ist etwas schiefgelaufen: ${esc(e.message)}</div>` }; }
@@ -875,7 +875,7 @@ const attLine = dd => { if (!dd.att) return ''; const st = (dd.best || []).filte
   return `${n} im Training${ab.length ? ' · gefehlt: ' + ab.map(playerName).join(', ') : ' · alle da'}${(dd.late || []).some(id => Store.items.has(id)) ? ' · zu spät: ' + dd.late.filter(id => Store.items.has(id)).map(playerName).join(', ') : ''}${+dd.guests ? ` · ${cap(+dd.guests, 'Gast', 'Gäste')}` : ''}${st.length ? ' · stark: ' + st.map(playerName).join(', ') : ''}`; };
 function attSheet(key, wd) {
   const date = D.add(D.fromKey(key), wd - 1), dd = ((weekData(key).days || {})[wd]) || {}, ps = players();
-  if (!UI.att || UI.att.k !== key + wd) UI.att = { k: key + wd, key, wd, step: dd.att ? ((dd.absent || []).length || (dd.late || []).length ? 'who' : 'all') : spAb(spTid(date)).length ? 'who' : '', absent: new Set(dd.att ? dd.absent || [] : spAb(spTid(date))), late: new Set(dd.late || []), guests: +dd.guests || 0, gn: dd.guestNames || '', rating: dd.rating || 0, best: [...(dd.best || [])], push: [...(dd.push || [])], mark: 'best' };
+  if (!UI.att || UI.att.k !== key + wd) UI.att = { k: key + wd, key, wd, step: dd.att ? ((dd.absent || []).length || (dd.late || []).length ? 'who' : 'all') : spAb(spTid(date)).length || (dd.vorab || []).length ? 'who' : '', absent: new Set(dd.att ? dd.absent || [] : [...spAb(spTid(date)), ...(dd.vorab || [])]), late: new Set(dd.late || []), guests: +dd.guests || 0, gn: dd.guestNames || '', rating: dd.rating || 0, best: [...(dd.best || [])], push: [...(dd.push || [])], mark: 'best' };
   const A = UI.att, n = ps.length - [...A.absent].filter(id => ps.some(p => p.id === id)).length + A.guests;
   let b = `<div class="att-top"><b>${WD[wd]}, ${D.short(date)}</b><span>${esc(relDay(date))}${trainTime(key, wd) ? ' · ' + esc(trainTime(key, wd)) + ' Uhr' : ''}</span></div>
     <div class="att-q">Waren alle ${ps.length} Spieler da?</div>
@@ -1077,7 +1077,7 @@ function todoSheet() {
 function viewHeute() {
   if (!phases().length && !Store.all('game').length) return { title: 'Kabine', html: emptyState() };
   const t = D.today();
-  let h = liveTile() + spSignale() + weekCal(t) + todoBig() + countdownTile(t);
+  let h = snFeld() + liveTile() + jetztKarte() + spSignale() + weekCal(t) + todoBig() + '\u0001' + countdownTile(t);
   const ag = agenda(t);
   if (ag) h += sec('Als Nächstes') + ag;
   h += saisonZiele();
@@ -1094,6 +1094,7 @@ function viewHeute() {
       <path d="M0,${P[0][1].toFixed(1)}L${ln.slice(1)}L${W},${P[P.length - 1][1].toFixed(1)}L${W},96L0,96Z" fill="url(#fxa)" stroke="none"/><path d="M0,${P[0][1].toFixed(1)}L${ln.slice(1)}L${W},${P[P.length - 1][1].toFixed(1)}" fill="none" stroke="url(#fxl)" stroke-width="3.5" stroke-linecap="round"/>
       ${P.map((p, i) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i === P.length - 1 ? 7 : 5}" fill="${OUT[outcome(last[i])].c}" style="stroke:var(--card)" stroke-width="2.5"/>`).join('')}</svg></div>`;
   }
+  { const [l, r] = h.split('\u0001'); h = `<div class="kab"><div>${l}</div><div>${r}</div></div>`; }   // am Laptop zwei Spalten
   return { title: 'Kabine', html: h };
 }
 
@@ -1490,7 +1491,7 @@ function goalTrend(games) {
 }
 // Vorschlag Wochenschwerpunkt aus dem letzten Spiel vor der Woche
 function weekSuggest(key) {
-  const mon = D.fromKey(key), rs = reflSuggest(mon); if (rs) return rs;
+  const mon = D.fromKey(key), rs = fokusSuggest(mon) || reflSuggest(mon); if (rs) return rs;
   const g = Store.all('game').filter(x => x.goals && x.date < mon && D.diff(x.date, mon) <= 10).sort(byDate).pop(); if (!g) return null;
   const a = g.goals.a || {}, best = Object.entries(a).filter(([k, v]) => v && GP[k]).sort((x, y) => y[1] - x[1])[0];
   if (best) return { ph: best[0], why: `${best[1]} ${best[1] === 1 ? 'Gegentor' : 'Gegentore'} ${GOAL_A.find(x => x[0] === best[0])[2]} gegen ${shortOpp(g.opponent)}` };
@@ -1707,7 +1708,7 @@ function viewGame(id) {
     h += sec('Lob für Spieler', inf('Kurz notieren, was ein Spieler gut gemacht hat. Steht danach im Spielerprofil unter „Einsatz“ und hilft beim nächsten Gespräch.')) + `<div class="card"><div class="att-chips">${ids.map(x => `<button class="attc pk ${lob[x] ? 'best' : ''}" data-a="lobEdit" data-id="${esc(id)}" data-p="${esc(x)}">${lob[x] ? '★ ' : ''}${esc(playerName(x))}</button>`).join('')}</div>${Object.keys(lob).filter(x => Store.items.has(x) && lob[x]).map(x => `<div class="small loz"><b>${esc(playerName(x))}:</b> ${esc(lob[x])}</div>`).join('')}</div>`; }
   h += carsCard({ ...g, id });
   { const nl = noteList('gid', id); if (nl) h += `<div class="card">${nl.replace('margin-top:14px', 'margin-top:0')}</div>`; }
-  h += sec('Reflexion') + `<div class="card refl">${reflRows(g, id)}<div style="height:12px"></div><div class="f"><label>Was lief gut?</label><textarea data-a="gameField" data-id="${esc(id)}" data-f="review" placeholder="z. B. mutiges Aufbauspiel, gutes Gegenpressing">${esc(g.review || '')}</textarea></div>
+  h += fadenSpiel({ ...g, id }) + sec('Reflexion') + `<div class="card refl">${reflRows(g, id)}<div style="height:12px"></div><div class="f"><label>Was lief gut?</label><textarea data-a="gameField" data-id="${esc(id)}" data-f="review" placeholder="z. B. mutiges Aufbauspiel, gutes Gegenpressing">${esc(g.review || '')}</textarea></div>
     <div class="f" style="margin:0"><label>Was nehmen wir mit ins Training?</label><textarea data-a="gameField" data-id="${esc(id)}" data-f="reviewTrain" placeholder="z. B. Restverteidigung bei eigenen Ecken">${esc(g.reviewTrain || '')}</textarea></div></div>`;
   const tile = (attrs, ic, t, s2) => `<button class="lnk" ${attrs}><span class="lnk-i">${icon(ic)}</span><b>${t}</b><small>${s2}</small></button>`;
   h += sec('Verknüpft') + `<div class="lnkgrid">${tile(`data-a="open" data-h="#/training/woche/${wkKey}"`, 'training', 'Training', `KW ${D.week(g.date).week}`)}
@@ -2318,10 +2319,13 @@ function viewTraining(parts) {
   // Lexikon & Athletik liegen jetzt unter dem Wappen – alte Links leiten weiter
   if (sub === 'athletik' || (sub === 'lexikon' && parts[1] === 'athletik')) { setTimeout(() => go('#/mehr/athletik'), 0); return { title: 'Training', html: '' }; }
   if (sub === 'lexikon' || sub === 'themen') { setTimeout(() => go('#/mehr/lexikon'), 0); return { title: 'Training', html: '' }; }
-  let h = `<div class="seg">${[['periodisierung', 'Periodisierung'], ['woche', 'Trainingswoche'], ['uebungen', 'Übungen']].map(([v, l]) => `<button class="${sub === v ? 'on' : ''}" data-a="open" data-h="#/training/${v}">${l}</button>`).join('')}</div>`;
+  if (sub === 'periodisierung') { setTimeout(() => go('#/saison/periodisierung'), 0); return { title: 'Training', html: '' }; } // seit 5.0 nur noch in der Saison
+  if (sub === 'plan') return planView(parts[1], parts[2]);
+  if (sub === 'platz') return platzView(parts[1], parts[2]);
+  if (sub === 'grundformen') return gfView();
+  let h = `<div class="seg">${[['woche', 'Trainingswoche'], ['uebungen', 'Übungen']].map(([v, l]) => `<button class="${sub === v ? 'on' : ''}" data-a="open" data-h="#/training/${v}">${l}</button>`).join('')}</div>`;
   let fab = null;
   if (sub === 'uebungen') { h += exerciseList(); fab = 'newExercise'; }
-  else if (sub === 'periodisierung') { h += periodView(); setTimeout(() => { const n = document.getElementById('pw-now'); if (n && !periodView._done) { periodView._done = true; n.scrollIntoView({ block: 'center' }); } }, 30); }
   else h += trainingWeek(parts[1] || D.week(D.today()).key);
   return { title: 'Training', html: h, fab };
 }
@@ -2375,6 +2379,7 @@ function trainingWeek(key) {
     <button class="phpick wk ${wp ? 'set' : ''}" style="--c:${wp ? wp.c : 'var(--mute)'}" data-a="phasePick" data-week="${key}">
       <small>Wochenschwerpunkt</small><span class="wk-main">${wp ? `<span class="phcode">${esc(wp.s)}</span> ${esc(wp.l)}` : 'noch offen – antippen'}</span></button>
     ${(() => { const sg = weekSuggest(key); return sg && !w.phase ? `<button class="wsug" data-a="weekPhaseSet" data-week="${key}" data-v="${sg.ph}">Vorschlag: <b>${esc(gpS(sg.ph))} ${esc(GP[sg.ph].l)}</b><small>${esc(sg.why)}</small></button>` : ''; })()}${weekGoals(w.phase)}</div>`;
+  h += fadenWoche(key) + plKarte(key);
   if (p) h += seasonHint();
   const tiles = [...days.map(d => ({ d, o: 0, html: trainTile(key, d, (w.days || {})[d] || {}, D.add(mon, d - 1)) })),
     ...weekEvents(key).map(e => ({ d: e.d, o: 1, html: termTile(key, e, D.add(mon, e.d - 1)) }))].sort((a, b) => a.d - b.d || a.o - b.o);
@@ -2396,7 +2401,7 @@ function dayPopup(key, d) {
       <div class="sub"><span class="grow">Trainingsschwerpunkt</span><button class="link" data-a="pickDay" data-what="topics" data-week="${key}" data-day="${d}">+ wählen</button></div>
       <div>${tops.map(t => `<button class="topicchip" data-a="topicOpen" data-id="${esc(t.id)}">${esc(t.title)}${topicCues(t).length ? '<i class="hc">3</i>' : ''}</button>`).join('')}${dd.fun ? `<span class="topicchip">Spaß</span>` : ''}${tops.length || dd.fun ? '' : '<span class="tiny mute">Mannschafts-, Gruppen-, Individualtaktik, Technik oder Spaß</span>'}</div>
       ${trainerRow(key, d, dd)}
-      <div class="sub"><span class="grow">Ablauf</span></div>${dayPlan(key, d, dd)}${materialRow(dd)}
+      <div class="sub"><span class="grow">Ablauf</span>${plKnopf(key, d, dd, date)}</div>${platzKnopf(key, d, dd, date)}${dayPlan(key, d, dd)}${materialRow(dd)}
       <div class="f" style="margin:10px 0 0"><textarea data-a="dayNote" data-week="${key}" data-day="${d}" placeholder="Notiz zum Training…" style="min-height:52px">${esc(dd.note || '')}</textarea></div>
       ${spConfBtn(key, d, dd, date, 'block')}
       ${date <= D.today() ? rateRow(key, d, dd) : ''}
@@ -2446,11 +2451,11 @@ function exerciseList() {
       : act.length ? `<div class="factive">${act.map(([k, , l]) => `<button class="chip on" data-a="exSetF" data-f="${k}" data-v="">${esc(l)} ×</button>`).join('')}</div>` : ''}
     <div class="tiny mute" style="margin:2px 4px 6px">${cap(ex.length, 'Übung', 'Übungen')}${f.sort === 'fit' ? ` · passend für ${f.n} Spieler zuerst` : ''}</div>`;
   if (!act.length && !f.q && !f.open) h += eoKarte();
-  h += `<div class="card list exlist">${ex.map(e => { const s = fit(e), im = (e.imgs || [])[0]; return `<div class="li" data-a="exOpen" data-id="${esc(e.id)}">${im ? Img.tag(im.t || im.p, 'exth') : ''}<div class="grow"><div class="t">${esc(exName(e))}</div>
+  h += `<div class="card list exlist">${ex.map(e => { const s = fit(e); return `<div class="li" data-a="exOpen" data-id="${esc(e.id)}">${exPicSmall(e)}<div class="grow"><div class="t">${esc(exName(e))}</div>
     <div class="exmeta">${[(e.tphases || []).map(k => tphOf(k).l).join(', '), (e.phases || []).map(k => FOCUS[k]?.s).filter(Boolean).join(' '), e.cat].filter(Boolean).map(esc).join(' · ')}</div>
     <div class="tiny mute">${esc([e.players || fitRange(e), e.intensity && 'Intensität ' + e.intensity, e.rating && '★'.repeat(e.rating)].filter(Boolean).join(' · ') || 'Spielerzahl nicht hinterlegt')}</div></div><span class="fitb fit${s}">${FITL[s]}</span></div>`; }).join('') || '<div class="empty">Keine Übungen gefunden.</div>'}</div>`;
   const used = Img.used();
-  h += `<button class="addbox" data-a="exImport">${icon('plus')}<span><b>Übungen aus PowerPoint übernehmen</b><small>Katalog (.pptx) wählen – Texte und Bilder landen direkt hier</small></span></button><button class="addbox" data-a="mdImport">${icon('plus')}<span><b>Übungen aus Notizen übernehmen</b><small>Obsidian-Vault, Markdown oder Text – mit Vorschau</small></span></button>`;
+  h += `<button class="addbox" data-a="open" data-h="#/training/grundformen">${icon('board')}<span><b>${GF.length} Grundformen ansehen</b><small>Fertige Übungen mit Skizze, Regeln und Coaching-Punkten</small></span></button><button class="addbox" data-a="exImport">${icon('plus')}<span><b>Übungen aus PowerPoint übernehmen</b><small>Katalog (.pptx) wählen – Texte und Bilder landen direkt hier</small></span></button><button class="addbox" data-a="mdImport">${icon('plus')}<span><b>Übungen aus Notizen übernehmen</b><small>Obsidian-Vault, Markdown oder Text – mit Vorschau</small></span></button>`;
   h += `<div class="tiny mute" style="margin:4px">Bilder: ${fmtBytes(used)} von ${fmtBytes(IMG_QUOTA)} Speicher belegt (${Math.max(0.1, Math.round(used / IMG_QUOTA * 1000) / 10).toString().replace('.', ',')} %).</div></div>`;
   return h;
 }
@@ -2463,11 +2468,12 @@ function exerciseDetail(id) {
   let fitg = ''; for (let n = 1; n <= 21; n++) { const s = (e.fit || {})[n] || 0; fitg += `<span class="fitb fit${s}" style="text-align:center">${n}</span>`; }
   const plannedIn = Store.all('week').filter(w => Object.values(w.days || {}).some(d => (d.exercises || []).includes(id))).length;
   const pics = (e.imgs || []).map((im, i) => `<button class="expic" data-a="exPic" data-id="${esc(id)}" data-i="${i}" style="aspect-ratio:${im.w || 4}/${im.h || 3}" aria-label="Bild groß anzeigen">${Img.tag(im.p, '', 'Übungsbild')}</button>`).join('');
-  Sheet.open(exName(e), `${pics ? `<div class="expics">${pics}</div>` : ''}<div class="kp3" style="margin:${pics ? 10 : 0}px 0 9px"><div><small>Spieler</small><b>${esc(e.players || fitRange(e).replace(' Spieler', '') || '–')}</b></div><div><small>Intensität</small><b>${esc(e.intensity || '–')}</b></div><div><small>Schwierigkeit</small><b>${esc(e.diff || '–')}</b></div></div><div class="badges" style="margin-top:0">${e.cat ? badge(e.cat, '#55468a') : ''}${(e.tphases || []).map(k => badge(tphOf(k).l, tphOf(k).c)).join('')}${(e.phases || []).filter(k => FOCUS[k]).map(k => badge(FOCUS[k].s + ' · ' + FOCUS[k].l, FOCUS[k].c)).join('')}${e.rating ? badge('★'.repeat(e.rating)) : ''}</div>
+  const gfS = !pics && e.gf && gfOf(e.gf) ? gfSvg(gfOf(e.gf)) + gfLeg : '';
+  Sheet.open(exName(e), `${pics ? `<div class="expics">${pics}</div>` : gfS}<div class="kp3" style="margin:${pics || gfS ? 10 : 0}px 0 9px"><div><small>Spieler</small><b>${esc(e.players || fitRange(e).replace(' Spieler', '') || '–')}</b></div><div><small>Intensität</small><b>${esc(e.intensity || '–')}</b></div><div><small>Schwierigkeit</small><b>${esc(e.diff || '–')}</b></div></div><div class="badges" style="margin-top:0">${e.cat ? badge(e.cat, '#55468a') : ''}${(e.tphases || []).map(k => badge(tphOf(k).l, tphOf(k).c)).join('')}${(e.phases || []).filter(k => FOCUS[k]).map(k => badge(FOCUS[k].s + ' · ' + FOCUS[k].l, FOCUS[k].c)).join('')}${e.rating ? badge('★'.repeat(e.rating)) : ''}</div>
     ${secs.length ? secs.map(([k, v]) => `<div class="exsec"><div class="sub">${esc(k)}</div>${k === 'Coaching' ? `<ol class="exnum">${exLines(v).map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : list(v)}</div>`).join('') : '<div class="mute small" style="margin-top:14px">Noch keine Beschreibung – über „Bearbeiten“ ergänzen.</div>'}
     <div class="sub" style="margin-top:14px">Feldspieler (grün = ideal, hell = möglich)${e.players ? ` · laut Vorlage ${esc(e.players)}` : ''}</div><div class="fitgrid">${fitg}</div>
     ${e.link ? `<p><a class="link" href="${esc(e.link)}" target="_blank" rel="noopener">${icon('link')} Video / Link öffnen</a></p>` : ''}
-    ${uebThemen(id)}<div class="tiny mute" style="margin-top:12px">${plannedIn ? `In ${cap(plannedIn, 'Trainingswoche', 'Trainingswochen')} eingeplant.` : 'Noch in keiner Trainingswoche eingeplant.'}${exTrainings(id) ? ' ' + exTrainings(id) : ''}${e.src ? ` · Quelle: ${esc(e.src)}` : ''}</div>`,
+    ${uebThemen(id)}${netzUebung(id)}<div class="tiny mute" style="margin-top:12px">${plannedIn ? `In ${cap(plannedIn, 'Trainingswoche', 'Trainingswochen')} eingeplant.` : 'Noch in keiner Trainingswoche eingeplant.'}${exTrainings(id) ? ' ' + exTrainings(id) : ''}${e.src ? ` · Quelle: ${esc(e.src)}` : ''}</div>`,
     `<button class="btn primary" data-a="editExercise" data-id="${esc(id)}">${icon('edit')} Bearbeiten</button>`);
 }
 // Bilder im Formular: vorhandene {p,t,w,h,b} oder neue {blob, prev, w, h}
@@ -3455,7 +3461,7 @@ function devPlayerView(pid, tab) {
   const dp = devP(pid), pk = periodKey(), sug = devSuggest(pid), bau = devBau(pid), f = bau.map(x => x.k), vs = devVs(pid);
   const tabs = `<div class="seg ptabs">${[['entw', 'Entwicklung'], ['training', 'Training'], ['einsatz', 'Einsatz']].map(([v, l]) => `<button class="${tab === v ? 'on' : ''}" data-a="pTab" data-id="${esc(pid)}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const top = `<div class="pcardx" style="--tc:${tierOf(p.tier).c}"><span class="no">${esc(p.number || '–')}</span><div class="grow"><div class="f">${esc(GROUPL[pgroup(p)] || '')}${p.stp ? ' · Stützpunkt' : ''}${playerFacts(p) ? ' · ' + esc(playerFacts(p)) : ''}</div>${stammChips(p)}</div>${vs ? `<div class="av"><b>${vs.a.toFixed(1).replace('.', ',')}</b><small>${vs.l}</small></div>` : ''}<button class="iconbtn" data-a="editPlayerFromDev" data-id="${esc(pid)}" aria-label="Spieler bearbeiten">${icon('edit')}</button></div>` + tabs;
-  if (tab === 'training') return Sheet.open(p.short || p.name, top + `<div class="dvp">${trainPlayer(pid)}${spProfil(pid)}${noteList('pid', pid)}</div>`);
+  if (tab === 'training') return Sheet.open(p.short || p.name, top + `<div class="dvp">${trainPlayer(pid)}${gsProfil(pid)}${spProfil(pid)}${noteList('pid', pid)}</div>`);
   if (tab === 'einsatz') return Sheet.open(p.short || p.name, top + `<div class="dvp">${einsatzPlayer(pid)}</div>`);
   let b = `<div class="dvp">`;
   if (!dp) b += `<div class="mute small" style="margin-bottom:10px">Noch keine Start-Einstufung für ${esc(p.short || p.name)}.</div>`;
@@ -3674,6 +3680,7 @@ function viewMehr(parts) {
   if (sub === 'notizen') return viewNotizen();
   if (sub === 'archiv') return viewArchiv();
   if (sub === 'neu') return viewNeu();
+  if (sub === 'gespraeche') return viewGespraeche();
   if (sub === 'lexikon') { UI.lexArea = LEXL[parts[1]] ? parts[1] : 'mt'; return { title: 'Lexikon', back: true, html: lexikonView(parts[1]), fab: 'newTopic' }; }
   if (sub === 'athletik') return { title: 'Athletik', back: true, html: athleticList(), fab: 'newAthletic' };
   if (sub === 'scouting') return viewScouting();
