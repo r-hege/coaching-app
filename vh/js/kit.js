@@ -30,7 +30,7 @@ export function patch(mat, fade, opt = {}) {
         varying vec3 vWp; varying float vUp; uniform vec3 uBmin, uBmax; uniform float uDim, uFade, uSnow; uniform sampler2D uRE; uniform float uRm, uAuf, uRi, uHe; uniform vec3 uRa, uRb, uRp; float rIn = 0., hIn = 0.; ${RAUMF}
         float imKasten(vec3 a, vec3 b, float r) { vec3 d = max(a - vWp, vWp - b); return 1. - smoothstep(r * .5, r, max(max(d.x, d.y), d.z)); }
         float hausK() { return 1. - max(rIn * uAuf * .8, hIn * (1. - rIn) * .6 * uRm); } float hemiK() { return 1. - max(rIn * max(uAuf * .8, uRm * (1. - uHe)), hIn * (1. - rIn) * .6 * uRm); }`)
-      .replace('#include <envmap_physical_pars_fragment>', ENVCH).replace('#include <lights_fragment_begin>', LICHTCH)
+      .replace('#include <envmap_physical_pars_fragment>', ENVCH).replace('#include <lights_fragment_begin>', LICHTCH).replace('#include <lights_fragment_maps>', KARTENCH).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n#ifdef USE_LIGHTMAP\n reflectedLight.directDiffuse = vec3(0.); reflectedLight.directSpecular *= .35;\n#endif`)
       .replace('void main() {', `void main() {
         if (uFade > .001) { float h_ = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453); if (h_ < uFade) discard; }
         rIn = imKasten(uRa, uRb, .3); hIn = imKasten(vec3(-9.4, -.3, -8.5), vec3(28.6, 10.8, 8.5), .2);`)
@@ -44,7 +44,17 @@ export function patch(mat, fade, opt = {}) {
   return mat;
 }
 
-// ---------- Texturen (alle im Code gezeichnet)
+// ---------- Lichtkarten (js/licht.js): fertig gerechnetes Licht ersetzt alles weiche Licht. Gespeichert als Wurzel, darum hier quadriert
+const KARTENCH = THREE.ShaderChunk.lights_fragment_maps.replace('irradiance += lightMapIrradiance;', 'irradiance = lightMapTexel.rgb * lightMapTexel.rgb * lightMapIntensity;').replace('iblIrradiance += getIBLIrradiance( geometryNormal );', `
+  #ifndef USE_LIGHTMAP
+    iblIrradiance += getIBLIrradiance( geometryNormal );
+  #endif
+  `);
+if (!KARTENCH.includes('lightMapTexel.rgb * lightMapTexel.rgb') || !KARTENCH.includes('ifndef USE_LIGHTMAP')) console.error('Lichtkarten: Shader-Stelle nicht gefunden');
+// ---------- Texturen aus Blender (vh/tex), erzeugt mit werkzeug/licht/textur.py
+const WARTE = []; export const TEXDA = () => Promise.all(WARTE);
+function bildTex(name, srgb = true) { const t = new THREE.Texture(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; WARTE.push(new Promise(ok => { const i = new Image(); i.onload = () => { t.image = i; t.needsUpdate = true; ok(); }; i.onerror = () => { console.error('Textur fehlt: ' + name); ok(); }; i.src = (window.VH_PFAD || '') + 'tex/' + name; })); return t; }
+// ---------- Texturen (im Code gezeichnet)
 const R = rng(77);
 function canvas(w, h, fn) { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); return c; }
 function tex(c, srgb = true) { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
@@ -55,9 +65,7 @@ const grain = (g, x, y, w, h, base, n = 26) => { // Holzmaserung entlang x
   g.restore(); };
 const noise = (g, w, h, n, a, dark = '0,0,0', light = '255,255,255', s = 2) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${R() < .5 ? dark : light},${R() * a})`; const q = .5 + R() * s; g.fillRect(R() * w, R() * h, q, q); } };
 const T = {
-  planks: tex(canvas(1024, 1024, (g, w, h) => { const n = 8, ph = h / n; for (let r = 0; r < n; r++) { let x = -R() * 500; while (x < w) { const len = 380 + R() * 360, l = 200 + R() * 40 | 0; grain(g, x, r * ph, len, ph, `rgb(${l},${l * .82 | 0},${l * .62 | 0})`, 22); g.fillStyle = 'rgba(40,20,5,.5)'; g.fillRect(x, r * ph, 1.6, ph); x += len; } g.fillStyle = 'rgba(40,20,5,.45)'; g.fillRect(0, r * ph, w, 1.6); } })),
-  wood: tex(canvas(512, 512, (g, w, h) => { for (let i = 0; i < 4; i++) grain(g, 0, i * 128, w, 128, ['#e9d3b4', '#e2caa8', '#ecd8bb', '#e5cdac'][i], 60); })),
-  terrazzo: tex(canvas(1024, 1024, (g, w, h) => { g.fillStyle = '#e9e4da'; g.fillRect(0, 0, w, h); const C = ['#c9bfae', '#a89c8a', '#f7f4ee', '#b7564c', '#8c8a86', '#d8c9a8']; for (let i = 0; i < 2600; i++) { g.fillStyle = C[R() * C.length | 0]; g.globalAlpha = .75; const x = R() * w, y = R() * h, s = 2 + R() * R() * 13, a = R() * 6; g.beginPath(); for (let k = 0; k < 5; k++) { const q = a + k * 1.257, d = s * (.6 + R() * .5); g.lineTo(x + Math.cos(q) * d, y + Math.sin(q) * d); } g.fill(); } g.globalAlpha = 1; })),
+  wood: bildTex('altholz.webp'), woodH: bildTex('altholz_h.webp', false), terrazzo: bildTex('terrazzo.webp'),
   plaster: tex(canvas(256, 256, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); noise(g, w, h, 5000, .035); })),
   concrete: tex(canvas(512, 512, (g, w, h) => { g.fillStyle = '#e8e8e8'; g.fillRect(0, 0, w, h); for (let i = 0; i < 60; i++) { const x = R() * w, y = R() * h, r = 40 + R() * 90, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${R() < .5 ? '0,0,0' : '255,255,255'},.06)`); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, w, h); } noise(g, w, h, 9000, .1); })),
   carpet: tex(canvas(256, 256, (g, w, h) => { g.fillStyle = '#ddd'; g.fillRect(0, 0, w, h); noise(g, w, h, 16000, .28); })),
@@ -73,7 +81,7 @@ const T = {
 // Material-Rezepte: [Farbe, Textur, Kacheln je Meter, roughness, metalness, extra]
 const MAT = {
   paint: ['#ffffff', 'plaster', 1, .9, 0], satin: ['#ffffff', null, 1, .45, 0], gloss: ['#ffffff', null, 1, .18, 0], metal: ['#ffffff', null, 1, .35, .85],
-  oakfloor: ['#e8c49a', 'planks', .62, .34, 0], wood: ['#ffffff', 'wood', .8, .48, 0], terrazzo: ['#ffffff', 'terrazzo', .42, .17, 0], concrete: ['#ffffff', 'concrete', .35, .85, 0],
+  oakfloor: [1.25, 'wood', .4, .42, 0], wood: ['#ffffff', 'wood', .4, .58, 0], terrazzo: ['#ffffff', 'terrazzo', .3333, .14, 0], concrete: ['#ffffff', 'concrete', .35, .85, 0],
   carpet: ['#ffffff', 'carpet', 1, 1, 0], fabric: ['#ffffff', 'fabric', 2.4, .95, 0], rubber: ['#ffffff', 'rubber', 1, .62, 0], brick: ['#ffffff', 'brick', .5, .92, 0, { snow: .0 }],
   grass: ['#ffffff', 'grass', .12, 1, 0, { snow: .92 }], turf: ['#ffffff', 'grass', .5, 1, 0], asphalt: ['#ffffff', 'asphalt', .3, .95, 0, { snow: .55 }], paving: ['#ffffff', 'paving', .4, .85, 0, { snow: .5 }],
   ziegel: ['#ffffff', 'ziegel', .26, .8, 0, { snow: .95 }], leaf: ['#ffffff', 'grass', .5, .95, 0, { snow: .75 }], roof: ['#ffffff', 'concrete', .3, .9, 0, { snow: .95 }], out: ['#ffffff', 'plaster', 1, .85, 0, { snow: .9 }],
@@ -83,14 +91,14 @@ export function makeMat(name, fade = FADE0) {
   if (name.startsWith('glow')) return patch(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true }), fade);
   if (name.startsWith('glass')) { const m = patch(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: name === 'glassD' ? .34 : name === 'glassT' ? .2 : .13, roughness: .04, metalness: .1, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: name === 'glassT' ? 2.6 : 1.5 }), fade); return m; }
   const [c, t, s, r, me, o] = MAT[name];
-  const m = new THREE.MeshStandardMaterial({ color: c, vertexColors: true, roughness: r, metalness: me }); if (t) { m.map = T[t]; const bu = { planks: 1.4, wood: .8, brick: 5, paving: 3, concrete: .8, fabric: 1.6, carpet: 1.6, asphalt: 1, rubber: 1, ziegel: 5 }[t]; if (bu) { m.bumpMap = T[t]; m.bumpScale = bu; } }
-  return patch(m, fade, o);
+  const m = new THREE.MeshStandardMaterial({ color: typeof c === 'number' ? 0xffffff : c, vertexColors: true, roughness: r, metalness: me }); if (typeof c === 'number') m.color.setScalar(c); if (t) { m.map = T[t]; const bu = { wood: 2.2, brick: 5, paving: 3, concrete: .8, fabric: 1.6, carpet: 1.6, asphalt: 1, rubber: 1, ziegel: 5 }[t]; if (bu) { m.bumpMap = T[t + 'H'] || T[t]; m.bumpScale = bu; } }
+  m.userData.opt = o || {}; return patch(m, fade, o);
 }
 const uvS = n => (MAT[n] && MAT[n][2]) || 1;
 
 // ---------- Bauteil: sammelt Geometrie je Material und backt sie zu wenigen Meshes
 export const HOTS = {};
-const _c = new THREE.Color(), _v = V(), _n = V(), _nm = new THREE.Matrix3();
+const HELL = new THREE.Color('#ffffff'), _c = new THREE.Color(), _v = V(), _n = V(), _nm = new THREE.Matrix3();
 const boxCache = new Map(), rnd = rng(4242);
 export class Part {
   constructor(scene, name) { this.name = name; this.g = new THREE.Group(); this.g.name = name; scene.add(this.g); this.b = new Map(); this.m = [new THREE.Matrix4()]; this.fade = { value: 0 }; this.mats = {}; this.hot = null; this.y = 0; }
@@ -98,7 +106,7 @@ export class Part {
   as(hot, fn) { const o = this.hot; this.hot = hot; fn(this); this.hot = o; return this; }
   geo(mat, geo, M, col = '#ffffff', o = {}) {
     const key = mat + '|' + (this.hot || ''); let B = this.b.get(key); if (!B) this.b.set(key, B = { p: [], n: [], u: [], c: [], mat, hot: this.hot });
-    const W = this.m[this.m.length - 1].clone().multiply(M), P = geo.attributes.position, N = geo.attributes.normal, I = geo.index; _nm.getNormalMatrix(W); _c.set(col);
+    const W = this.m[this.m.length - 1].clone().multiply(M), P = geo.attributes.position, N = geo.attributes.normal, I = geo.index; _nm.getNormalMatrix(W); _c.set(col); if (mat === 'wood' || mat === 'oakfloor') _c.lerp(HELL, .45);   // Altholz-Textur ist selbst dunkel, die Farbe tönt nur noch
     const s = (o.uv || 1) * uvS(mat), ou = o.fix ? 0 : rnd() * 4, ov = o.fix ? 0 : rnd() * 4, cnt = I ? I.count : P.count, la = o.long ?? 0;
     for (let i = 0; i < cnt; i++) { const k = I ? I.getX(i) : i; _v.fromBufferAttribute(P, k); _n.fromBufferAttribute(N, k); const ax = Math.abs(_n.x), ay = Math.abs(_n.y), az = Math.abs(_n.z);
       // Maserung läuft immer entlang der längsten Seite (la: 0=x, 1=y, 2=z)
@@ -106,10 +114,12 @@ export class Part {
       B.u.push(a * s + ou, b * s + ov); _v.applyMatrix4(W); _n.applyMatrix3(_nm).normalize(); B.p.push(_v.x, _v.y, _v.z); B.n.push(_n.x, _n.y, _n.z); B.c.push(_c.r, _c.g, _c.b); }
     return this;
   }
+  // Blatt: gefaltete Raute, Stiel bei 0, Spitze bei +z (l = Länge, b = Breite)
+  blatt(l, b, M, col) { const p = [[0, 0, 0], [b / 2, b * .16, l * .42], [0, -b * .06, l * .5], [-b / 2, b * .16, l * .42], [0, -l * .1, l]], f = [[0, 2, 1], [1, 2, 4], [2, 3, 4], [0, 3, 2]], P = [], N = [], a = V(), c = V(), d = V(); for (const s of [1, -1]) for (const t of f) { const q = s > 0 ? t : [t[0], t[2], t[1]]; a.set(...p[q[0]]); c.set(...p[q[1]]).sub(a); d.set(...p[q[2]]).sub(a); c.cross(d).normalize(); for (const k of q) { P.push(...p[k]); N.push(c.x, c.y, c.z); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return this.geo('leaf', g, M, col); }
   // Quader. r = Rundung der Kanten
   box(mat, w, h, d, x, y, z, col, o = {}) {
     const r = o.r ?? 0, key = `${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)},${r}`; let g = boxCache.get(key);
-    if (!g) { const rr = Math.min(r, w / 2.05, h / 2.05, d / 2.05); g = rr > .002 ? new RoundedBoxGeometry(w, h, d, 1, rr) : new THREE.BoxGeometry(w, h, d); if (boxCache.size < 900) boxCache.set(key, g); }
+    if (!g) { const rr = Math.min(r, w / 2.05, h / 2.05, d / 2.05); g = rr > .002 ? new RoundedBoxGeometry(w, h, d, rr > .035 ? 3 : 1, rr) : new THREE.BoxGeometry(w, h, d); if (boxCache.size < 900) boxCache.set(key, g); }
     const M = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')).setPosition(x, y + h / 2, z);
     return this.geo(mat, g, M, col, { long: w >= h && w >= d ? 0 : h >= d ? 1 : 2, ...o });
   }

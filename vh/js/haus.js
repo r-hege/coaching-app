@@ -3,6 +3,7 @@
 import { Part, V, THREE } from './kit.js';
 import { B, pitch } from './bilder.js';
 import { M, C } from './moebel.js';
+import { baueHuelle, platte } from './huelle.js';
 // F1 = Ende des Foyers, F2 = Beginn 2. OG, B = Rückwand. KA = Kabine (Quadrat in der Mitte), dahinter quer der Kraftraum
 export const H = { W: 8.4, B: 28.5, F1: 14.2, F2: 20.5, N: 5.5, c: 2.1, L: [0, 3.6, 7.2], LR: 10.8, TX: -3.5, TR: 5.85, TH: 14.6, CLR: 3.3, CUT: 2.5 };
 const { W, F1, F2, N, c, L, LR, TX, TR, TH, CLR, CUT } = H, BK = H.B;
@@ -45,12 +46,13 @@ export function baueHaus(scene) {
   G0.box('concrete', BK - F1, .3, 2 * W, (F1 + BK) / 2, -.3, 0, '#8b8680');
   G0.box('concrete', BK + .5, .5, 2 * W + .5, BK / 2, -.52, 0, '#57534e');
   const innen = ['paint', '#efe9de'], zieg = ['brick', '#ffffff'], putzD = ['paint', '#2b2d33'], KA = KAB, KR = KA.x1 + .1;   // KR = Wand zwischen Kabine und Kraftraum
-  wand(P['0L'], P.h0, 0, 0, -W, BK, -W, zieg, innen, [[1.2, 12.4, .7, 2.6, 'g'], [16.4, 21, 1.75, 2.4, 'g'], [23.5, 27.8, .9, 2.45, 'g']]);
-  wand(P['0R'], P.h0, 0, BK, W, 0, W, zieg, innen, [[.7, 5, .9, 2.45, 'g'], [7.5, 12.1, 1.75, 2.4, 'g'], [16.1, 27.3, .7, 2.6, 'g']]);
-  wand(G0, P.h0, 0, BK, -W, BK, W, zieg, innen, [[1.2, 6, .9, 2.45, 'g'], [W - 1.1, W + 1.1, 0, 2.6], [2 * W - 6, 2 * W - 1.2, .9, 2.45, 'g']]);
+  const aussen = ['satin', '#2a2b30'], V0 = 13.6; wand(P['0L'], P.h0, 0, V0, -W, BK, -W, aussen, innen, [[16.4 - V0, 21 - V0, 1.75, 2.4, 'g'], [23.5 - V0, 27.8 - V0, .9, 2.45, 'g']]); lamellen(P['0L'], 0, CUT, V0 + .3, -W, 22.4, -W, [0, -1]); lamellen(P.h0, CUT, CLR - CUT, V0 + .3, -W, 22.4, -W, [0, -1]);
+  wand(P['0R'], P.h0, 0, BK, W, V0, W, aussen, innen, [[.7, 5, .9, 2.45, 'g'], [7.5, 12.1, 1.75, 2.4, 'g']]); lamellen(P['0R'], 0, CUT, V0 + .3, W, 22.4, W, [0, 1]); lamellen(P.h0, CUT, CLR - CUT, V0 + .3, W, 22.4, W, [0, 1]);
+  wand(G0, P.h0, 0, BK, -W, BK, W, aussen, innen, [[1.2, 6, .9, 2.45, 'g'], [W - 1.1, W + 1.1, 0, 2.6], [2 * W - 6, 2 * W - 1.2, .9, 2.45, 'g']]);
   // Foyerwand: Material und Kabine links, Durchgang zu Kraftraum und Technik rechts
   wand(P['0F'], P.h0, 0, F1, W, F1, -W, ['wood', '#d8ab78'], innen, [[W - 5.55, W - 4.4, 0, 2.35], [W + 2.1, W + 3.4, 0, 2.35], [W + 4.75, W + 5.75, 0, 2.35]]);
-  for (const [z, w] of [[4.975, 1.15], [-2.75, 1.3], [-5.25, 1]]) { for (const s of [-1, 1]) P['0F'].box('metal', .3, 2.4, .06, F1, 0, z + s * (w / 2 + .03), C.brass); P['0F'].box('metal', .3, .06, w + .12, F1, 2.36, z, C.brass); }
+  { const tu = [[4.975, 1.15], [-2.75, 1.3], [-5.25, 1]]; for (let z = -8.2; z < 8.2; z += .105) if (!tu.some(([c, w]) => Math.abs(z - c) < w / 2 + .1) && Math.abs(z - 3.05) > 1.35) P['0F'].box('wood', .07, 3.2, .052, F1 - .16, 0, z, ['#c7ac92', '#b59a82', '#d3bba2'][Math.round(z * 9.52 + 90) % 3]); }
+  for (const [z, w] of [[4.975, 1.15], [-2.75, 1.3], [-5.25, 1]]) { for (const s of [-1, 1]) P['0F'].box('metal', .46, 2.4, .06, F1, 0, z + s * (w / 2 + .03), C.brass); P['0F'].box('metal', .46, .06, w + .12, F1, 2.36, z, C.brass); P['0F'].box('glowW', .03, .02, w, F1 - .24, 2.44, z, '#ffdcb0'); }
   wand(G0, P.h0, 0, F1, -KA.z - .05, KR, -KA.z - .05, innen, innen, [], .16); wand(G0, P.h0, 0, F1, KA.z + .05, KR, KA.z + .05, innen, innen, [], .16);   // Kabine links/rechts
   wand(P['0M'], P.h0, 0, KR, -W, KR, W, innen, innen, [[W + 2.6, W + 3.8, 0, 2.35], [W + 4.4, W + 5.55, 0, 2.35]], .18);                                  // vor dem Kraftraum
   wand(G0, P.h0, 0, F1, 5.75, KR, 5.75, putzD, innen, [[2.6, 3.7, 0, 2.35]], .14);                                                                        // Flur | Technik
@@ -60,13 +62,13 @@ export function baueHaus(scene) {
   for (const s of [-1, 1]) { P.vorn.at(TX - TR - 1.5, 0, s * 3, 0, b => M.hedge(b, 1.6, 0, 0, PI / 2, .55)); G0.at((F1 + BK) / 2, 0, s * (W + .7), 0, b => M.hedge(b, 13, 0, 0, 0, .7)); }
   glas(P.vorn, 0, 0, -W, 0, -OZ, 6.9, 1.3); glas(P.vorn, 0, 0, OZ, 0, W, 6.9, 1.3);
   // Säulen Mittelschiff
-  for (const s of [-1, 1]) for (const x of [.35]) { P.foyer.cyl('concrete', .16, .16, 3.3, x, 0, s * 5.5, '#efeae2'); P.dach.cyl('concrete', .16, .16, 7.4, x, 3.3, s * 5.5, '#efeae2'); }
+  if (0) for (const s of [-1, 1]) for (const x of [.35]) { P.foyer.cyl('concrete', .16, .16, 3.3, x, 0, s * 5.5, '#efeae2'); P.dach.cyl('concrete', .16, .16, 7.4, x, 3.3, s * 5.5, '#efeae2'); }
 
   // =============== Treppen (Holzstufen, Glasbrüstung, Lichtkante)
   function treppe(p, x0, x1, xl, z, w, y0, y1, n, pUp, hot, pTop) { const run = (x1 - x0) / n, rise = (y1 - y0) / n, YT = L[1] + CUT; p.hot = hot; if (pUp) pUp.hot = hot; if (pTop) pTop.hot = hot;
     for (let i = 0; i < n; i++) { const y = y0 + rise * (i + 1), q = pTop && y > YT ? pTop : pUp && y > CLR ? pUp : p; q.box('wood', run + .05, .07, w, x0 + run * (i + .5), y - .07, z, '#d9a873', { r: .012 }); q.box('paint', .025, rise - .06, w - .04, x0 + run * i + .05, y - rise, z, '#f4efe6'); q.box('glowW', .012, .014, w - .3, x0 + run * i + .012, y - .088, z, '#ffd9a0'); }
-    const k = (x1 - x0) / (y1 - y0), seg = (q, ya, yb) => { const xa = x0 + (ya - y0) * k, xb = x0 + (yb - y0) * k; for (const s of [-1, 1]) { const Z = z + s * (w / 2 + .03); q.bar('satin', V(xa + .1, ya - .08, Z), V(xb + .1, yb - .08, Z), .07, C.dark, { t2: .34 });
-      const L2 = Math.hypot(xb - xa, yb - ya), m = new THREE.Matrix4().makeRotationZ(Math.atan2(yb - ya, xb - xa)).setPosition((xa + xb) / 2, (ya + yb) / 2 + .62, Z); q.geo('glass', new THREE.BoxGeometry(L2, .82, .02), m, '#d9eef2'); q.bar('wood', V(xa, ya + 1.08, Z), V(xb, yb + 1.08, Z), .06, C.oak); } };
+    const k = (x1 - x0) / (y1 - y0), seg = (q, ya, yb) => { const xa = x0 + (ya - y0) * k, xb = x0 + (yb - y0) * k; for (const s of [-1, 1]) { const Z = z + s * (w / 2 + .03); q.bar('satin', V(xa + .1, ya - .1, Z), V(xb + .1, yb - .1, Z), .4, C.white, { t2: .05 });
+      const L2 = Math.hypot(xb - xa, yb - ya), m = new THREE.Matrix4().makeRotationZ(Math.atan2(yb - ya, xb - xa)).setPosition((xa + xb) / 2, (ya + yb) / 2 + .62, Z); q.geo('glass', new THREE.BoxGeometry(L2, .82, .02), m, '#d9eef2'); q.bar('metal', V(xa, ya + 1.08, Z), V(xb, yb + 1.08, Z), .045, C.brass, { round: true }); } };
     if (pUp) { seg(p, y0 + .1, CLR); seg(pUp, CLR, YT); seg(pTop, YT, y1); } else seg(p, y0 + .1, y1);
     const q = pTop || p; if (xl - x1 > .2) { q.box('wood', xl - x1 + .02, .08, w, (x1 + xl) / 2, y1 - .08, z, '#d9a873'); q.box('satin', xl - x1, .2, w, (x1 + xl) / 2, y1 - .28, z, C.dark); q.hot = null; for (const s of [-1, 1]) gelaender(q, y1, x1, z + s * (w / 2 + .02), xl, z + s * (w / 2 + .02)); } q.hot = p.hot = null; if (pUp) pUp.hot = null; }
   const TB = P.TB = {}; const klickBox = (p, id, x0, x1, z, w, y0, y1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(x1 - x0, y1 - y0), 1.7, w), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false })); m.position.set((x0 + x1) / 2, (y0 + y1) / 2 + .55, z); m.rotation.z = Math.atan2(y1 - y0, x1 - x0); m.userData.hot = id; p.g.add(m); TB[id] = m; };
@@ -81,13 +83,14 @@ export function baueHaus(scene) {
     f.torus('metal', 3.4, .025, TX, .003, 0, C.brass, { seg: 80 }); f.torus('metal', TR - .5, .025, TX, .003, 0, C.brass, { seg: 80 });
     // heller Läufer aus Messinglinien vom Turm zu den Treppen
     for (const z of [-6.95, 6.95]) { f.bar('metal', V(1.2, .004, Math.sign(z) * 3.6), V(5.2, .004, z), .035, C.brass, { t2: .035 }); f.bar('metal', V(5.2, .004, z), V(9, .004, z), .035, C.brass, { t2: .035 }); } f.bar('metal', V(TX + 3.4, .004, 0), V(8.1, .004, 0), .035, C.brass, { t2: .035 });
-    f.as('empfang', f => f.at(TX + .2, 0, 4.1, PI + .1, f => { f.box('wood', 2.8, 1.02, .5, 0, 0, 0, '#d8ab78', { r: .04 }); f.box('satin', 3, .05, .72, 0, 1.02, 0, C.white, { r: .02 }); f.box('glowW', 2.6, .03, .02, 0, .1, .26, '#ffd9a0'); f.panel(1.7, .34, B.schild('FC HENNEF 05', { c: C.brass }), 0, .62, .256, 0, { alpha: true }); }));
+    const sektor = (r0, r1, a0, a1, n = 26) => { const o = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; o.push([TX - Math.cos(a) * r1, Math.sin(a) * r1]); } for (let i = n; i >= 0; i--) { const a = a0 + (a1 - a0) * i / n; o.push([TX - Math.cos(a) * r0, Math.sin(a) * r0]); } return o; };
+    f.as('empfang', f => { platte(f, 'wood', sektor(4, 4.55, 1.3, 1.95), null, .02, 1.02, '#c7ac92', .02); platte(f, 'satin', sektor(3.9, 4.7, 1.28, 1.97), null, 1.04, .05, C.white, .02); f.slab('glowW', sektor(3.975, 3.99, 1.32, 1.93), null, .13, .025, '#ffd9a0'); f.at(TX + .2, 0, 4.1, PI + .1, f => f.panel(1.7, .34, B.schild('FC HENNEF 05', { c: C.brass }), 0, .62, .16, 0, { alpha: true })); });
     f.at(TX + .2, 0, 4.1, PI + .1, f => { M.laptop(f, -.5, 1.07, -.05, PI); M.cup(f, .3, 1.07, 0); f.box('gloss', .16, .2, .16, 1.05, 1.07, 0, C.white, { r: .04 }); for (let i = 0; i < 7; i++) f.ball('leaf', .06, 1.05 + Math.cos(i) * .08, 1.32 + (i % 3) * .06, Math.sin(i * 2) * .08, i % 2 ? '#e4485a' : '#7aa95c', { seg: 7 }); M.office(f, -.3, -.8, 0); });
-    f.as('vitrine', f => f.at(TX + .3, 0, -4.35, .1, f => { f.box('wood', 3, .5, .55, 0, 0, 0, C.walnut, { r: .02 }); f.box('glass', 3, 1.7, .55, 0, .5, 0, '#e6f3f5'); f.box('metal', 3.02, .04, .57, 0, 2.2, 0, C.brass); f.box('glowW', 2.8, .015, .06, 0, 2.18, 0, '#fff0d0'); for (const y of [1.02, 1.6]) f.box('glass', 2.9, .02, .45, 0, y, 0, '#e6f3f5');
+    f.as('vitrine', f => f.at(TX + .3, 0, -4.35, .1, f => { platte(f, 'wood', [[-1.5, -.28], [1.5, -.28], [1.5, .28], [-1.5, .28]], null, 0, .5, C.walnut, .02); f.box('glass', 3, 1.7, .55, 0, .5, 0, '#e6f3f5'); f.box('metal', 3.02, .04, .57, 0, 2.2, 0, C.brass); f.box('glowW', 2.8, .02, .1, 0, 2.175, 0, '#fff0d0'); for (const y of [1.02, 1.6]) f.box('glass', 2.9, .02, .45, 0, y, 0, '#e6f3f5');
       const pokal = (x, y, s, k) => { const g = k ? '#cfd3d8' : '#e0b25a'; f.cyl('satin', .08 * s, .09 * s, .08 * s, x, y, 0, C.dark, { seg: 14 }); f.cyl('metal', .02 * s, .035 * s, .12 * s, x, y + .08 * s, 0, g, { seg: 10 }); f.cyl('metal', .12 * s, .05 * s, .2 * s, x, y + .2 * s, 0, g, { seg: 18 }); for (const q of [-1, 1]) f.torus('metal', .06 * s, .012 * s, x + q * .13 * s, y + .3 * s, 0, g, { rx: 0, seg: 14 }); };
       [-1.2, -.6, 0, .6, 1.2].forEach((x, i) => pokal(x, .52, 1.05 + (i % 2) * .25, i % 2)); [-1, -.35, .35, 1].forEach((x, i) => pokal(x, 1.04, 1 + (i % 3) * .15, i === 2)); M.ball(f, -.9, 1.62, 0, .13); pokal(0, 1.62, 1.2, 0); M.ball(f, .9, 1.62, 0, .13); }));
     // Rundbänke im Turm
-    for (const a of [2.3, -2.3]) for (let i = -4; i <= 4; i++) { const q = a + i * .085, x = TX + Math.cos(q) * (TR - .75), z = Math.sin(q) * (TR - .75); f.box('fabric', .42, .13, .4, x, .34, z, C.red, { ry: -q + PI / 2, r: .04 }); f.box('wood', .4, .3, .36, x, .04, z, C.oak, { ry: -q + PI / 2 }); }
+    for (const s of [-1, 1]) { platte(f, 'fabric', sektor(4.72, 5.22, s > 0 ? .62 : -1.12, s > 0 ? 1.12 : -.62), null, .36, .15, C.red, .05); platte(f, 'wood', sektor(4.8, 5.15, s > 0 ? .65 : -1.09, s > 0 ? 1.09 : -.65), null, .02, .34, C.walnut, .01); }
     M.plant(f, .75, -5.6, 1.35, 0); M.plant(f, .75, 5.6, 1.35, 0); M.plant(f, 13.6, 2.05, 1.25, 1); M.plant(f, 13.6, -4.35, 1.1, 0);
     // Anzeigetafel links, Schwarzes Brett rechts: schräg zum Eingang gedreht, vor den Fenstern, damit alle drei Treppen frei bleiben
     f.as('anzeige', f => f.at(5.4, 0, -6.85, -PI / 2 + .56, f => { for (const s of [-1, 1]) f.box('metal', .07, 1, .07, s * .95, 0, -.05, C.dark); f.box('metal', 2.4, .03, .55, 0, 0, -.05, C.dark); M.screen(f, 2.5, 1.54, B.anzeige, 0, 1.75, 0, 0, { px: 400 }); }));
@@ -165,11 +168,9 @@ export function baueHaus(scene) {
   // =============== Rohbau 1. OG (Boden = Decke EG)
   G1.slab('oakfloor', [[F1, -W], [BK, -W], [BK, W], [F1, W], [F1, c], [F2, c], [F2, -c], [F1, -c]], null, L[1], .06, '#ffffff');
   G1.slab('paint', [[F1, -W - .14], [BK + .14, -W - .14], [BK + .14, W + .14], [F1, W + .14], [F1, c], [F2, c], [F2, -c], [F1, -c]], null, L[1] - .06, .24, '#f7f2ea', { fix: false });
-  for (const s of [-1, 1]) G1.box('paint', F1, .3, .3, F1 / 2, L[1] - .3, s * (W + .0), '#f7f2ea'); // Gesimsband
   const L1 = L[1], holz = ['wood', '#c08a58'], dunkel = ['paint', '#41454f'];
   glas(P['1F'], L1, F1 + .06, -W, F1 + .06, -c, CLR, 1.26, [[.7, 1.9]]); glas(P['1F'], L1, F1 + .06, c, F1 + .06, W, CLR, 1.26, [[4.4, 5.6]]);
-  glas(P['1L'], L1, F1, -W, BK, -W, CLR, 1.6); glas(G1, L1, 0, -W, F1, -W, CLR, 1.6); // ganze linke Seite Glas: Blick aufs Trainingsgelände
-  glas(G1, L1, 0, W, F1, W, CLR, 1.6);
+  glas(P['1L'], L1, F1, -W, BK, -W, CLR, 1.6); // ganze linke Seite Glas: Blick aufs Trainingsgelände
   wand(P['1R'], P.h1, L1, BK, W, F1, W, holz, dunkel, []); lamellen(P['1R'], L1, CUT, F1 + .2, W, BK, W, [0, 1]); lamellen(P.h1, L1 + CUT, CLR - CUT, F1 + .2, W, BK, W, [0, 1]);
   wand(G1, P.h1, L1, BK, -W, BK, W, holz, ['wood', '#d8ab78'], []); lamellen(G1, L1, CUT, BK, -W, BK, W, [1, 0]); lamellen(P.h1, L1 + CUT, CLR - CUT, BK, -W, BK, W, [1, 0]);
   wand(G1, P.h1, L1, F1 + .1, -c, F2, -c, innen, innen, [], .2); wand(G1, P.h1, L1, F1 + .1, c, BK, c, innen, dunkel, [], .2);
@@ -233,8 +234,6 @@ export function baueHaus(scene) {
   const L2 = L[2];
   G2.box('oakfloor', BK - F2, .06, 2 * N, (F2 + BK) / 2, L2 - .06, 0, '#d6bfa6', { fix: true, uv: 1 }); G2.box('paint', BK - F2, .24, 2 * N, (F2 + BK) / 2, L2 - .3, 0, '#f7f2ea');
   for (const s of [-1, 1]) { G2.box('wood', BK - F2 + .14, .05, W - N + .14, (F2 + BK) / 2 + .07, L2 - .05, s * (N + W + .14) / 2, '#b98a5f', { uv: 1 }); for (let i = 0; i < 15; i++) G2.box('paint', BK - F2, .004, .012, (F2 + BK) / 2, L2 - .001, s * (N + .2 + i * .19), '#7a5636'); G2.box('paint', BK - F2 + .14, .25, W - N + .14, (F2 + BK) / 2 + .07, L2 - .3, s * (N + W + .14) / 2, '#f7f2ea');
-    // Gründach über den Seitenschiffen
-    G2.box('paint', F2, .3, W - N + .14, F2 / 2, L2 - .3, s * (N + W + .14) / 2, '#f7f2ea'); G2.box('leaf', F2 - .3, .1, W - N - .2, F2 / 2, L2, s * (N + W) / 2, '#8aa85e'); for (let i = 0; i < 80; i++) G2.ball('leaf', .1 + (i * 7 % 5) * .035, 1 + (i * 1.93 * 1.7) % (F2 - 1.6), L2 + .12, s * (N + .3 + (i * .77) % 2.2), ['#9bb86a', '#7d9c50', '#c4a24e', '#b5667a'][i % 4], { seg: 7, sy: .6 }); G2.box('paint', F2, .16, .12, F2 / 2, L2, s * (W + .06), '#f7f2ea');
     gelaender(G2, L2, F2, s * W, BK, s * W); gelaender(G2, L2, BK + .05, s * N, BK + .05, s * W); gelaender(G2, L2, F2, s * N, F2, s * W);
     // Terrassen-Lounge
     G2.at(24.6, L2, s * 7, s > 0 ? PI : 0, t => { M.sofa(t, 2, -.6, -.75, 0, '#c9bfae', [C.red, C.white]); t.box('wood', .9, .32, .5, -.6, 0, .25, C.oak, { r: .02 }); M.cup(t, -.5, .32, .25); M.armchair(t, 1.1, -.2, -1.1, '#c9bfae'); }); M.hedge(G2.at ? { box: (...a) => G2.at(0, L2, 0, 0, g => g.box(...a)), ball: (...a) => G2.at(0, L2, 0, 0, g => g.ball(...a)), at: (x, y, z, r, f) => G2.at(x, L2 + y, z, r, f) } : G2, 2.4, 22.6, s * 8, 0); G2.at(27.7, L2, s * 7.7, 0, g => M.plant(g, 0, 0, 1.25, 1, C.dark));
@@ -251,7 +250,7 @@ export function baueHaus(scene) {
   // =============== Büro
   { const b = P.buero; b.at(0, L2, 0, 0, b => { b = versetzt(b, x => x > 19.4 ? x : x >= 16.4 ? x + 9.5 : x + 8.9);
     b.as('kaderwand', b => b.at(17.3, 0, N - .13, PI, b => { M.frame(b, 2.9, 1.65, B.tiers, 0, 1.5, .04, 0, C.walnut, { px: 420 }); b.box('glowW', 2.8, .015, .04, 0, 2.42, .1, '#ffe2b8'); }));
-    b.as('periode', b => b.at(13.65, 0, N - .13, PI, b => { M.screen(b, 1.9, 1.08, B.periode, 0, 1.6, .05, 0, { px: 460 }); })); b.at(13.65, 0, N - .4, PI, b => { b.box('wood', 2.3, .5, .42, 0, .12, 0, C.walnut, { r: .015 }); M.plant({ box: (...a) => b.at(0, .62, 0, 0, q => q.box(...a)), at: (x, y, z, r, f) => b.at(x, .62 + y, z, r, f) }, .9, 0, .45, 0); b.box('satin', .5, .06, .2, -.6, .62, 0, C.dark); });
+    b.as('periode', b => b.at(13.65, 0, N - .13, PI, b => { M.screen(b, 1.9, 1.08, B.periode, 0, 1.6, .05, 0, { px: 460 }); })); b.at(13.65, 0, N - .4, PI, b => { b.box('wood', 2.3, .5, .42, 0, .12, 0, C.walnut, { r: .015 }); b.at(0, .62, 0, 0, b => M.plant(b, .9, 0, .45, 0)); b.box('satin', .5, .06, .2, -.6, .62, 0, C.dark); });
     b.as('saisonplan', b => b.at(BK - .13, 0, 4, -PI / 2, b => M.frame(b, 2.3, 1.2, B.saison, 0, 1.55, .04, 0, '#dfe2e5', { px: 480, rough: .3 })));
     b.as('team', b => b.at(BK - .13, 0, -4.3, -PI / 2, b => M.frame(b, 1.7, 1.15, B.trainer, 0, 1.55, .04, 0, C.walnut, { px: 420 })));
     // Schreibtisch mit Blick zur Tür
@@ -269,27 +268,17 @@ export function baueHaus(scene) {
     M.plant(b, 18.4, -2.6, 1.5, 0); M.plant(b, 12.55, 2.3, 1.2, 1); M.plant(b, 18.5, 2.35, .95, 0, C.dark); M.plant(b, 12.6, -2.3, 1.1, 0, C.red); M.floorlamp(b, 14.9, -4.9);
   }); licht(P.h2, L2 + 3.3, 24.5, 3, 5.6, .12); licht(P.h2, L2 + 3.3, 24.5, -3.6, 5.6, .12); }
 
-  // =============== Dach + obere Wände Mittelschiff
-  { const d = P.dach; for (const s of [-1, 1]) { glas(d, L2, 0, s * N, F2, s * N, CLR + .2, 1.5); d.box('paint', F2, .3, .3, F2 / 2, L2 - .3, s * N, '#f7f2ea'); }
-    glas(d, L2, .02, -N, .02, -OZ, CLR + .2, 1.4); glas(d, L2, .02, OZ, .02, N, CLR + .2, 1.4);
-    d.box('paint', BK - F2 + .5, LR + .3 - (L2 + CLR - .015), 2 * N + .5, (F2 + BK) / 2 + .1, L2 + CLR - .015, 0, '#f7f2ea'); d.box('roof', BK - F2 + .1, .05, 2 * N + .1, (F2 + BK) / 2 + .1, LR + .3, 0, '#c9c4bb');
-    for (const s of [-1, 1]) d.box('paint', F2, .4, .5, F2 / 2, LR - .1, s * N, '#f7f2ea'); d.box('glass', F2, .04, 2 * N - .4, F2 / 2, LR + .16, 0, '#cfe6ee'); for (let i = 0; i <= 13; i++) d.box('wood', .14, .4, 2 * N - .3, .1 + i * (F2 - .2) / 13, LR - .22, 0, '#c99762'); d.box('metal', F2, .06, .08, F2 / 2, LR + .18, 0, C.dark);
-    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) d.at(F2 + 1.3 + i * 1.7, LR + .35, s * 2.7, 0, d => { d.box('gloss', 1.3, .05, 3.6, 0, .28, 0, '#16233f', { rz: .22 }); for (let k = 0; k < 4; k++) d.box('metal', 1.3, .052, .02, 0, .283, -1.2 + k * .8, '#7f8ba0', { rz: .22 }); });
+  // =============== Dach: Hülle, Glas und Balken stehen in huelle.js
+  { const d = P.dach; d.box('paint', BK - F2 + .3, LR - (L2 + CLR - .015), 2 * N + .3, (F2 + BK) / 2 + .1, L2 + CLR - .015, 0, '#f7f2ea');
     // Schriftzug hinten zum Stadion und an der Seite
     for (const [x, z, ry] of [[BK + .42, 0, PI / 2]]) d.panel(8, 1, B.schild('FC HENNEF 05', { c: '#ffffff', k: .8 }), x, LR + 1, z, ry, { alpha: true, glow: 1.2 }); for (let i = 0; i < 5; i++) d.box('metal', .04, .9, .04, BK + .3, LR + .3, -3.4 + i * 1.7, C.dark); }
   P['1R'].at(0, L1, W + .24, 0, p => p.panel(6.4, .95, B.schild('FC HENNEF 05', { c: '#ffffff' }), 21.4, 1.7, 0, 0, { alpha: true, glow: 1.1 }));
+  P['1L'].at(0, L1, -W - .1, 0, p => p.panel(6.4, .95, B.schild('FC HENNEF 05', { c: '#ffffff' }), 21.4, 1.7, 0, PI, { alpha: true, glow: 1.1 }));
 
-  // =============== Glasturm
-  { const t = P.turm, n = 24; const seg = (a0, a1, y0, h) => { const g = new THREE.CylinderGeometry(TR, TR, h, 48, 1, true, a0, a1 - a0); t.geo('glassT', g, new THREE.Matrix4().makeTranslation(TX, y0 + h / 2, 0), '#bfe0ea'); };
-    // Winkel hier: 0 = +z, π/2 = +x. Öffnung zum Haus bis zur Traufe, darüber rundum
-    const o = Math.acos(-TX / TR); seg(PI / 2 + o, 2.5 * PI - o, 2.9, LR - 2.9); seg(PI / 2 + o, 1.5 * PI - .245, 0, 2.9); seg(1.5 * PI + .245, 2.5 * PI - o, 0, 2.9); seg(0, 2 * PI, LR + .3, TH - LR - .3);
-    for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, x = TX + Math.cos(a) * TR, z = Math.sin(a) * TR, vorne = x < -.05; const y0 = vorne ? (Math.abs(a - PI) < .2 ? 2.9 : 0) : LR + .2; t.box('metal', .06, TH - y0, .14, x, y0, z, C.brass, { ry: -a }); }
-    for (const y of [L[1] - .15, L[2] - .15]) t.torus('metal', TR, .055, TX, y, 0, C.brass, { seg: 60, rx: PI / 2, arc: 2 * PI - 2 * o, rz: o }); for (const y of [LR + .2, TH]) t.torus('metal', TR, .07, TX, y, 0, C.brass, { seg: 72 }); 
-    const ring = new THREE.Shape(); ring.absarc(0, 0, TR + .35, 0, 2 * PI); const loch = new THREE.Path(); loch.absarc(0, 0, 3.1, 0, 2 * PI); ring.holes.push(loch); const rg = new THREE.ExtrudeGeometry(ring, { depth: .32, bevelEnabled: false, curveSegments: 60 }); rg.rotateX(-PI / 2); t.geo('roof', rg, new THREE.Matrix4().makeTranslation(TX, TH, 0), '#f7f2ea'); t.cyl('glass', 3.1, 3.1, .05, TX, TH + .15, 0, '#cfe6ee', { seg: 48 }); for (let i = 0; i < 4; i++) t.box('metal', 6.2, .1, .08, TX, TH + .14, 0, C.brass, { ry: i * PI / 4 });
-    t.torus('glowR', TR + .36, .035, TX, TH + .1, 0, '#ff2a3c', { seg: 90 });
-    // Portal + Vordach: alles folgt der Rundung des Turms
+  // =============== Glasturm: Portal und Rundungen, der Rest in huelle.js
+  {
     const bogen = (p, mat, r0, r1, a0, a1, y, h, col, q = 24) => { const sh = new THREE.Shape(); sh.absarc(0, 0, r1, PI + a0, PI + a1, false); sh.absarc(0, 0, r0, PI + a1, PI + a0, true); const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: q }); g.rotateX(-PI / 2); p.geo(mat, g, new THREE.Matrix4().makeTranslation(TX, y, 0), col, { fix: true }); };
-    const TA = .235; for (const s of [-1, 1]) t.box('metal', .36, 3, .16, TX - Math.cos(TA) * TR, 0, s * Math.sin(TA) * TR, C.red, { ry: s * TA }); bogen(t, 'metal', TR - .17, TR + .17, -TA, TA, 2.86, .17, C.red); bogen(t, 'satin', TR - .05, TR + 1.75, -.34, .34, 3.05, .1, C.dark, 32); bogen(t, 'glowW', TR + 1.6, TR + 1.66, -.31, .31, 3.03, .02, '#ffe2b8', 32); for (const s of [-1, 1]) t.bar('metal', V(TX - Math.cos(.3) * (TR + 1.6), 3.15, s * Math.sin(.3) * (TR + 1.6)), V(TX - Math.cos(.24) * TR, 4.3, s * Math.sin(.24) * TR), .04, C.brass, { round: true }); t.box('metal', .2, 1.4, .2, TX, TH + .2, 0, C.brass);
+    baueHuelle(P, H, bogen);
     P._bogen = bogen; }
   // Schiebetüren: gebogen wie der Turm, laufen beim Öffnen auf der Rundung zur Seite (Drehung um die Turmachse)
   mk('tuerA'); mk('tuerB'); for (const [n, s] of [['tuerA', -1], ['tuerB', 1]]) { const p = P[n], a0 = s < 0 ? -.226 : .004, a1 = s < 0 ? -.004 : .226, bg = P._bogen, TD = TR - .09; 

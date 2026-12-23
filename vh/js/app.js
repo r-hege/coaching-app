@@ -1,5 +1,6 @@
 // Ablauf: Rendern, Licht, Kamera, Bedienung.
-import { THREE, V, FOCUS, RL, HOTS, Part, patch } from './kit.js';
+import { THREE, V, FOCUS, RL, HOTS, Part, patch, TEXDA } from './kit.js';
+import { lichtKarten } from './licht.js';
 import { baueHaus, H } from './haus.js';
 import { baueGelaende, SITE, fw, st2w, w2st } from './gelaende.js';
 import { RAUM, ETAGE, DING, TREPPE, TAB } from './daten.js';
@@ -31,13 +32,13 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled =
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, .2, 3200);
 Part.prototype.crestImg = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = PFAD + 'wappen.png'; });
 try { await Promise.race([Promise.all(['900 40px Archivo', '700 40px Archivo', '500 40px Archivo'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 2500))]); } catch (_) { }
-await balken(25);
+await TEXDA(); await balken(25);
 const P = baueHaus(scene), TB = P.TB; delete P.TB; await balken(55);
 const { g: GEL, st: STA, anim } = baueGelaende(scene); P.gelaende = GEL; P.stadion = STA; await balken(75);
 for (const k in P) P[k].bake(); await balken(88);
 const DEZ = new Date().getMonth() === 11; P.baum.immerWeg = !DEZ;
 // Wappen auf dem Turm: zwei Seiten, damit es von hinten nicht spiegelverkehrt ist
-const crest = new THREE.Group(); { const t = new THREE.Texture(Part.prototype.crestImg); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; for (const s of [0, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 3.45), patch(new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: .4, roughness: .4, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .1 }), P.turm.fade)); m.position.z = s ? -.05 : .05; m.rotation.y = s * Math.PI; m.castShadow = true; crest.add(m); } crest.position.set(H.TX, H.TH + 3.25, 0); P.turm.g.add(crest); }
+const crest = new THREE.Group(); { const t = new THREE.Texture(Part.prototype.crestImg); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; for (const s of [0, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 3.45), patch(new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: .4, roughness: .4, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .1 }), P.turm.fade)); m.position.z = s ? -.05 : .05; m.rotation.y = s * Math.PI; m.castShadow = true; crest.add(m); } crest.position.set(H.TX - 4.7, H.TH + 2.75, 0); P.turm.g.add(crest); }
 // Glüh-Materialien getrennt steuerbar: W innen warm, F Flutlicht/Laternen/Fenster, R rote Linien, G grün
 const GLUEH = { glowW: [], glowF: [], glowR: [], glowG: [] }; for (const k in P) for (const n in P[k].mats) if (GLUEH[n]) GLUEH[n].push(P[k].mats[n]);
 const geblendet = []; scene.traverse(o => { if (o.isMesh && (o.material.transparent || o.userData.blatt || o.userData.weit || o.userData.glueh || (o.userData.mat || '').startsWith('glow'))) geblendet.push(o); });
@@ -68,21 +69,21 @@ const himmelM = () => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrit
     void main() { vec3 r = normalize(d); float y = max(r.y, 0.); vec3 c = mix(rand, mitte, smoothstep(0., .22, y)); c = mix(c, oben, smoothstep(.12, .75, y)); float s = max(dot(r, sonne), 0.); c += glut * (pow(s, 6.) * .35 + pow(s, 60.) * .6 + pow(s, 1800.) * 7.);
       if (r.y > .015) { vec2 q = r.xz / (r.y + .12); float w = smoothstep(.62 - menge * .3, 1.02 - menge * .2, fbm(q * 1.15 + vec2(t * .006, t * .002)) * 1.25); w *= smoothstep(.015, .2, r.y); c = mix(c, wolke * (.86 + .14 * fbm(q * 3.)) + glut * pow(s, 8.) * .5, w * .85); } gl_FragColor = vec4(c, 1.); }` });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 40, 24), himmelM()); sky.frustumCulled = false; sky.renderOrder = -5; scene.add(sky);
-const HIM = { tag: ['#2468bd', '#6aa9e4', '#bcd9ec', '#fff0d0', '#ffffff', 1.55, .46], abend: ['#51619c', '#e39a86', '#ffc98c', '#ff9a44', '#ffc2a8', 1.3, .6], nacht: ['#050a1c', '#0b1734', '#22345c', '#8fa8e0', '#1a2747', .8, .4] };
+const HIM = { tag: ['#2468bd', '#6aa9e4', '#bcd9ec', '#fff0d0', '#ffffff', 1.55, .46], abend: ['#3a5796', '#8f86b4', '#eaa98c', '#ff9a66', '#e9b0a6', 1.05, .62], nacht: ['#050a1c', '#0b1734', '#22345c', '#8fa8e0', '#1a2747', .8, .4] };
 function himmelSetzen(m, k, dir) { const a = HIM[k], u = m.uniforms; ['oben', 'mitte', 'rand', 'glut', 'wolke'].forEach((n, i) => u[n].value.set(a[i]).multiplyScalar(a[5])); if (k === 'nacht') u.glut.value.multiplyScalar(.25); u.menge.value = a[6]; u.sonne.value.copy(dir); }
 const TOD = {
   tag:   { el: 47, az: -34, turb: 2.6, ray: 1.1, exp: .62, sun: 4.1, sc: '#fff1dc', hemi: 1, in: 0, fl: 0, gW: 1, gF: .12, gR: 1, fog: '#bdd4e4', f0: 300, f1: 2100, env: .5, gH: '#dbe8f5', gB: '#d8cbb6' },
-  abend: { el: 13, az: -96, turb: 7, ray: 3.2, exp: .86, sun: 5, sc: '#ffbd86', hemi: 1, in: 3.6, fl: 0, gW: 1.35, gF: 1.3, gR: 1.6, fog: '#f2c39c', f0: 200, f1: 1300, env: .3, gH: '#c9d0ec', gB: '#b89c88' },
+  abend: { el: 7, az: -112, turb: 7, ray: 3.2, exp: 1, sun: .9, sc: '#ffac86', hemi: 1.05, in: 3.6, fl: 90, gW: 2.3, gF: 2.3, gR: 1.8, fog: '#a78fae', f0: 160, f1: 1250, env: .55, gH: '#8c9cd6', gB: '#5e5862' },   // blaue Stunde, wie im Entwurf
   nacht: { el: 40, az: -28, turb: 1, ray: .2, exp: 1.12, sun: 1.25, sc: '#a9c0ff', hemi: 1.15, in: 6.5, fl: 420, gW: 1.7, gF: 2.6, gR: 2.2, fog: '#1b2a4a', f0: 120, f1: 1000, env: .4, gH: '#6f8fd0', gB: '#23283a' },
 };
-var RAUML = null; const pmrem = new THREE.PMREMGenerator(renderer), ENV = {}; let todK = null, T0 = null, T1 = null, Tk = 1; const NUM = ['el', 'az', 'exp', 'sun', 'hemi', 'in', 'fl', 'gW', 'gF', 'gR', 'f0', 'f1', 'env'], FARB = ['sc', 'fog', 'gH', 'gB']; let L = null;
+var RAUML = null, KARTEN = null; const pmrem = new THREE.PMREMGenerator(renderer), ENV = {}; let todK = null, T0 = null, T1 = null, Tk = 1; const NUM = ['el', 'az', 'exp', 'sun', 'hemi', 'in', 'fl', 'gW', 'gF', 'gR', 'f0', 'f1', 'env'], FARB = ['sc', 'fog', 'gH', 'gB']; let L = null;
 scene.fog = new THREE.Fog(0xffffff, 200, 1500);
 const sterne = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xdfe8ff, size: 2.2, sizeAttenuation: false, fog: false, transparent: true, opacity: .85 })); { const p = []; for (let i = 0; i < 900; i++) { const a = i * 2.39996, y = .06 + (i / 900) * .92, r = Math.sqrt(1 - y * y); p.push(Math.cos(a) * r * 2400, y * 2400, Math.sin(a) * r * 2400); } sterne.geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); scene.add(sterne); }
 function setTod(k, sofort) {
   if (k === todK) return; todK = k; const p = TOD[k]; document.querySelectorAll('#tod button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === k));
   const dir = V().setFromSphericalCoords(1, (90 - p.el) * D2R, p.az * D2R); himmelSetzen(sky.material, k, dir); sterne.visible = k === 'nacht';
   if (!ENV[k]) { const es = new THREE.Scene(), s2 = new THREE.Mesh(new THREE.SphereGeometry(800, 32, 16), himmelM()); himmelSetzen(s2.material, k, dir); s2.material.uniforms.glut.value.multiplyScalar(.5); es.add(s2); const bo = new THREE.Mesh(new THREE.CircleGeometry(780, 24), new THREE.MeshBasicMaterial({ color: k === 'nacht' ? '#0a0e16' : '#b5ab98' })); bo.rotation.x = -Math.PI / 2; bo.position.y = -30; es.add(bo); ENV[k] = pmrem.fromScene(es, .02).texture; }
-  scene.environment = ENV[k]; if (typeof RAUML !== 'undefined' && RAUML) RAUML.vergiss();
+  scene.environment = ENV[k]; KARTEN?.zeit(k); if (typeof RAUML !== 'undefined' && RAUML) RAUML.vergiss();
   T0 = L ? { ...L } : null; T1 = {}; NUM.forEach(n => T1[n] = p[n]); FARB.forEach(n => T1[n] = new THREE.Color(p[n])); Tk = T0 && !sofort ? 0 : 1; lichtSetzen(); merk();
 }
 function lichtSetzen() { const k = glatt(Tk); L = {}; NUM.forEach(n => L[n] = T0 && Tk < 1 ? mix(T0[n], T1[n], k) : T1[n]); FARB.forEach(n => L[n] = T0 && Tk < 1 ? T0[n].clone().lerp(T1[n], k) : T1[n].clone());
@@ -338,6 +339,7 @@ function schritt(dt) {
 }
 const draussen = () => S.modus === 'gelaende' || S.raum === 'stadion' || (S.modus === 'intro' && (prog < .62));
 // Raumlicht pro Bild: welcher Raum, darf gemessen werden, wie stark
+KARTEN = lichtKarten({ P, renderer, pfad: PFAD, neu: () => { dirty = Math.max(dirty, 3); if (RAUML) RAUML.vergiss(); } });
 RAUML = raumLicht({ renderer, scene, pmrem, H, RAUM, P, teile: HAUS, crest, weg: [fl] });
 const imRaum = () => S.modus === 'raum' ? (S.raum === 'stadion' ? null : S.raum) : S.modus === 'intro' && prog >= .72 && prog <= 1.05 ? 'foyer' : null;
 function raumTakt(dt, sofort) { if (stufe >= 5) return; const r = imRaum(), g = S.modus === 'intro' || S.gehen; RL.uRi.value = STAERKE[todK] / Math.max(.05, L.env) * (r === 'scout' ? 1.5 : 1); if (RAUML.takt(r, todK, g ? 1 : 0, !flug && Tk >= 1 && schattenNeu === 0 && HAUS.every(n => P[n].f === 0 || P[n].f === 1), dt, sofort)) dirty = Math.max(dirty, 2);
@@ -348,10 +350,10 @@ function lauf(n) { requestAnimationFrame(lauf); const roh = n - vorher; vorher =
 groesse(); { const h = new Date().getHours(); if (alt.tod) todAuto = false; setTod(window.__tod || alt.tod || (h >= 8 && h < 16 ? 'tag' : h >= 6 && h < 20 ? 'abend' : 'nacht'), true); } if (alt.schnee) { schnee(true); FOCUS.uSnow.value = 1; }
 schatten('weit'); await balken(96);
 if (Array.isArray(alt.zul)) zuletzt = alt.zul.filter(x => DING[x]); if (!ausHash() && (alt.da && !TEST)) ankommen(); ui(); if (flug) flug.k = 1;
-window.__vh = { raumTakt, RL, RAUML, S, O, G, zumRaum, zurEtage, zumHaus, zumGelaende, oeffnen, schliessen, hoch, setTod, schnee, setProg: v => { if (S.modus !== 'intro') { Object.assign(S, { modus: 'intro', raum: null, etage: null, ding: null, gehen: false }); flug = null; nullO(); ui(); } prog = progZ = v; if (v > 1) hinauf = true; }, zumFoyer, ankommen, scrollen, fein, setHoverD: setHover, menueAuf, menueZu, menue: () => menue, DING, RAUM, prog: () => [prog, progZ], HOTS, P, camera, renderer, setHoverEt: v => hoverEt = v, setHoverRaum: v => hoverRaum = v, setHover, fertig: () => { if (flug) flug.k = 1; for (let i = 0; i < 40; i++) { radZeit = jetzt; if (S.modus === 'intro') progZ = prog; schritt(.05); } malen(); while (schattenNeu > 0) malen(); raumTakt(1, true); raumTakt(1, true); malen(); pinsLegen(); }, zustand: () => ({ ...S, flug: !!flug, stufe }), schritt, malen, pinsLegen, scene };
+window.__vh = { KARTEN, raumTakt, RL, RAUML, S, O, G, zumRaum, zurEtage, zumHaus, zumGelaende, oeffnen, schliessen, hoch, setTod, schnee, setProg: v => { if (S.modus !== 'intro') { Object.assign(S, { modus: 'intro', raum: null, etage: null, ding: null, gehen: false }); flug = null; nullO(); ui(); } prog = progZ = v; if (v > 1) hinauf = true; }, zumFoyer, ankommen, scrollen, fein, setHoverD: setHover, menueAuf, menueZu, menue: () => menue, DING, RAUM, prog: () => [prog, progZ], HOTS, P, camera, renderer, setHoverEt: v => hoverEt = v, setHoverRaum: v => hoverRaum = v, setHover, fertig: () => { if (flug) flug.k = 1; for (let i = 0; i < 40; i++) { radZeit = jetzt; if (S.modus === 'intro') progZ = prog; schritt(.05); } malen(); while (schattenNeu > 0) malen(); raumTakt(1, true); raumTakt(1, true); malen(); pinsLegen(); }, zustand: () => ({ ...S, flug: !!flug, stufe }), schritt, malen, pinsLegen, scene };
 // Alles vorab an die Grafikkarte geben: sonst ruckelt es beim ersten Betreten eines Raums
 async function vorwaermen() { const a = lampen.map(l => l.visible), b = fluter.map(l => l.visible), ziel = renderer.getRenderTarget(), stand = (an, fl) => { lampen.forEach(l => l.visible = an); fluter.forEach(l => l.visible = fl); renderer.setRenderTarget(rt); const p = renderer.compileAsync(scene, camera); renderer.setRenderTarget(ziel); lampen.forEach((l, i) => l.visible = a[i]); fluter.forEach((l, i) => l.visible = b[i]); return p; };
   const nacht = todK === 'nacht'; try { await Promise.race([Promise.all([stand(false, nacht), stand(true, nacht)]), new Promise(r => setTimeout(r, 6000))]); } catch (_) { } const T = []; scene.traverse(o => { if (o.userData.tex) T.push(o.userData.tex); }); const eine = () => { const n = T.splice(0, 2); n.forEach(t => renderer.initTexture(t)); if (T.length) setTimeout(eine, 60); else setTimeout(() => stand(true, !nacht), 500); }; setTimeout(eine, 1500); }
-if (!TEST && !window.__ohneBild) await vorwaermen();
+await KARTEN.bereit; if (!TEST && !window.__ohneBild) await vorwaermen();
 if (TEST) { $('laden').remove(); const st = document.createElement('style'); st.textContent = '*{transition:none!important}'; document.head.append(st); schritt(.016); malen(); } else requestAnimationFrame(lauf);
 if ($('l-b')) $('l-b').style.width = '100%'; setTimeout(() => $('laden')?.classList.add('weg'), 150); window.__bereit = true;
