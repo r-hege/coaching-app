@@ -32,6 +32,8 @@ items += [
     ('phase:t2', 'phase', dict(makro='HR', type='wettk', label='Wettkampf', start=day(-30), end=day(30))),
     ('phase:t3', 'phase', dict(makro='RR', type='vorb', label='Vorbereitung', start=day(31), end=day(60))),
     ('game:t1', 'game', dict(opponent='FC Beispiel', date=day(-6), type='Liga', ha='H', result='3:1', squad=squad)),
+    ('game:t3', 'game', dict(opponent='Hallencup', date=day(10), type='Turnier', kickoff='10:00', squad=squad)),
+    (f'lvday:{day(10)}', 'lvday', dict(tt=dict(cnt=5, len=10, shift=2, ids=squad, tw=squad[:1], out=[], g=[dict(id='a', gid='', opp='', t='10:00', f=0, a=0, st='')]))),
     ('game:t2', 'game', dict(opponent='SV Muster', date=day(3), type='Test', ha='A', kickoff='11:00', meet='10:00', squad=squad)),
     ('week:' + wk(0), 'week', dict(phase='EBB')),
     ('week:' + wk(-7), 'week', dict(phase='UBG', days={'2': dict(att=True, absent=squad[:2], rating=4)})),
@@ -48,7 +50,7 @@ seed = json.dumps([dict(id=i, kind=k, data=d) for i, k, d in items])
 PAGES = ['heute', 'saison', 'saison/woche', 'saison/spiele', 'saison/spiele/tests', 'saison/spiele/tests/pool',
          'saison/periodisierung', 'saison/phase/phase:t2', 'spiele/game:t1', 'spiele/game:t2',
          'kader', 'kader/feld', 'kader/beteiligung', 'kader/einsatz', 'kader/spieler', 'kader/positionen',
-         'training', 'training/plan', 'training/platz', 'training/grundformen', 'training/uebungen', 'mehr', 'mehr/erinnerungen', 'mehr/notizen', 'mehr/archiv', 'mehr/neu', 'mehr/gespraeche', 'mehr/werkstatt', 'mehr/werkstatt/versprechen', 'mehr/werkstatt/turnier', 'mehr/werkstatt/tandems', 'mehr/prinzipien', 'mehr/team',
+         'training', 'training/plan', 'training/platz', 'training/grundformen', 'training/uebungen', 'mehr', 'mehr/erinnerungen', 'mehr/notizen', 'mehr/archiv', 'mehr/neu', 'mehr/gespraeche', 'mehr/werkstatt', 'mehr/werkstatt/versprechen', 'mehr/werkstatt/turnier', f'spiele/turnier/{day(10)}', 'mehr/werkstatt/tandems', 'mehr/prinzipien', 'mehr/team',
          'mehr/team/aufgaben', 'mehr/team/themen', 'mehr/lexikon', 'mehr/athletik', 'mehr/ziele', 'mehr/ziele/entw',
          'mehr/ziele/ideen', 'mehr/taktik', 'mehr/kontakte', 'mehr/vereine', 'mehr/material', 'mehr/scouting', 'mehr/video', 'mehr/video/game:t1', 'spiele/naechstes', 'mehr/einstellungen',
          'mehr/kalender', 'mehr/spieltag', 'mehr/einrichtung', 'mehr/spieler', 'mehr/spieler/absagen', 'mehr/spieler/zugaenge', 'mehr/sonntag', 'mehr/weg', 'mehr/papiere', 'mehr/nutzung']

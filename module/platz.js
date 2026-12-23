@@ -37,6 +37,7 @@ function platzView(key, d) {
     const m = UI.pzM || 'best', L = { ab: 'Fehlt', best: '★ Stark', push: '↗ Impuls' };
     h += `<div class="att-mark pzm">${Object.entries(L).map(([k, l]) => `<button class="${k} ${m === k ? 'on' : ''}" data-a="pzM" data-v="${k}">${l}<i>${S[k].length}</i></button>`).join('')}</div><div class="att-chips marks">${players().map(p => { const c = S.ab.includes(p.id) ? 'on' : S.best.includes(p.id) ? 'best' : S.push.includes(p.id) ? 'push' : ''; return `<button class="attc pk ${c}" data-a="pzPick" data-id="${esc(p.id)}">${c === 'best' ? '<i>★</i>' : c === 'push' ? '<i>↗</i>' : p.number ? `<i>${esc(p.number)}</i>` : ''}${esc(p.short || p.name)}</button>`; }).join('')}</div><div class="tiny mute" style="margin:8px 2px">Erst oben wählen, dann Spieler antippen. Stark und Impuls je höchstens drei.</div>`;
   }
+  if (tab === 'ueb') h += blickKarte(key, d, dd);
   h += `${ivPlatz(dd)}<button class="btn pzend" data-a="pzEnd">Training beenden und speichern</button></div>`;
   return { title: WD[d], back: true, html: h };
 }

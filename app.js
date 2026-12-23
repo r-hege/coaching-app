@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '5.4';
+const VERSION = '5.5';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -905,14 +905,14 @@ const snzBtn = k => k ? `<button class="snz" data-a="snooze" data-k="${esc(k)}" 
 // Am Spieltag wird die Kachel groß: Zeiten, Ort, Kader, offene Aufgaben für heute und der nächste Schritt (Live-Modus oder Ergebnis)
 function spieltagTile(g) {
   const id = esc(g.id), sq = (g.squad || []).length, st = (g.start11 || []).length, due = gtDue(g), [h, m] = String(g.kickoffU ? '' : g.kickoff || '').split(':').map(Number), now = new Date(), ko = new Date(); ko.setHours(h || 0, m || 0, 0, 0);
-  const vorbei = hasRes(g) || (g.kickoff && !g.kickoffU && now - ko > (gameLen(g) + 20) * 60000), min = g.kickoff && !g.kickoffU ? Math.round((ko - now) / 60000) : null;
-  const eye = vorbei ? 'Spiel vorbei' : min > 0 ? `Anstoß in ${min >= 60 ? Math.floor(min / 60) + ' Std. ' + (min % 60 ? min % 60 + ' Min.' : '') : min + ' Min.'}` : min != null ? 'Das Spiel läuft' : 'Heute ist Spieltag';
+  const vorbei = hasRes(g) || (g.kickoff && !g.kickoffU && now - ko > (g.type === 'Turnier' ? 360 : gameLen(g) + 20) * 60000) || !!(ttOf(g.date) && !ttNow(ttOf(g.date))), min = g.kickoff && !g.kickoffU ? Math.round((ko - now) / 60000) : null;
+  const eye = vorbei ? 'Spiel vorbei' : min > 0 ? `Anstoß in ${min >= 60 ? Math.floor(min / 60) + ' Std. ' + (min % 60 ? min % 60 + ' Min.' : '') : min + ' Min.'}` : min != null ? g.type === 'Turnier' ? 'Das Turnier läuft' : 'Das Spiel läuft' : 'Heute ist Spieltag';
   const z = (l, v) => `<div><small>${l}</small><b>${esc(v || '–')}</b></div>`;
   return `<div class="spt"><div class="spt-top" data-a="open" data-h="${gameHref(g)}"><div class="spt-eye">${esc(eye)}</div><div class="spt-opp">${esc(shortOpp(g.opponent))}</div><div class="spt-sub">${esc([g.type, g.ha === 'H' ? 'Heimspiel' : g.ha === 'A' ? 'Auswärts' : '', g.kit ? 'Trikot ' + g.kit : ''].filter(Boolean).join(' · '))}</div>
     <div class="spt-z">${z('Treffpunkt', g.meet)}${z('Anstoß', g.kickoffU ? 'offen' : g.kickoff)}${hasRes(g) ? z('Ergebnis', resText(g)) : z('Kader', sq ? `${sq}${st ? ' · ' + st + ' Start' : ''}` : 'fehlt')}</div></div>
     ${g.venue ? `<a class="spt-ort" href="${esc(mapsUrl(g.venue))}" target="_blank" rel="noopener">${icon('link')}<span class="grow">${esc(g.venue)}</span><span class="link sm">Karte</span></a>` : ''}
     ${due.length ? `<div class="spt-due"><b>Noch zu tun</b>${due.slice(0, 4).map(x => gtRow(g, x, { noWho: true })).join('')}${due.length > 4 ? `<button class="link sm" data-a="open" data-h="${gameHref(g)}">${due.length - 4} weitere</button>` : ''}</div>` : ''}
-    <div class="spt-go">${vorbei ? (hasRes(g) ? `<button class="btn" data-a="open" data-h="${gameHref(g)}">Zum Spiel</button>` : `<button class="btn primary" data-a="quickResult" data-id="${id}">Ergebnis eintragen</button>`) : `<button class="btn primary" data-a="liveOpen" data-id="${id}">Live-Modus öffnen</button>`}</div>
+    <div class="spt-go">${vorbei ? (hasRes(g) ? `<button class="btn" data-a="open" data-h="${gameHref(g)}">Zum Spiel</button>` : `<button class="btn primary" data-a="quickResult" data-id="${id}">Ergebnis eintragen</button>`) : g.type === 'Turnier' || ttOf(g.date) ? `<button class="btn primary" data-a="open" data-h="#/spiele/turnier/${g.date}">Turnierplan öffnen</button>` : `<button class="btn primary" data-a="liveOpen" data-id="${id}">Live-Modus öffnen</button>`}</div>
     <div class="nx-acts"><button data-a="pickSquad" data-id="${id}">${icon('users')}<span>Kader</span></button><button data-a="pickStart" data-id="${id}">${icon('feld')}<span>Aufstellen</span></button><button data-a="oppCard" data-id="${id}">${icon('eye')}<span>Gegner</span></button><button data-a="waText" data-id="${id}">${icon('chat')}<span>WhatsApp</span></button></div></div>`;
 }
 function countdownTile(t) {
@@ -1079,7 +1079,7 @@ function todoSheet() {
 function viewHeute() {
   if (!phases().length && !Store.all('game').length) return { title: 'Kabine', html: emptyState() };
   const t = D.today();
-  let h = snFeld() + liveTile() + jetztKarte() + spSignale() + weekCal(t) + todoBig() + '\u0001' + countdownTile(t);
+  let h = snFeld() + ttTile() + liveTile() + jetztKarte() + spSignale() + weekCal(t) + todoBig() + '\u0001' + countdownTile(t);
   const ag = agenda(t);
   if (ag) h += sec('Als Nächstes') + ag;
   h += saisonZiele();
@@ -1606,6 +1606,7 @@ function viewLvDay(date) {
     <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">${past ? `<button class="btn sm primary" data-a="lvPlace" data-d="${date}">${+L.place > 0 ? 'Gesamtplatz ändern' : 'Gesamtplatz eintragen'}</button>` : ''}
       <button class="btn sm" data-a="lvSplit" data-d="${date}">Einzeln anzeigen</button>${date >= D.today() ? `<button class="btn sm" data-a="zvOpen" data-id="${esc(g0.id)}">Zeiten verschieben</button>` : ''}</div>
     <label class="toggle" style="margin-top:12px"><input type="checkbox" data-a="lvNoRate" data-d="${date}" ${L.norate ? 'checked' : ''}>Nicht werten (zählt nicht in Formkurve und Statistik, z. B. Hallenturnier)</label></div>`;
+  h += ttLink(date, date >= D.today());
   h += sec('Spiele');
   h += `<div class="card list">${s.gs.map(g => { const r = parseResult(g.result), o = outcome(g);
     return `<div class="li lvrow"><div class="grow" data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}"><div class="t ell">${esc(g.opponent || 'Spiel')}</div>
@@ -1619,6 +1620,7 @@ function viewLvDay(date) {
 const spieleSeg = cur => `<div class="seg sub4">${[['all', 'Alle'], ['next', 'Kommend'], ['past', 'Gespielt']].map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" data-a="gWhen" data-v="${v}">${l}</button>`).join('')}<button class="${cur === 'tests' ? 'on' : ''}" data-a="open" data-h="#/saison/spiele/tests">Testspielplanung</button></div>`;
 function viewSpiele(parts) {
   if (parts[0] === 'lv' && parts[1]) return viewLvDay(parts[1]);
+  if (parts[0] === 'turnier') return viewTurnier(parts[1]);
   if (parts[0] === 'naechstes') { const g = upNext(); if (g) return lvGroup(g) ? viewLvDay(g.date) : viewGame(g.id);
     return { title: 'Nächstes Spiel', back: true, html: `<div class="card"><h3>Kein Spiel geplant</h3><p class="small mute">Sobald ein Spiel eingetragen ist, steht hier immer das nächste.</p><button class="btn primary" data-a="newGame">Spiel eintragen</button></div>` }; }
   if (parts[0]) return viewGame(parts[0]);
@@ -1676,6 +1678,7 @@ function viewGame(id) {
     : act('quickResult', 'trophy', o ? 'Ergebnis' : 'Ergebnis', o ? '' : 'hot') + act('goalsEdit', 'spiele', 'Tore') + act('subsEdit', 'users', 'Wechsel') + act('editGame', 'edit', 'Spieldaten')}</div>`;
   if (up) h += `<div class="row" style="gap:8px;margin-bottom:10px"><button class="btn sm grow" style="justify-content:center" data-a="editGame" data-id="${eid}">${icon('edit')} Spieldaten</button><button class="btn sm grow" style="justify-content:center" data-a="likeLast" data-id="${eid}">wie letztes ${({ Liga: 'Ligaspiel', Test: 'Testspiel', LV: 'LV', Turnier: 'Turnier' })[g.type] || 'Spiel'}</button></div>`;
   if (up && !g.tentative) h += `<button class="btn sm" style="width:100%;justify-content:center;margin:-2px 0 10px" data-a="zvOpen" data-id="${eid}">${icon('clock')} Zeiten verschieben</button>`;
+  if (!g.cancelled && !g.tentative && (PLACE_TYPES.includes(g.type) || lvGroup(g))) h += ttLink(g.date, up);
   { const grp = lvGroup(g), others = g.cancelled ? [] : dayGames(g.date);
     if (grp) h += `<div class="linkrow lvlink" data-a="open" data-h="#/spiele/lv/${g.date}"><span class="grow"><b>Teil des LV am ${D.short(g.date)}</b> · ${cap(grp.length, 'Spiel', 'Spiele')} – Gesamtplatz & alle Ergebnisse</span>${icon('chev', 'chev')}</div>`;
     if (!grp && others.length > 1) h += `<div class="linkrow" data-a="lvJoin" data-d="${g.date}"><span class="grow">${cap(others.length, 'Spiel', 'Spiele')} an diesem Tag – <b>als LV zusammenfassen</b></span>${icon('chev', 'chev')}</div>`;
@@ -1694,6 +1697,7 @@ function viewGame(id) {
     <div class="row" style="margin-top:11px"><b class="grow">Bank · ${bank.length}</b><button class="link" data-a="pickSquad" data-id="${esc(id)}">Kader wählen</button></div>
     <div>${bank.map(p => `<span class="pill">${esc(playerName(p))}</span>`).join('') || '<span class="mute small">–</span>'}</div>
     ${warn.length ? `<div class="warnbox">Drittes wichtiges Spiel in Folge in der Startelf: ${warn.map(p => esc(playerName(p))).join(', ')}</div>` : ''}</div>`;
+  h += frageKarte({ ...g, id }) + aufSpiel({ ...g, id });
   h += gameTasks(g);
   h += `<button class="alldonebtn ${g.allDone ? 'on' : ''}" data-a="gameAllDone" data-id="${esc(id)}">${g.allDone ? '✓ Alles erledigt – Spieltag abgehakt' : 'Alles abhaken'}</button>`;
   h += nrT;
@@ -1758,6 +1762,8 @@ function gMatSheet(gid) {
 const gameLen = g => +g.len || (PLACE_TYPES.includes(g.type) ? 30 : +setting().gameLen || 70);
 function minutesOf(g) {
   const len = gameLen(g), mins = {}, st = (g.start11 || []).filter(id => Store.items.has(id)), sq = (g.squad || []).filter(id => Store.items.has(id));
+  // Vom Turniertag übernommen: gemessene Minuten gehen vor der Schätzung
+  if (g.mins && !(g.subs || []).length) return { mins: Object.fromEntries(Object.entries(g.mins).filter(([id]) => Store.items.has(id))), est: false, len: +g.minsLen || len, start: st };
   if (st.length) {
     const on = {}; st.forEach(id => on[id] = 0);
     for (const x of (g.subs || []).slice().sort((a, b) => a.min - b.min)) { if (x.out in on) { mins[x.out] = (mins[x.out] || 0) + x.min - on[x.out]; delete on[x.out]; } if (x.in) on[x.in] = x.min; }

@@ -17,8 +17,9 @@ const liveScore = g => { const o = { f: 0, a: 0 }; for (const e of g.tl || []) i
 const liveClock = g => { const s = Math.floor(liveMs(g) / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 // Welches Spiel läuft gerade bzw. geht gleich los?
 function liveGame(now = new Date()) {
-  const gs = dayGames(D.iso(now)), run = gs.find(liveOn); if (run) return run;
-  return gs.filter(g => { const ko = koDate(g); if (!ko || (g.live && g.live.st === 'done') || parseResult(g.result)) return false;
+  const gs = dayGames(D.iso(now)), run = gs.find(liveOn); if (run) return run; if (ttOf(D.iso(now))) return null; // Turniertag: dort läuft eine eigene Uhr
+ 
+  return gs.filter(g => { const ko = koDate(g); if (!ko || g.type === 'Turnier' || (g.live && g.live.st === 'done') || parseResult(g.result)) return false;
     const min = (now - ko) / 60000; return min >= -LIVE_PRE && min <= gameLen(g) + 15 + LIVE_POST; })
     .sort((a, b) => Math.abs(koDate(a) - now) - Math.abs(koDate(b) - now))[0] || null;
 }
