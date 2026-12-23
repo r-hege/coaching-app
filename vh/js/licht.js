@@ -5,7 +5,7 @@ export const flaechen = P => { const o = []; for (const n in P) P[n].g.children.
 export function lichtKarten({ P, renderer, pfad, neu }) {
   const zonen = []; let zeit = null, gen = 0; const M = {}; for (const f of flaechen(P)) M[f.key] = f;
   const lade = u => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
-  const bereit = window.__ohneKarten ? Promise.resolve() : fetch(pfad + 'licht/plan.json').then(r => r.ok ? r.json() : null).then(async plan => { if (!plan) return; api.plan = plan;
+  const bereit = window.__ohneKarten ? Promise.resolve() : fetch(pfad + 'licht/plan.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(async plan => { if (!plan) return; api.plan = plan;
     await Promise.all(plan.zonen.map(async z => { const passt = z.teile.every(([k, n]) => M[k] && M[k].m.geometry.attributes.position.count === n); if (!passt) { console.warn('Lichtkarte veraltet: ' + z.name); return; }
       const r = await fetch(pfad + 'licht/' + z.name + '.bin?v=' + plan.v); if (!r.ok) return; const uv = new Uint16Array(await r.arrayBuffer()); let o = 0; const mats = new Map(), zone = { name: z.name, mats: [], tex: {} };
       for (const [k, n] of z.teile) { const { m, teil } = M[k]; m.geometry.setAttribute('uv1', new THREE.BufferAttribute(uv.subarray(o, o + n * 2), 2, true)); o += n * 2; const a = m.material; if (!mats.has(a)) { const b = a.clone(); b.color.copy(a.color); patch(b, P[teil].fade, b.userData.opt || {}); mats.set(a, b); zone.mats.push(b); } m.userData.live = a; m.userData.karte = mats.get(a); } zone.teile = z.teile.map(t => M[t[0]].m); zonen.push(zone); }));

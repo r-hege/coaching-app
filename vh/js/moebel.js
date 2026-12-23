@@ -1,6 +1,5 @@
 // Möbel und Kleinkram. b = Bauteil, Ursprung = Mitte am Boden, Vorderseite zeigt nach +z.
 import { V, rng, THREE } from './kit.js';
-import { menschFest } from './leben.js';
 const R = rng(991);
 export const C = { oak: '#d9a873', walnut: '#7a4a2c', dark: '#25272c', red: '#c8102e', white: '#f5f1ea', brass: '#c79a4b', steel: '#b9bec4', leather: '#8a4a28', green: '#5d8f45', grey: '#8d9198', cream: '#e8dcc6' };
 export const M = {
@@ -29,5 +28,4 @@ export const M = {
   bottle(b, x, y, z, col = '#9fd0e8') { b.cyl('gloss', .03, .032, .17, x, y, z, col, { seg: 9 }); b.cyl('satin', .015, .018, .04, x, y + .17, z, C.red, { seg: 7 }); },
   jersey(b, x, y, z, ry, col = C.red, flat) { b.at(x, y, z, ry, b => { if (flat) { b.box('fabric', .34, .03, .4, 0, 0, 0, col, { r: .012 }); b.box('fabric', .56, .026, .15, 0, .001, -.12, col, { r: .012 }); } else { b.box('fabric', .38, .52, .05, 0, 0, 0, col, { r: .02 }); b.box('fabric', .62, .18, .05, 0, .34, 0, col, { r: .02 }); } }); },
   shoes(b, x, y, z, ry, col = C.white) { b.at(x, y, z, ry, b => { for (const s of [-1, 1]) { b.box('gloss', .08, .06, .23, s * .055, 0, 0, col, { r: .025 }); b.box('gloss', .075, .06, .1, s * .055, .045, -.06, col, { r: .025 }); } }); },
-  figure(b, x, z, ry, o = {}) { b.at(x, 0, z, ry, b => menschFest(b, { oben: ['#2f4a6d', '#c9a24a', '#7a8b52', '#8c2f3a', '#5d7f93'][R() * 5 | 0], lauf: 1.2, amp: .1, ...o })); },
 };

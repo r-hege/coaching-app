@@ -25,7 +25,8 @@ Oberfläche, Kommentare und Commit-Texte auf Deutsch.
 | `styles.css` | Gestaltung; spätere Abschnitte („Version 1.x“) überschreiben frühere |
 | `sw.js` | Offline-Zwischenspeicher |
 | `config.js` | Supabase-Adresse und öffentlicher Schlüssel (darf öffentlich sein) |
-| `vereinsheim.html`, `vh/` | 3D-Vereinsheim für den Laptop (Three.js, `vh/lib/` ist fremd und wird nicht geändert). Bettet die App mit `?embed=1` ein und holt Zahlen und Tafel-Inhalte alle 5 s über `heimDaten()` aus `app.js` (nur lesen). `vh/js/app.js` = Ablauf und Licht, `haus.js`/`moebel.js`/`gelaende.js` = Bau, `daten.js` = Gegenstände und ihre App-Seiten: wird eine Seite in der App umbenannt, dort anpassen |
+| `vereinsheim.html`, `vh/` | 3D-Vereinsheim für den Laptop (Three.js, `vh/lib/` ist fremd und wird nicht geändert). Bettet die App mit `?embed=1` ein und holt Zahlen und Tafel-Inhalte alle 5 s über `heimDaten()` aus `app.js` (nur lesen). `vh/js/app.js` = Ablauf und Licht, `haus.js`/`moebel.js`/`gelaende.js` = Bau, `daten.js` = Gegenstände und ihre App-Seiten: wird eine Seite in der App umbenannt, dort anpassen. Neue Datei in `vh/js/`: auch in die Importliste (`importmap`) in `vereinsheim.html`, sonst lädt der Browser nach einem Update alte Stände |
+| `vh/js/figur.js` | Menschen auf dem Gelände, erzeugt mit `python3 werkzeug/figur.py`, Bewegung und Farben in `leben.js` |
 | `vh/licht/`, `vh/tex/`, `werkzeug/licht/` | Vorberechnetes Licht und Holz-/Terrazzo-Bilder. Ablauf nach jeder Änderung an Form oder Möbeln des Hauses: Seite lokal ausliefern, `holen.py` (Geometrie), `backen.py` (Blender, dauert), `mischen.py`. Eine geänderte Zone ohne neues Licht wird automatisch live beleuchtet (Meldung „Lichtkarte veraltet“) |
 | `vereinsheim-alt.html`, `vh/alt/` | Bisherige Ansicht (4.2) als Ausweichseite, nicht weiterentwickeln |
 | `vendor/` | fremde Bibliotheken, nicht ändern |
