@@ -5,7 +5,7 @@
 window.AX = window.AX || {};
 const mtasks = () => Store.all('mtask').sort((a, b) => (a.due || '9').localeCompare(b.due || '9') || (a.date || '').localeCompare(b.date || ''));
 const mtOpen = () => mtasks().filter(x => !x.done);
-const mtWhen = x => !x.due ? 'ohne Frist' : x.due < D.today() ? `überfällig seit ${D.long(x.due)}` : x.due === D.today() ? 'heute fällig' : `bis ${D.long(x.due)}`;
+const mtWhen = x => !x.due ? 'ohne Frist' : x.due < D.today() ? `offen seit ${D.long(x.due)}` : x.due === D.today() ? 'heute fällig' : `bis ${D.long(x.due)}`;
 const mtRow = (x, todo) => `<div class="checkwrap ${!x.done && x.due && x.due < D.today() ? 'late' : ''}">${check(!!x.done, x.title, `data-a="mtDone" data-id="${esc(x.id)}"`, esc([x.done ? 'erledigt' : mtWhen(x), 'aus dem Meeting ' + D.short(x.date)].join(' · ')))}${whoChip(x.who, `data-a="mtWho" data-id="${esc(x.id)}"`)}${todo ? snzBtn('mt:' + x.id) : `<button class="iconbtn" data-a="mtEdit" data-id="${esc(x.id)}" aria-label="Bearbeiten">${icon('edit')}</button>`}</div>`;
 const meetOf = (week, id) => { const e = (weekData(week).events || []).find(x => x.id === id); return e ? { ...e, key: week, date: D.add(D.fromKey(week), e.d - 1) } : null; };
 // Meetings der letzten 5 Tage ohne Protokoll

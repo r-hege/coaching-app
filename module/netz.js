@@ -4,25 +4,30 @@
    Gespräch: talk:<id> { player, date, gut, ziel, wunsch, done } – nur fürs Trainerteam, nie auf der Spieler-Seite */
 window.AX = window.AX || {};
 
-// ── Jetzt dran: ein nächster Schritt, höchstens zwei weitere ──
+// ── Jetzt dran: ein nächster Schritt, höchstens ein weiterer, der Rest steht auf der Liste ──
 function jetztListe() {
   const t = D.today(), now = new Date(), L = [], add = (p, i, l, s, a, btn) => L.push({ p, i, l, s, a, btn });
   const tr = trainingOn(t); if (tr && !tr.dd.cancelled && !tr.dd.att && phaseAt(t)) { const end = trainEnd(tr), start = new Date(end - trainingDur(tr.dd) * 60000), v = (start - now) / 60000; if (v <= 90 && now <= end && pzSteps(tr.dd).length) add(0, 'play', v > 0 ? `Training in ${Math.round(v)} Minuten` : 'Training läuft', 'Platz-Modus: Uhr, Skizzen und Coaching-Punkte', `data-a="pzOpen" data-week="${tr.key}" data-day="${tr.wd}"`, 'Starten'); }
-  for (const x of attOpen().slice(0, 1)) add(1, 'users', `Training ${WD[x.wd]} nachtragen`, 'Wer war da, wie gut war es?', `data-a="attGo" data-week="${x.key}" data-day="${x.wd}"`, 'Eintragen');
+  const pau = attPause(); if (pau.length) add(attOpen().length ? 1 : 4, 'users', attPauseL(pau.length), 'Nachtragen oder überspringen', 'data-a="attPause"', 'Ansehen');
+  for (const x of pau.length ? [] : attOpen().slice(0, 1)) add(1, 'users', `Training ${WD[x.wd]} nachtragen`, 'Wer war da, wie gut war es?', `data-a="attGo" data-week="${x.key}" data-day="${x.wd}"`, 'Eintragen');
   const past = Store.all('game').filter(g => !g.cancelled && g.date <= t && D.diff(g.date, t) <= 7).sort(byDate), nr = past.filter(needsResult).pop(); if (nr) add(1, 'trophy', `Ergebnis gegen ${shortOpp(nr.opponent)}`, D.long(nr.date), `data-a="quickResult" data-id="${esc(nr.id)}"`, 'Eintragen');
-  const lg = past.filter(g => parseResult(g.result) && !noRate(g) && g.date < t).pop(); if (lg && !lg.refl && !lg.goals) add(2, 'edit', `Kurz zurückblicken: ${shortOpp(lg.opponent)}`, 'Tore zuordnen und vier Fragen – daraus wird der nächste Schwerpunkt', `data-a="goalsEdit" data-id="${esc(lg.id)}"`, '1 Minute');
+  const lg = past.filter(g => parseResult(g.result) && !noRate(g) && g.date < t).pop(); if (lg && !lg.refl && !lg.goals) add(2, 'edit', `Kurz zurückblicken: ${shortOpp(lg.opponent)}`, 'Tore zuordnen und zwei, drei Tipps', `data-a="goalsEdit" data-id="${esc(lg.id)}"`, '1 Minute');
   const ng = nextGame(D.add(t, 1)); if (ng && !dayGames(t).length && D.diff(t, ng.date) <= 3 && players().length) { if (!(ng.squad || []).length) add(D.diff(t, ng.date) <= 1 ? 1 : 3, 'users', `Kader für ${shortOpp(ng.opponent)}`, `${D.long(ng.date)} · mit Vorschlag`, `data-a="kvOpen" data-id="${esc(ng.id)}"`, 'Aufstellen'); else if (!(ng.start11 || []).length) add(3, 'feld', `Startelf gegen ${shortOpp(ng.opponent)}`, D.long(ng.date), `data-a="pickStart" data-id="${esc(ng.id)}"`, 'Aufstellen'); }
+  if (ng && !dayGames(t).length && D.diff(t, ng.date) <= 2 && (ng.start11 || []).length && !mpHat(ng) && !ng.tentative) add(2.5, 'flag', `Matchplan gegen ${shortOpp(ng.opponent)}`, 'Drei Ideen liegen bereit', `data-a="mpOpen" data-id="${esc(ng.id)}"`, 'Ansehen');
   const k0 = D.week(t).key, k1 = D.week(D.add(D.week(t).monday, 7)).key, o0 = plOffen(k0), spaet = (D.parse(t).getDay() + 6) % 7 >= 4; const wk = o0.length ? k0 : spaet && plOffen(k1).length ? k1 : ''; if (wk) { const F = plFocus(wk); add(o0.length && plOffen(k0).some(d => D.diff(t, D.add(D.fromKey(k0), d - 1)) <= 1) ? 1 : 4, 'star', wk === k0 ? 'Diese Woche planen' : 'Nächste Woche planen', `Vorschlag: ${GP[F.ph].s} ${GP[F.ph].l} – ${F.why}`, `data-a="open" data-h="#/training/plan/${wk}"`, 'Ansehen'); }
   { const q = ROLE !== 'viewer' && pmJetzt(); if (q) add(2, 'flag', `Versprochen: ${playerName(q.p.player)}`, `${q.p.t} · ${q.s}`, q.h, 'Ansehen'); }
   { const wt = (D.parse(t).getDay() + 6) % 7; if (ROLE !== 'viewer' && (wt === 6 || (!wt && now.getHours() < 14))) { const T = soTeile(), Z = soZahl(T); if (Z.n - Z.ok > 1 && weekData(T.W.neu).soOk !== t) add(dayGames(t).some(g => !g.cancelled && !hasRes(g)) ? 6 : .5, 'flag', 'Sonntag-Durchlauf', `${Z.n - Z.ok} Punkte, dann steht die Woche`, 'data-a="soOpen"', 'Starten'); } }
   const rm = rmDue()[0]; if (rm) add(5, 'bell', rm.r.title, 'Erinnerung', 'data-a="todoSheet"', 'Ansehen');
   { const v = eoSicher().length; if (v >= 5 && ROLE !== 'viewer') add(7, 'filter', `${v} Übungen mit einem Tipp einordnen`, 'Danach werden die Vorschläge deutlich besser', 'data-a="eoAlle"', 'Prüfen'); }
-  if (ROLE !== 'viewer' && players().length >= 8) { const f = gsFaellig(); if (f.length && f.length <= players().length) { const o = f[0]; add(8, 'chat', `Gespräch mit ${o.p.short || o.p.name}`, o.last ? `letztes ${agoText(o.last)}` : `${cap(f.length, 'Spieler', 'Spieler')} noch ohne Gespräch – Vorbereitung ist fertig`, `data-a="gsPrep" data-id="${esc(o.p.id)}"`, 'Ansehen'); } }
+  { const o = ROLE !== 'viewer' || canEdit('game') ? past.filter(g => werOffen(g) && parseResult(g.result)).pop() : null; if (o) add(1.9, 'users', `Wer hat gegen ${shortOpp(o.opponent)} gespielt?`, 'Zwei Tipps genügen', `data-a="werOpen" data-id="${esc(o.id)}"`, 'Eintragen'); }
+  msJetzt(add);
+  gsJetzt(add);
   return L.sort((a, b) => a.p - b.p);
 }
 function jetztKarte() {
-  const l = jetztListe(); if (!l.length) return ''; const [a, ...r] = l;
-  return `<section class="jz"><button class="jzm" ${a.a}><span class="jzi">${icon(a.i)}</span><span class="grow"><small>Jetzt dran</small><b>${esc(a.l)}</b><em>${esc(a.s)}</em></span><span class="jzb">${esc(a.btn)}</span></button>${r.slice(0, 2).map(x => `<button class="jzr" ${x.a}>${icon(x.i)}<span class="grow">${esc(x.l)}</span>${icon('chev', 'chev')}</button>`).join('')}</section>`;
+  const l = jzOffen(), [a, b] = l, n = jzRest([a, b].filter(Boolean)), idee = a && a.p >= 3; if (!a && !n) return todoBig();
+  return `<section class="jz">${a ? `<button class="jzm ${idee ? 'idee' : ''}" ${a.a}><span class="jzi">${icon(a.i)}</span><span class="grow"><small>${idee ? 'Idee, wenn du magst' : 'Jetzt dran'}</small><b>${esc(a.l)}</b><em>${esc(a.s)}</em></span><span class="jzb">${esc(a.btn)}</span></button>` : ''}${b ? `<button class="jzr" ${b.a}>${icon(b.i)}<span class="grow">${esc(b.l)}</span>${icon('chev', 'chev')}</button>` : ''}
+    <div class="jzf">${a ? '<button data-a="jzWeg">Heute nicht</button>' : ''}<button class="jzl" data-a="todoSheet">${n ? `${a ? 'Sonst noch' : 'Auf der Liste'} <b>${n}</b>` : 'Liste'}${icon('chev', 'chev')}</button></div></section>`;
 }
 
 // ── Roter Faden ──
@@ -63,38 +68,18 @@ function eoAlleSheet() {
     `<button class="btn" data-a="eoStart">Einzeln</button><button class="btn primary" data-a="eoAGo" ${n ? '' : 'disabled'}>${n} übernehmen</button>`);
 }
 
-// ── Spielergespräche: Vorbereitung aus Training, Spiel und Entwicklung ──
+// ── Spielergespräche: Liste; Zettel, Gespräch und Akte stehen in gespraech.js ──
 const gsOf = pid => Store.all('talk').filter(x => x.player === pid).sort((a, b) => b.date.localeCompare(a.date));
 const gsFaellig = () => players().map(p => ({ p, last: (gsOf(p.id)[0] || {}).date || '' })).filter(x => !x.last || D.diff(x.last, D.today()) > 42).sort((a, b) => a.last.localeCompare(b.last) || byName(a.p, b.p));
-function gsDaten(pid) {
-  const B = beteiligungData(), tr = B.tr, da = tr.filter(x => !x.ab.has(pid)).length, dp = devP(pid) || {}, lv = Object.entries(dp.lv || {}).filter(([k, v]) => v && DEVA[k]).sort((a, b) => b[1] - a[1]), t = D.today(), gs = Store.all('game').filter(g => !g.cancelled && g.date < t && (g.start11 || []).length); let min = 0, all = 0; for (const g of gs) { const r = minutesOf(g); min += r.mins[pid] || 0; all += r.len; }
-  const n = Object.fromEntries(players().map(p => [p.id, 0])); for (const g of gs) { const r = minutesOf(g); for (const id in r.mins) if (id in n) n[id] += r.mins[id] || 0; }
-  return { train: tr.length ? Math.round(da / tr.length * 100) : null, team: Math.round(B.avg * 100), stark: tr.filter(x => x.best.includes(pid)).length, impuls: tr.filter(x => x.push.includes(pid)).length, spiel: all ? Math.round(min / all * 100) : null, gut: lv.slice(0, 3), bau: devFocus(pid).slice(0, 3), lob: Store.all('game').filter(g => (g.lob || {})[pid]).sort(byDate).slice(-3).map(g => ({ g, t: g.lob[pid] })) };
-}
-function gsSheet(pid) {
-  const p = Store.get(pid); if (!p) return; const x = gsDaten(pid), alt = gsOf(pid), la = alt[0], nm = p.short || p.name, z = (v, l, s = '') => `<div><small>${l}</small><b>${v}</b>${s ? `<em>${s}</em>` : ''}</div>`;
-  const fr = ['Was klappt bei dir gerade richtig gut?', x.bau.length ? `Wie geht es dir mit ${DEVA[x.bau[0]].l}? Was hilft dir dabei?` : 'Woran möchtest du als Nächstes arbeiten?', x.spiel !== null && x.spiel < 40 ? 'Wie erlebst du deine Spielzeit gerade?' : 'Wo fühlst du dich auf dem Platz am wohlsten?', la && la.ziel ? `Letztes Mal: „${la.ziel}“. Wie lief es?` : 'Was brauchst du von uns Trainern?'];
-  openForm({ title: 'Gespräch mit ' + nm, value: { date: D.today(), gut: '', ziel: '', wunsch: '', done: '' }, saveLabel: 'Speichern',
-    top: `<div class="kp3 gsk">${z(x.train === null ? '–' : x.train + ' %', 'Training', x.train === null ? '' : `Team ${x.team} %`)}${z(x.spiel === null ? '–' : x.spiel + ' %', 'Spielzeit')}${z(x.stark + '×', 'stark', x.impuls ? `${x.impuls}× Impuls` : '')}</div>
-      ${x.gut.length ? `<div class="sub">Stärken zum Loben</div><div>${x.gut.map(([k]) => `<span class="topicchip">${esc(DEVA[k].l)}</span>`).join('')}</div>` : ''}${x.lob.length ? `<div class="notq" style="margin-top:6px">${x.lob.map(q => `${esc(typeof q.t === 'string' ? q.t : (q.t || {}).t || '')} <small class="mute">(${esc(shortOpp(q.g.opponent))})</small>`).join('<br>')}</div>` : ''}
-      ${x.bau.length ? `<div class="sub">Daran arbeiten wir</div><div>${x.bau.map(k => `<span class="topicchip">${esc(DEVA[k].l)}</span>`).join('')}</div>` : ''}
-      <div style="margin-top:12px">${ipKarte(pid)}</div>${pmSpieler(pid)}<div class="sub">Fragen, die das Gespräch öffnen</div><ol class="exnum">${fr.map(q => `<li>${esc(q)}</li>`).join('')}</ol>
-      <div class="tiny mute" style="margin:6px 0 12px">Zahlen sind nur für dich zur Vorbereitung. Nichts davon erscheint auf der Spieler-Seite.</div>`,
-    fields: [{ k: 'date', l: 'Datum', t: 'date' }, { k: 'gut', l: 'Was er selbst sagt', t: 'textarea' }, { k: 'ziel', l: 'Vereinbarung bis zum nächsten Mal', ph: 'z. B. zweimal pro Woche schwacher Fuß' }, { k: 'wunsch', l: 'Wunsch an uns', ph: 'freiwillig' }, { k: 'done', l: 'Erinnerung zum Nachfragen', t: 'seg', opts: [['', 'keine'], ['14', '2 Wochen'], ['28', '4 Wochen'], ['42', '6 Wochen']] }],
-    onSave: async v => { if (!v.gut && !v.ziel && !v.wunsch) return toast('Bitte mindestens ein Feld ausfüllen'); if (Store.put(uid('talk'), 'talk', { player: pid, date: v.date || D.today(), gut: v.gut || '', ziel: v.ziel || '', wunsch: v.wunsch || '' }) === false) return;
-      if (+v.done) Store.put(uid('reminder'), 'reminder', { title: `Bei ${nm} nachfragen${v.ziel ? ': ' + v.ziel : ''}`, date: D.add(v.date || D.today(), +v.done), repeat: '', done: {}, created: D.today() }); await Sheet.close(); toast('Gespräch gespeichert'); render(); if ((ipDue(pid) || (ipAkt(pid) || {}).vor) && devP(pid)) { UI.ip = null; const x = ipAkt(pid); if (x && x.vor && !ipDue(pid)) { UI.ip = { ...x, ziel: v.ziel || x.ziel || '' }; return setTimeout(() => ipSheet(pid, true), 60); } if (!x) { UI.ip = ipNeu(pid); UI.ip.ziel = v.ziel || ''; } setTimeout(() => ipSheet(pid), 60); } } });
-}
 function viewGespraeche() {
   const l = players().map(p => ({ p, a: gsOf(p.id) })).sort((x, y) => ((x.a[0] || {}).date || '').localeCompare((y.a[0] || {}).date || '') || byName(x.p, y.p)), n = l.filter(x => x.a[0] && D.diff(x.a[0].date, D.today()) <= 42).length;
   return { title: 'Gespräche', back: true, html: `<div class="card"><div class="row"><b class="grow">${n} von ${l.length} in den letzten sechs Wochen</b></div><span class="prog" style="display:block;margin-top:8px"><i style="width:${l.length ? n / l.length * 100 : 0}%"></i></span></div>${sec('Wer ist dran?')}<div class="card list">${l.map(({ p, a }) => `<div class="li" data-a="gsPrep" data-id="${esc(p.id)}"><div class="grow"><div class="t">${esc(p.short || p.name)}</div><div class="s">${a[0] ? `${agoText(a[0].date)}${a[0].ziel ? ' · ' + esc(a[0].ziel) : ''}` : 'noch kein Gespräch'}</div></div>${icon('chev', 'chev')}</div>`).join('') || '<div class="empty">Noch keine Spieler im Kader.</div>'}</div>` };
 }
-const gsProfil = pid => { const l = gsOf(pid); return `<div class="dv-gh" style="margin-top:14px">Gespräche</div>${l.slice(0, 4).map(x => `<div class="notq" style="margin-bottom:6px"><b>${D.long(x.date)}</b>${[x.gut, x.ziel && 'Vereinbart: ' + x.ziel, x.wunsch && 'Wunsch: ' + x.wunsch].filter(Boolean).map(q => `<br>${esc(q)}`).join('')}</div>`).join('')}${ROLE === 'viewer' ? '' : `<button class="btn sm" data-a="gsPrep" data-id="${esc(pid)}">${icon('chat')} Gespräch vorbereiten</button>`}`; };
 Object.assign(window.AX, {
   fkSet: el => { const g = Store.data(el.dataset.id), v = g.fokus === el.dataset.v ? '' : el.dataset.v; Store.patch(el.dataset.id, 'game', { fokus: v }); if (v === 'nein') toast('Kommt als Vorschlag für die nächste Woche'); render(); },
   vorabWeg: el => { const { week: k, day: d, id } = el.dataset, dd = (weekData(k).days || {})[d] || {}; setDay(k, +d, { vorab: (dd.vorab || []).filter(x => x !== id) }); render(); },
   vorabEdit: el => { const { week: k, day: d } = el.dataset, dd = (weekData(k).days || {})[d] || {}; openForm({ title: 'Wer fehlt?', value: { sel: dd.vorab || [] }, fields: [{ k: 'sel', t: 'multi', opts: players().map(p => ({ v: p.id, l: p.short || p.name })) }], onSave: async v => { setDay(k, +d, { vorab: v.sel }); await Sheet.close(); render(); } }); },
   nzTag: async el => { const { week: k, day: d } = el.dataset; await Sheet.close(); go('#/training/woche/' + k); setTimeout(() => dayPopup(k, d), 60); },
-  gsPrep: el => ROLE === 'viewer' ? devPlayerView(el.dataset.id, 'training') : gsSheet(el.dataset.id),
   eoAlle: () => { UI.eoA = null; eoAlleSheet(); }, eoATog: el => { const S = UI.eoA, id = el.dataset.id; S.has(id) ? S.delete(id) : S.add(id); eoAlleSheet(); },
   eoAGo: async () => { const l = eoSicher().filter(x => UI.eoA.has(x.e.id)); l.forEach(({ e, v }) => Store.patch(e.id, 'exercise', { tphases: v.t, phases: v.p })); UI.eoA = null; await Sheet.close(); toast(`${cap(l.length, 'Übung', 'Übungen')} eingeordnet`); render(); },
 });

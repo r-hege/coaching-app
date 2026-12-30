@@ -24,7 +24,7 @@ const kvClamp = x => Math.max(0, Math.min(100, x));
 // Minuten je Spieler zwischen zwei Tagen (b nicht mehr eingeschlossen)
 function minutesBetween(a, b) {
   const m = {}; let n = 0;
-  for (const g of Store.all('game')) { if (g.cancelled || g.date < a || g.date >= b || !((g.squad || []).length || (g.start11 || []).length)) continue; n++; for (const [id, x] of Object.entries(minutesOf(g).mins)) m[id] = (m[id] || 0) + x; }
+  for (const g of Store.all('game')) { if (g.cancelled || g.date < a || g.date >= b || !zaehlt(g.date) || !((g.squad || []).length || (g.start11 || []).length)) continue; n++; for (const [id, x] of Object.entries(minutesOf(g).mins)) m[id] = (m[id] || 0) + x; }
   return { m, n };
 }
 // Kennzahlen je Spieler, alle auf 0–100 gebracht (50 = Mannschaftsschnitt, außer Fähigkeiten)
@@ -32,7 +32,7 @@ function kvStats(g) {
   const ps = players(), D0 = g.date <= D.today() ? g.date : D.add(D.today(), 1), avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
   const T = devTeam(), PT = { S: 3, U: 1, N: 0 }, base = { top: 92, good: 78, okay: 64, q: 48 };
   // Punkte pro Spiel, gewichtet nach Minuten. Wer wenig Spiele hat, wird zum Mannschaftsschnitt gezogen (4 volle Spiele Gewicht)
-  const rated = Store.all('game').filter(x => x.date < D0 && x.id !== g.id && !x.cancelled && !noRate(x) && outcome(x) && ((x.squad || []).length || (x.start11 || []).length)), acc = {}, team = rated.map(x => PT[outcome(x)]), tAvg = avg(team);
+  const rated = Store.all('game').filter(x => x.date < D0 && zaehlt(x.date) && x.id !== g.id && !x.cancelled && !noRate(x) && outcome(x) && ((x.squad || []).length || (x.start11 || []).length)), acc = {}, team = rated.map(x => PT[outcome(x)]), tAvg = avg(team);
   for (const x of rated) { const r = minutesOf(x); for (const [id, m] of Object.entries(r.mins)) { if (!m) continue; const o = acc[id] || (acc[id] = { m: 0, p: 0, n: 0, w: 0, goals: 0 }), sh = m / r.len; o.m += sh; o.p += PT[outcome(x)] * sh; o.n++; if (outcome(x) === 'S') o.w++; } for (const e of x.tl || []) if (e.t === 'goal' && e.side === 'f' && e.who && acc[e.who]) acc[e.who].goals++; }
   const bt = beteiligungData().tr.filter(x => x.date < D0 && x.date >= D.add(D0, -42)), wk = bt.filter(x => D.diff(x.date, D0) <= 7);
   const r28 = minutesBetween(D.add(D0, -28), D0), r8 = minutesBetween(D.add(D0, -8), D0), mean = avg(ps.map(p => r28.m[p.id] || 0)), top8 = Math.max(1, ...Object.values(r8.m));
