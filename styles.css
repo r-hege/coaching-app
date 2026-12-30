@@ -2881,3 +2881,39 @@ button.zth{width:100%;min-height:48px;margin:0;padding:0;border:0;background:non
 .mn{margin:10px 0;padding:2px 12px 8px;border-radius:13px;background:var(--soft);color:var(--ink);text-align:left}.mnk{display:flex;align-items:center;gap:10px}.mn small{flex:1;font-size:13px;line-height:1.35;color:var(--mute)}
 .mn .link{min-height:48px;min-width:48px;flex:none}.mnt{display:block;width:100%;min-height:48px;padding:2px 0;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;line-height:1.4;font-weight:600;text-align:left;cursor:pointer}
 .mnt span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}.mnt.auf span{-webkit-line-clamp:none}
+/* ── Zwei Handys gleichzeitig: leiser Punkt, wenn eine verdrängte Eingabe aufgehoben ist ── */
+#sync.zwei{background:#7ee2a8;box-shadow:0 0 0 3px #f5b301}
+/* Nachtrag nach dem Spiel: ein Weg, große Flächen, eine Frage nach der anderen */
+.ntbar{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:0 0 16px}.ntbar span{border-top:4px solid var(--line);padding-top:5px;font-size:12.5px;font-weight:650;color:var(--mute);text-align:center}.ntbar .ok{border-color:var(--accent)}.ntbar .on{border-color:var(--accent);color:var(--ink)}
+.nth{margin:0 0 14px;font-size:23px;line-height:1.18;letter-spacing:-.35px;text-wrap:balance}
+.nte{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}.nte small{display:block;font-size:15px;font-weight:650;color:var(--mute);margin-bottom:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ntz{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;height:104px;border-radius:20px;background:var(--soft);overflow:hidden}.ntz b{font-size:50px;line-height:1;font-variant-numeric:tabular-nums}.ntz b{text-align:center}.ntz button{height:100%;min-width:0;padding:0;border:0;background:none;color:var(--accent);font-size:27px;font-weight:600;cursor:pointer}.ntz button:disabled{opacity:.3}
+.ntaus{display:block;margin:14px auto 0;min-height:44px}
+.ntcs{display:flex;flex-wrap:wrap;gap:8px}.ntc{min-height:46px;padding:0 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;font-weight:650;display:inline-flex;align-items:center;gap:7px;cursor:pointer}.ntc small{font-size:13px;color:var(--mute)}.ntc.leise{border-color:transparent;background:none;color:var(--accent)}
+.ntph{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}.ntph button{min-width:0;min-height:72px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:7px 3px;cursor:pointer}.ntph b{display:block;font-size:19px}.ntph small{display:block;margin-top:2px;font-size:12px;line-height:1.15;color:var(--mute);hyphens:auto}
+.ntc.on,.ntph .on{background:var(--accent);border-color:var(--accent);color:#fff}.ntc.on small,.ntph .on small{color:inherit}
+@media (prefers-color-scheme:dark){.ntc.on,.ntph .on{color:#1a1430}}
+.ntend{text-align:center;margin:2px 0 16px}.ntend b{display:block;font-size:62px;line-height:1.1;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}.ntend small,.ntend span{font-size:15px;color:var(--mute)}.ntf{display:flex;gap:12px;align-items:flex-start;padding:11px 2px;border-top:1px solid var(--line);font-size:15.5px;line-height:1.35}.ntf svg{flex:none;width:22px;height:22px;color:var(--accent)}.ntf small{display:block;font-size:13.5px;color:var(--mute)}
+@media (max-width:350px){.ntz{grid-template-columns:40px 1fr 40px}.ntz b{font-size:42px}}
+/* Gespräche mit Grund */
+.imz{gap:8px;cursor:default}.imz>button.grow{border:0;background:none;color:var(--ink);text-align:left;padding:4px 0;min-height:48px;min-width:0;cursor:pointer}.imz b{display:block;font-size:16px}.imz small{display:block;font-size:13.5px;line-height:1.35;color:var(--mute);overflow-wrap:anywhere}.imz .btn{min-height:44px;flex:none}.imz .iconbtn{min-width:40px;min-height:44px;flex:none;color:var(--mute)}.imz.ok small{text-decoration:line-through}.imfertig{margin:10px 4px 0;font-weight:650}.imd{margin:8px 4px 0}
+/* Übung tauschen */
+.tazz{display:flex;align-items:center;gap:11px;width:100%;margin:10px 0 2px;padding:11px 12px;border:0;border-radius:14px;background:var(--warnSoft);color:var(--ink);text-align:left;cursor:pointer}.tazz .grow,.tav .grow{flex:1;min-width:0}.tazz svg{flex:none;color:var(--warn)}.tazz b{display:block;font-size:14.5px;line-height:1.3}.tazz small{display:block;font-size:13px;color:var(--mute);overflow-wrap:anywhere}.tazz em{font-style:normal;font-weight:700;font-size:14px;color:var(--warn)}
+.tas{padding:12px 0;border-top:1px solid var(--line)}.tas:first-of-type{border-top:0}.tas .row{gap:10px;align-items:flex-start}.tas b{font-size:16px}.tas small{display:block;font-size:13.5px;line-height:1.35;color:var(--mute)}.tas .btn{min-height:44px}.tav{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;margin-top:8px;padding:9px 13px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer}.tav svg{flex:none;color:var(--accent)}.tav b{font-size:15px}
+/* Sterne: Gelb von den Jungs, Blau vom Trainerteam */
+.stbox{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:10px 0 4px}.ster{display:flex}.ster button{width:44px;height:44px;border:0;background:none;padding:0;font-size:31px;line-height:1;color:var(--line);cursor:pointer}.ster .blau{color:#2563eb}.ster .gelb{color:#eab308}.ster.klein button{width:36px;font-size:24px}.ster button:disabled{cursor:default}.stt{display:flex;flex-direction:column;font-size:13.5px;line-height:1.35;color:var(--mute)}.stt .blau{color:#2563eb}.stt .gelb{color:#a16207}
+@media (prefers-color-scheme:dark){.ster button{color:#453d5e}.ster .blau,.stt .blau{color:#7eaaff}.ster .gelb,.stt .gelb{color:#f5c21b}}
+.stz{padding:6px 0;font-size:14px;line-height:1.4}.stz b{display:block}.stz span{color:var(--mute)}.stl2{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:14.5px;line-height:1.3}
+/* Steckbrief */
+.skn{gap:8px;margin-bottom:10px;flex-wrap:wrap}.skn select{flex:1;min-width:150px;min-height:44px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:16px;padding:0 10px}.skn .btn{min-height:44px}
+/* Kabinen-Bildschirm */
+.kbv canvas{display:block;width:100%;height:auto;margin-top:12px;border-radius:10px;border:1px solid var(--line)}
+#kb{position:fixed;inset:0;z-index:90;background:#000;display:grid;place-items:center;overflow:hidden}#kb[hidden]{display:none}#kb canvas{display:block;width:100%;height:100%}.kbs.dreh{transform:rotate(90deg)}
+.kbz{position:absolute;top:0;bottom:70px;width:50%;border:0;background:none;cursor:pointer}.kbz.l{left:0;width:30%}.kbz.r{right:0;width:70%}
+.kbc{position:absolute;left:50%;bottom:calc(var(--safeB) + 14px);transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:5px;border-radius:16px;background:#000000c9;color:#fff;font-size:15px;white-space:nowrap;transition:opacity .4s}.kbc button{min-width:44px;min-height:44px;padding:0 12px;border:0;border-radius:12px;background:#ffffff26;color:#fff;font-size:15px;font-weight:650;cursor:pointer}.kbc svg{vertical-align:middle}
+.kbf{position:absolute;left:0;bottom:0;height:4px;width:100%;background:#ffd166;transform-origin:left;animation:kbf linear both}@keyframes kbf{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+#kb.leise{cursor:none}#kb.leise .kbc{opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.kbf{display:none}}
+/* Menü in Kategorien */
+.mtiles+.sec,.medit+.sec{margin-top:18px}.medit:empty{min-height:52px;display:grid;place-items:center}.medit:empty::after{content:'leer, hierher ziehen';font-size:13px;color:var(--mute)}
+@media (min-width:900px){.mtiles[data-kat]{grid-template-columns:repeat(6,minmax(0,1fr))}}

@@ -1,0 +1,34 @@
+'use strict';
+/* Steckbrief (P22): eine PDF-Seite je Spieler für den nächsten Trainer. Fakten statt Noten: keine Einstufung, keine Merkmal-Zahlen, kein Vergleich mit anderen.
+   Alles kommt aus der App. Zwei Sätze schreibt der Trainer selbst: player.steck { moment, so } = „Ein Moment der Saison“ und „So erreichst du ihn“.
+   Minuten stehen nur da, wenn mindestens die Hälfte seiner Spiele Minuten hat. Gespräche und Wünsche bleiben draußen. */
+window.AX = window.AX || {};
+const skPos = k => String((posvOf(k) || {}).f || k).replace(/\s*\(.*\)$/, '');
+function skFakten(p) {
+  const id = p.id, t = D.today(), tr = beteiligungData().tr.filter(x => x.date <= t), sp = Store.all('game').filter(g => !g.cancelled && !g.tentative && g.date <= t && zaehlt(g.date) && hasRes(g)).sort(byDate), im = sp.filter(g => (g.squad || []).includes(id) || (g.start11 || []).includes(id)), mit = im.filter(minDa).map(minutesOf).filter(r => id in r.mins);
+  const tore = sp.reduce((s, g) => s + (g.tl || []).filter(e => e.t === 'goal' && e.side === 'f' && e.who === id).length, 0), pl = ipOf(id), x = ipAkt(id) || pl[0] || null, lob = sp.slice().reverse().map(g => ({ g, t: String((g.lob || {})[id] || '').trim() })).filter(o => o.t), pv = Object.entries(p.posv || {}).sort((a, b) => (b[0] === p.best) - (a[0] === p.best) || a[1] - b[1]);
+  const erst = sp.find(g => g.type === 'Liga' && (g.tl || []).some(e => e.t === 'goal' && e.side === 'f' && e.who === id));
+  return { tr: tr.length, da: tr.filter(q => !q.ab.has(id)).length, sp: sp.length, kader: im.length, start: im.filter(g => (g.start11 || []).includes(id)).length, min: mit.length && mit.length * 2 >= im.length ? { n: Math.round(mit.reduce((s, r) => s + r.mins[id], 0)), sp: mit.length, est: mit.some(r => r.est) } : null, tore, x, ok: pl.filter(q => q.fazit === 'ja' && DEVA[q.ba]), lob, stamm: pv.filter(q => q[1] === 1).map(q => skPos(q[0])), auch: pv.filter(q => q[1] === 2).map(q => skPos(q[0])), erst };
+}
+const skMoment = (p, F) => ((p.steck || {}).moment || '').trim() || (F.erst ? `Sein erstes eingetragenes Ligator am ${D.long(F.erst.date)} gegen ${shortOpp(F.erst.opponent)}` : '');
+function skBlatt(p) {
+  const b = paBlatt(), F = skFakten(p), n = p.short || p.name, S = p.steck || {}, pos = F.stamm.length ? F.stamm.slice(0, 3).join(', ') : pgroup(p) === 'TW' ? 'Torwart' : pgroup(p); paKopf(b, n, [p.number ? `Nummer ${p.number}` : '', pos].filter(Boolean).join(' · ') || 'Steckbrief');
+  let y = 118; const z = [F.auch.length ? `spielt auch ${F.auch.slice(0, 3).join(', ')}` : '', FOOT[p.foot] ? (p.foot === 'B' ? 'beidfüßig' : `starker Fuß ${FOOT[p.foot]}`) : '', p.bmonth >= 1 && p.bmonth <= 12 ? `geboren im ${MONTHS[p.bmonth - 1]}` : ''].filter(Boolean).join('   ·   '); if (z) { b.t(40, y + 8, z, 'h', 11.5, PA.grau, 'l', 515); y += 26; }
+  // Zahlen: nur was wirklich eingetragen ist
+  const T = [F.tr ? [`${F.da}`, `von ${F.tr} Trainings dabei`] : null, F.sp ? [`${F.kader}`, `von ${F.sp} Spielen im Kader`] : null, F.kader ? [`${F.start}`, 'mal in der Startelf'] : null, F.min ? [`${F.min.est ? 'etwa ' : ''}${F.min.n.toLocaleString('de-DE')}`, `Minuten in ${cap(F.min.sp, 'Spiel', 'Spielen')}`] : null, F.tore ? [`${F.tore}`, F.tore === 1 ? 'Tor' : 'Tore'] : null].filter(Boolean);
+  if (T.length) { const w = (515 - (T.length - 1) * 10) / T.length; T.forEach(([a, s], i) => { const x = 40 + i * (w + 10); b.r(x, y, w, 62, PA.soft, 13).t(x + w / 2, y + 31, a, 'hb', 20, PA.ink, 'c', w - 12).t(x + w / 2, y + 48, s, 'h', 9, PA.grau, 'c', w - 10); }); y += 90; } else y += 10;
+  const kasten = (titel, txt, unter, leer = 0) => { const l = txt ? paUmbruch(txt, 'hb', 13.5, 475, 3) : [], u = unter ? paUmbruch(unter, 'h', 10.5, 475, 3) : [], h = 30 + l.length * 17 + u.length * 14 + (leer ? leer * 24 : 0) + (l.length || u.length ? 4 : 0); b.r(40, y, 515, h, PA.soft, 14).t(58, y + 20, titel, 'h', 10, PA.grau); let q = y + 24; l.forEach(s => { q += 15; b.t(58, q, s, 'hb', 13.5); q += 2; }); u.forEach(s => { q += 13; b.t(58, q, s, 'h', 10.5, PA.grau); q += 1; }); for (let i = 0; i < leer; i++) { q += 23; b.l(58, q, 537, q, '#cfc7ea', 1); } y += h + 10; };
+  const st = F.x && DEVA[F.x.st], ba = F.x && DEVA[F.x.ba];
+  kasten('Das macht ihn stark', st ? st.l : '', F.lob.slice(0, 2).map(o => `„${o.t}“ (gegen ${shortOpp(o.g.opponent)})`).join('  '), st || F.lob.length ? 0 : 1);
+  if (F.ok.length) kasten('Geschafft', [...new Set(F.ok.map(q => DEVA[q.ba].l))].slice(0, 5).join(', '), 'Baustellen, die er in dieser Zeit besser hinbekommen hat');
+  if (ba) { const s = tpStufe(p.id, F.x); kasten(F.x.fazit ? 'Daran hat er zuletzt gearbeitet' : 'Daran arbeitet er', ba.l, [s ? `Schon gesehen: ${TP[s - 1][1]}.` : '', F.x.ziel ? `In seinen Worten: „${F.x.ziel}“` : ''].filter(Boolean).join(' ')); } else kasten('Daran arbeitet er', '', '', 1);
+  const mo = skMoment(p, F), so = (S.so || '').trim(); kasten('Ein Moment der Saison', mo, '', mo ? 0 : 1); kasten('So erreichst du ihn', so, '', so ? 0 : 2);
+  if (y < 720) { const zl = Math.min(4, Math.floor((796 - y - 34) / 24)); if (zl > 0) kasten('Das solltest du noch wissen', '', '', zl); }
+  return paFuss(b, `${paVerein()} · ${paTeam()} · Stand ${D.full(D.today())} · Fakten aus der App, keine Noten. Nur für Trainer.`);
+}
+function skPapier(v) { const l = v === 'alle' ? msReihe() : [Store.get(v)].filter(Boolean); return { bl: l.map(skBlatt), t: v === 'alle' ? `Steckbriefe ${paTeam()}` : `Steckbrief ${l[0] ? l[0].short || l[0].name : ''}` }; }
+const skNav = S => `<div class="row skn"><select data-sk="1" aria-label="Spieler"><option value="alle" ${S.v === 'alle' ? 'selected' : ''}>Alle, ${players().length} Seiten</option>${msReihe().map(p => `<option value="${esc(p.id)}" ${S.v === p.id ? 'selected' : ''}>${esc(`${p.number ? p.number + ' ' : ''}${p.short || p.name}`)}</option>`).join('')}</select>${S.v === 'alle' || !canEdit('player') ? '' : '<button class="btn sm" data-a="skText">Zwei Sätze schreiben</button>'}</div>`;
+document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.sk && UI.pa) { UI.pa.v = e.target.value; paSheet(); } });
+Object.assign(window.AX, {
+  skText: () => { const id = UI.pa.v, p = Store.get(id), S = p.steck || {}, F = skFakten(p); openForm({ title: `Steckbrief ${p.short || p.name}`, value: { moment: (S.moment || '').trim() || skMoment(p, F), so: S.so || '' }, top: '<p class="tiny mute" style="margin-top:0">Schreib, was dem nächsten Trainer hilft. Nichts über Familie, Gesundheit oder Schule.</p>', fields: [{ k: 'moment', l: 'Ein Moment der Saison', t: 'textarea', ph: 'z. B. Siegtor nach eigener Balleroberung' }, { k: 'so', l: 'So erreichst du ihn', t: 'textarea', ph: 'z. B. Erst fragen, dann erklären' }], onSave: v => { if (Store.patch(id, 'player', { steck: { moment: v.moment.trim(), so: v.so.trim() } }) === false) return; paSheet(); } }); },
+});

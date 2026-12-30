@@ -180,7 +180,7 @@ function werVor(g) {
 function werSheet(id, dann) {
   const g = Store.get(id); if (!g) return; if (!UI.wer || UI.wer.id !== id) UI.wer = { id, dann: !!dann, ...werVor(g) }; const S = UI.wer, ps = msReihe(), n = k => ps.filter(p => S.v[p.id] === 'g' || S.v[p.id] === k).length, offen = ps.filter(p => S.v[p.id] === '?').length;
   const gr = (o, l, knopf = '') => { const x = ps.filter(p => S.o[p.id] === o); return x.length ? `<div class="sub"><span class="grow">${l}</span>${knopf}</div><div class="wer">${x.map(p => { const v = S.v[p.id]; return `<button class="w${v === '?' ? 'o' : v}" data-a="werTap" data-id="${esc(p.id)}" aria-label="${esc(p.short || p.name)}: ${WER[v][1]}"><b>${esc(p.short || p.name)}</b><small>${WER[v][0]}</small></button>`; }).join('')}</div>` : ''; };
-  Sheet.open('Wer hat gespielt?', `<p class="tiny mute">${esc(shortOpp(g.opponent))}, ${D.long(g.date).replace(/\.$/, '')}. ${S.aus ? `Vorbelegt vom Spiel gegen ${esc(shortOpp(S.aus))}. ` : ''}Name antippen ändert.</p>${gr('s', 'Startelf')}${gr('b', 'Von der Bank', offen ? '<button class="btn sm" data-a="werAlle">Alle haben gespielt</button>' : '')}${gr('w', 'Nicht dabei')}`,
+  Sheet.open('Wer hat gespielt?', `${S.dann && ntAn(id) ? ntBalken() : ''}<p class="tiny mute">${esc(shortOpp(g.opponent))}, ${D.long(g.date).replace(/\.$/, '')}. ${S.aus ? `Vorbelegt vom Spiel gegen ${esc(shortOpp(S.aus))}. ` : ''}Name antippen ändert.</p>${gr('s', 'Startelf')}${gr('b', 'Von der Bank', offen ? '<button class="btn sm" data-a="werAlle">Alle haben gespielt</button>' : '')}${gr('w', 'Nicht dabei')}`,
     `<div class="werz"><small>${offen ? `<b>${offen} noch offen</b><br>Wer nicht spielte: antippen` : `1. HZ <b>${n('1')}</b> · 2. HZ <b>${n('2')}</b>${n('2') > MS_ELF || n('1') > MS_ELF ? '<br>Mehr als elf teilen sich die Zeit' : ''}`}</small><button class="btn" data-a="werSpaeter">Später</button><button class="btn primary" data-a="werSave" ${!offen && n('1') + n('2') ? '' : 'disabled'}>Passt</button></div>`); Sheet.kind = 'wer';
 }
 // Minuten: Wer in einer Halbzeit mitgemacht hat, teilt sie sich mit den anderen. Bleibt eine Schätzung.
@@ -205,8 +205,8 @@ Object.assign(window.AX, {
   werTap: el => { const S = UI.wer, id = el.dataset.id, k = WER_KREIS[S.o[id]]; S.v[id] = S.v[id] === '?' ? 'b' : k[(k.indexOf(S.v[id]) + 1) % k.length]; if (navigator.vibrate) navigator.vibrate(12); werSheet(S.id); },
   // Ohne bekannte Startelf heißt „alle“: ganz (die Zeit wird geteilt), sonst zweite Halbzeit
   werAlle: () => { const S = UI.wer; for (const id in S.v) if (S.v[id] === '?') S.v[id] = S.st ? '2' : 'g'; werSheet(S.id); },
-  werSpaeter: async () => { const S = UI.wer; UI.wer = null; await Sheet.close(); if (S.dann) reflSheet(S.id); },
+  werSpaeter: async () => { const S = UI.wer; UI.wer = null; if (S.dann && ntAn(S.id)) { UI.nt.ohneWer = true; return ntWeiter(); } await Sheet.close(); if (S.dann) reflSheet(S.id); },
   werSave: async () => { const S = UI.wer, g = Store.data(S.id), len = gameLen(g), wer = Object.fromEntries(Object.entries(S.v).filter(([, x]) => x !== 'w')), sq = g.squad || [], st = g.start11 || [], eins = Object.keys(wer).filter(id => wer[id] === 'g' || wer[id] === '1');
     const part = { wer, mins: werMin(S.v, len), minsLen: len, squad: [...sq.filter(id => wer[id] || !Store.items.has(id)), ...Object.keys(wer).filter(id => !sq.includes(id))] }; if (!st.length && eins.length <= MS_ELF) part.start11 = eins;
-    if (Store.patch(S.id, 'game', part) === false) return; UI.wer = null; await Sheet.close(); toast('Gespeichert'); render(); if (S.dann) reflSheet(S.id); },
+    if (Store.patch(S.id, 'game', part) === false) return; UI.wer = null; if (S.dann && ntAn(S.id)) { render(); return ntWeiter(); } await Sheet.close(); toast('Gespeichert'); render(); if (S.dann) reflSheet(S.id); },
 });

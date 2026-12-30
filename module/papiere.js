@@ -1,7 +1,7 @@
 'use strict';
 /* Papiere (Version 5.4): Wochenzettel, Monatsplan, Einschätzungsbogen und Entwicklungsplan als PDF im Stil der App.
    Ein Blatt ist eine Liste von Zeichenbefehlen (Text, Linie, runde Fläche, Vieleck, Bild). Dieselbe Liste wird als Vorschau gemalt und als PDF geschrieben,
-   ohne fremde Bibliothek und ohne Internet. Kein Blatt enthält Level, Einstufungen oder Spielzeiten.
+   ohne fremde Bibliothek und ohne Internet. Kein Blatt enthält Level oder Einstufungen. Spielzeiten stehen nur im Steckbrief für den nächsten Trainer (steckbrief.js).
    Einschätzungsbogen: 'alt' = Vorlage des Trainers, 'neu' = neues Aussehen mit denselben Punkten, 'app' = Merkmale der App mit Skala und Pfeilen
    week:<KW>.zettel { titel } */
 window.AX = window.AX || {};
@@ -143,21 +143,22 @@ function paPlanBlatt(p, x) {
 }
 
 // ── Seite und Vorschau ──
-const PA_ARTEN = { woche: ['Wochenzettel', 'Spiele, Prinzipien, Trainings und Gespräche'], monat: ['Monatsplan', 'Für die Spieler: Trainings, Spiele, Events, freie Tage'], bogen: ['Einschätzungsbogen', 'Drei Versionen, für Feldspieler und Torhüter'], aufbau: ['Trainingszettel', 'Nächstes Training: Ablauf, Teams, Platzplan, Platz zum Schreiben'] };
+const PA_ARTEN = { woche: ['Wochenzettel', 'Spiele, Prinzipien, Trainings und Gespräche'], monat: ['Monatsplan', 'Für die Spieler: Trainings, Spiele, Events, freie Tage'], bogen: ['Einschätzungsbogen', 'Drei Versionen, für Feldspieler und Torhüter'], aufbau: ['Trainingszettel', 'Nächstes Training: Ablauf, Teams, Platzplan, Platz zum Schreiben'], steck: ['Steckbrief', 'Eine Seite je Spieler für den nächsten Trainer, Fakten statt Noten'] };
 function paBauen() { const S = UI.pa; if (S.k === 'aufbau') return ztPapier(S.v); if (S.k === 'woche') return { bl: paWoche(S.v), t: `Wochenzettel KW ${+S.v.slice(6)}` }; if (S.k === 'monat') return { bl: paMonat(S.v), t: `Monatsplan ${D.parse(S.v + '-01').toLocaleDateString('de-DE', { month: 'long' })} ${S.v.slice(0, 4)}` };
+  if (S.k === 'steck') return skPapier(S.v);
   if (S.k === 'plan') { const p = Store.get(S.v); return { bl: [paPlanBlatt(p, ipAkt(p.id))], t: `Entwicklungsplan ${p.short || p.name}` }; }
   const f = (PA_BOGEN[S.art] || PA_BOGEN.app)[1], l = S.v === 'alle' ? players().map(p => f(pgroup(p) === 'TW', p.short || p.name)) : [f(S.v === 'tw', '')]; return { bl: l.length ? l : [f(false, '')], t: `Einschätzungsbogen ${paTeam()}` }; }
 async function paSheet() {
   await paWappen(); await ztBilder(UI.pa); const S = UI.pa, { bl, t } = paBauen(), wann = S.k === 'woche' ? `KW ${+S.v.slice(6)} · ${D.short(D.fromKey(S.v))} bis ${D.short(D.add(D.fromKey(S.v), 6))}` : S.k === 'monat' ? D.month(S.v + '-01') : '', ch = (l, cur, a) => `<div class="att-chips">${l.map(([v, n]) => `<button class="attc pk ${cur === v ? 'on' : ''}" data-a="${a}" data-v="${v}">${n}</button>`).join('')}</div>`;
-  const nav = wann ? `<div class="pan"><button class="iconbtn" data-a="paNav" data-d="-1" aria-label="Zurück">${icon('left')}</button><b>${esc(wann)}</b><button class="iconbtn" data-a="paNav" data-d="1" aria-label="Weiter">${icon('right')}</button></div>` : S.k === 'plan' || S.k === 'aufbau' ? '' : ch(Object.entries(PA_BOGEN).map(([k, [l]]) => [k, l]), S.art || 'app', 'paBogenA') + ch([['feld', 'Feldspieler'], ['tw', 'Torwart'], ['alle', `Für alle, ${players().length}`]], S.v, 'paBogenV');
+  const nav = wann ? `<div class="pan"><button class="iconbtn" data-a="paNav" data-d="-1" aria-label="Zurück">${icon('left')}</button><b>${esc(wann)}</b><button class="iconbtn" data-a="paNav" data-d="1" aria-label="Weiter">${icon('right')}</button></div>` : S.k === 'steck' ? skNav(S) : S.k === 'plan' || S.k === 'aufbau' ? '' : ch(Object.entries(PA_BOGEN).map(([k, [l]]) => [k, l]), S.art || 'app', 'paBogenA') + ch([['feld', 'Feldspieler'], ['tw', 'Torwart'], ['alle', `Für alle, ${players().length}`]], S.v, 'paBogenV');
   Sheet.open(S.k === 'plan' ? 'Entwicklungsplan' : PA_ARTEN[S.k][0], `${nav}${S.k === 'aufbau' ? ztSchalter(S.v) : ''}${S.k === 'woche' ? `<div class="row" style="gap:8px;margin-bottom:10px"><button class="btn sm grow" data-a="paTitel">Überschrift</button><button class="btn sm grow" data-a="talkEdit" data-week="${S.v}">Gespräche</button></div>` : ''}<div class="pav" id="pa-v"></div>${bl.length > 1 && S.k !== 'aufbau' ? `<div class="tiny mute" style="margin-top:6px">Erste von ${bl.length} Seiten</div>` : ''}`,
     `<button class="btn" data-a="paLaden">Speichern</button><button class="btn primary" data-a="paTeilen">PDF teilen</button>`, () => bl.slice(0, S.k === 'aufbau' ? 9 : 1).forEach((x, i) => { const c = paMalen(x, 420); c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Vorschau${i ? `, Seite ${i + 1}` : ''}: ` + t); if (i) c.style.marginTop = '12px'; $('#pa-v').appendChild(c); }));
 }
 const paDatei = () => { const { bl, t } = paBauen(); return new File([paPdf(bl, t)], t.replace(/[^\wäöüÄÖÜß ]/g, '') + '.pdf', { type: 'application/pdf' }); };
 function paSichern() { const f = paDatei(), a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 function viewPapiere() {
-  const k = soWochen().neu, nm = D.today().slice(8) >= '20' ? D.add(D.today().slice(0, 8) + '28', 7).slice(0, 7) : D.today().slice(0, 7), v = { woche: k, monat: nm, bogen: 'feld', aufbau: ppNaechst() }, c = { woche: '#0e7f7b', monat: '#5a43bd', bogen: '#c2410c', aufbau: '#2c7a4b' };
-  return { title: 'Papiere', back: true, html: `<div class="card list">${Object.entries(PA_ARTEN).filter(([a]) => v[a]).map(([a, [t, s]]) => `<div class="li" data-a="paOpen" data-k="${a}" data-v="${v[a]}"><span class="pai" style="--c:${c[a]}">${icon({ woche: 'training', monat: 'cal', bogen: 'users', aufbau: 'feld' }[a])}</span><div class="grow"><div class="t">${t}</div><div class="s">${s}</div></div>${icon('chev', 'chev')}</div>`).join('')}</div>` };
+  const k = soWochen().neu, nm = D.today().slice(8) >= '20' ? D.add(D.today().slice(0, 8) + '28', 7).slice(0, 7) : D.today().slice(0, 7), v = { woche: k, monat: nm, bogen: 'feld', aufbau: ppNaechst(), steck: (msReihe()[0] || {}).id || '' }, c = { steck: '#1d4ed8', woche: '#0e7f7b', monat: '#5a43bd', bogen: '#c2410c', aufbau: '#2c7a4b' };
+  return { title: 'Papiere', back: true, html: `<div class="card list">${Object.entries(PA_ARTEN).filter(([a]) => v[a]).map(([a, [t, s]]) => `<div class="li" data-a="paOpen" data-k="${a}" data-v="${v[a]}"><span class="pai" style="--c:${c[a]}">${icon({ woche: 'training', monat: 'cal', bogen: 'users', aufbau: 'feld', steck: 'users' }[a])}</span><div class="grow"><div class="t">${t}</div><div class="s">${s}</div></div>${icon('chev', 'chev')}</div>`).join('')}</div>` };
 }
 Object.assign(window.AX, {
   paOpen: el => { UI.pa = { k: el.dataset.k, v: el.dataset.v, art: 'app' }; paSheet(); }, paPlan: el => { UI.pa = { k: 'plan', v: el.dataset.id }; paSheet(); },

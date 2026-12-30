@@ -91,7 +91,7 @@ function liveLine(g, edit) {
     else rows.push({ min: e.min, o: 2, h: `<span class="lvl-i n">✎</span><div class="grow"><b class="nt">${esc(e.txt)}</b></div>${edit ? `<button class="iconbtn" data-a="liveDel" data-id="${esc(e.id)}" aria-label="Notiz löschen">${icon('trash')}</button>` : ''}` });
   }
   (g.subs || []).forEach((x, i) => rows.push({ min: x.min, o: 0, h: `<span class="lvl-i s">⇄</span><div class="grow"><b>${esc(playerName(x.in))}</b><small>für ${esc(playerName(x.out))}</small></div>${edit ? `<button class="iconbtn" data-a="liveSubDel" data-i="${i}" aria-label="Wechsel löschen">${icon('trash')}</button>` : ''}` }));
-  return rows.sort((a, b) => b.min - a.min || b.o - a.o).map(r => `<div class="lvl"><span class="lvl-m">${r.min}′</span>${r.h}</div>`).join('');
+  return rows.sort((a, b) => b.min - a.min || b.o - a.o).map(r => `<div class="lvl"><span class="lvl-m">${r.min === null ? '' : r.min + '′'}</span>${r.h}</div>`).join('');
 }
 function liveHtml(g) {
   const L = g.live, F = liveField(g), s = liveScore(g), run = L && L.st === 'run', done = L && L.st === 'done', two = ((L || {}).halves || (PLACE_TYPES.includes(g.type) ? 1 : 2)) === 2;

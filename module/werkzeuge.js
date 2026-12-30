@@ -1,9 +1,14 @@
 'use strict';
 /* Werkzeuge (Version 3.3): globale Suche, sortierbares Wappen-Menü, Einrichtungs-Assistent, Feiertage, Spiel-Sprechblase im Periodisierungsplan.
-     setting:menu { order: [Schlüssel], low: [selten genutzt] }  ·  setting:setup { on, done: { aufgabe: true } } */
+     setting:menu { v: 2, order: [Schlüssel], low: [selten genutzt], kat: { Schlüssel: Kategorie } } (kat nur, was der Trainer verschoben hat)  ·  setting:setup { on, done: { aufgabe: true } } */
 window.AX = window.AX || {};
 
 // ── Wappen-Menü ──
+// Kategorien, oben anfangen: was jede Woche von selbst wieder kommt und an vielem hängt. Danach Training und Spiel, Ziele und Wissen, Verein, App.
+// In jeder Kategorie steht vorn, was am stärksten mit anderen Seiten verknüpft ist. Neuer Menüpunkt = hier eintragen, sonst landet er unter „Training und Spiel“.
+const MENU_KAT = [['woche', 'Jede Woche', ['sonntag', 'gespraeche', 'weg', 'team', 'spieler', 'erinnerungen']], ['platz', 'Training und Spiel', ['werkstatt', 'prinzipien', 'video', 'spieltag', 'papiere', 'kabine']],
+  ['wissen', 'Ziele und Wissen', ['ziele', 'lexikon', 'athletik', 'taktik', 'archiv', 'notizen']], ['verein', 'Verein', ['material', 'vereine', 'scouting', 'kontakte']], ['app', 'App', ['kalender', 'einstellungen', 'einrichtung']]];
+const menuKat = (k, C = menuCfg()) => { const v = (C.kat || {})[k]; return MENU_KAT.some(x => x[0] === v) ? v : (MENU_KAT.find(x => x[2].includes(k)) || MENU_KAT[1])[0]; };
 function menuItems() {
   const n = k => Store.all(k).length, need = Store.all('material').filter(m => !matOk({ ...m })).length, gz = Store.all('goal').filter(g => g.area !== 'ideen'), lr = lastReview(), due = rmDue().length, open = mtOpen().length, cu = Store.all('topic').filter(t => topicCues(t).length).length;
   return [
@@ -13,6 +18,7 @@ function menuItems() {
     ['weg', 'flag', 'Entwicklungspläne', (() => { const ps = players(), n = ps.filter(p => !ipDue(p.id)).length; return ps.length ? `${n} von ${ps.length} Spielern haben einen Plan` : 'Sechs Wochen je Spieler'; })()],
     ['papiere', 'box', 'Papiere', 'Wochenzettel, Monatsplan und Einschätzungsbogen als PDF'],
     ['spieler', 'chat', 'Spieler-Seite', 'Antworten, Absagen, Zugänge'],
+    ['kabine', 'video', 'Kabinen-Bildschirm', 'Training und Spiel laufen auf dem Beamer durch'],
     ['prinzipien', 'flag', 'Prinzipien', (() => { const n = PZ_K.reduce((s, k) => s + pzOf(k).length, 0); return n ? `${n} Sätze, die immer gelten` : 'Was soll bei euch immer gelten?'; })()],
     ['gespraeche', 'chat', 'Spielergespräche', (() => { const n = gsFaellig().length; return n ? `${cap(n, 'Spieler', 'Spieler')} dran – Vorbereitung ist fertig` : players().length ? 'Mit allen gesprochen ✓' : 'Noch keine Spieler'; })()],
     ['werkstatt', 'bolt', 'Werkstatt', (() => { const n = pmOffen().length; return n ? `${cap(n, 'offenes Versprechen', 'offene Versprechen')} · Ballzeit, Turnier, Tandems` : 'Ballzeit, Versprechen, Wechselturnier, Tandems'; })()],
@@ -33,25 +39,37 @@ function menuItems() {
     ['einstellungen', 'gear', 'Einstellungen', 'Saisonphasen, Trainingstage & -zeiten, Farbcode, Import/Export']];
 }
 // Der Co-Trainer darf keine Einstellungen speichern – seine Reihenfolge bleibt auf seinem Gerät
-const menuCfg = () => { let c = null; if (ROLE === 'viewer') { try { c = JSON.parse(localStorage.getItem('ca_menu') || 'null'); } catch (_) { } } return { order: [], low: [], ...(c || Store.data('setting:menu') || {}) }; };
+const menuCfg = () => { let c = null; if (ROLE === 'viewer') { try { c = JSON.parse(localStorage.getItem('ca_menu') || 'null'); } catch (_) { } } c = c || Store.data('setting:menu') || {}; // Reihenfolge aus der Zeit vor den Kategorien zählt nicht mehr, „selten genutzt“ bleibt
+  return { order: c.v === 2 ? c.order || [] : [], low: c.low || [], kat: c.kat || {}, v: 2 }; };
 const menuSave = c => { if (ROLE === 'viewer') { try { localStorage.setItem('ca_menu', JSON.stringify(c)); } catch (_) { } } else Store.put('setting:menu', 'setting', c); };
-function menuSorted() { const C = menuCfg(), ix = k => { const i = C.order.indexOf(k); return i < 0 ? 99 : i; }, all = menuItems().filter(x => x[0] !== 'einrichtung' || setupShow()); const s = all.map((x, i) => ({ x, i })).sort((a, b) => ix(a.x[0]) - ix(b.x[0]) || a.i - b.i).map(o => o.x); return { top: s.filter(x => !C.low.includes(x[0])), low: s.filter(x => C.low.includes(x[0])) }; }
+function menuSorted() {
+  const C = menuCfg(), std = MENU_KAT.flatMap(x => x[2]), ix = (l, k) => { const i = l.indexOf(k); return i < 0 ? 99 : i; }, s = menuItems().filter(x => x[0] !== 'einrichtung' || setupShow()).map((x, i) => ({ x, i })).sort((a, b) => ix(C.order, a.x[0]) - ix(C.order, b.x[0]) || ix(std, a.x[0]) - ix(std, b.x[0]) || a.i - b.i).map(o => o.x);
+  const top = s.filter(x => !C.low.includes(x[0])); return { kat: MENU_KAT.map(([k, l]) => ({ k, l, items: top.filter(x => menuKat(x[0], C) === k) })), low: s.filter(x => C.low.includes(x[0])) };
+}
+// Aus Listen je Kategorie wieder die Einstellung machen: gespeichert wird nur, was von der Vorgabe abweicht
+function menuListen(L, low) { const kat = {}; for (const [k, l] of Object.entries(L)) for (const x of l) if (!(MENU_KAT.find(m => m[0] === k) || [0, 0, []])[2].includes(x)) kat[x] = k; const alt = menuCfg().kat; for (const x of low) if (alt[x]) kat[x] = alt[x]; menuSave({ v: 2, order: [...Object.values(L).flat(), ...low], low, kat }); }
 function menuView() {
-  const { top, low } = menuSorted(), ed = UI.menuEdit;
-  const item = ([k, ic, t, s]) => `<div class="li" data-a="open" data-h="#/mehr/${k}"><span class="actions"><a>${icon(ic)}</a></span><div class="grow"><div class="t">${t}</div><div class="s">${esc(s)}</div></div>${icon('chev', 'chev')}</div>`;
-  const erow = ([k, ic, t], i, a, isLow) => `<div class="li mrow" data-mk="${k}"><span class="grip" data-grip="1" aria-hidden="true">${icon('grip')}</span><span class="actions"><a>${icon(ic)}</a></span><div class="grow"><div class="t">${t}</div></div><button class="iconbtn" data-a="menuMove" data-k="${k}" data-d="-1" ${i ? '' : 'disabled'} aria-label="${t} nach oben">${icon('up')}</button><button class="iconbtn" data-a="menuMove" data-k="${k}" data-d="1" ${i < a.length - 1 ? '' : 'disabled'} aria-label="${t} nach unten">${icon('down')}</button><button class="link sm" data-a="menuLow" data-k="${k}">${isLow ? 'hoch' : 'selten'}</button></div>`;
-  let h = `<button class="gsbtn" data-a="gSearch">${icon('search')}<span>Alles durchsuchen …</span></button><div class="sec" style="margin-top:12px"><span class="grow">${ed ? 'Reihenfolge ändern' : 'Menü'}</span><button class="link" data-a="menuEdit">${ed ? '✓ Fertig' : 'Anordnen'}</button></div>`;
-  if (ed) h += `<div class="tiny mute" style="margin:0 4px 8px">Am Griff ziehen oder Pfeile antippen. „selten“ schiebt einen Punkt nach unten in „Selten genutzt“.</div>`;
-  const MC = { sonntag: '#127f82', weg: '#15803d', papiere: '#5a43bd', werkstatt: '#b45309', prinzipien: '#0e6f6a', gespraeche: '#15803d', spieler: '#c4622d', erinnerungen: '#7a5af0', kalender: '#2f6bdb', team: '#8a3fc4', spieltag: '#5a43bd', lexikon: '#1c8a4c', athletik: '#d9622b', ziele: '#d99a12', taktik: '#138a86', kontakte: '#2b8fc9', vereine: '#b5478f', material: '#8a6a3c', scouting: '#3d59c9', einrichtung: '#0e7490', einstellungen: '#64748b' };
-  const cnt = { spieler: Sp.d ? Sp.d.signal.length : 0, erinnerungen: rmDue().length, notizen: notesOpen().length, team: mtOpen().length, material: Store.all('material').filter(q => !matOk({ ...q })).length, einrichtung: setupTasks().filter(q => !q.ok).length }, tile = ([k, ic, t, s]) => `<button class="mt4" style="--mc:${MC[k] || '#5a43bd'}" data-a="open" data-h="#/mehr/${k}" title="${esc(s)}"><span class="ic">${icon(ic)}</span><b>${t.replace('Spieltags-Aufgaben', 'Spieltags-<br>Aufgaben')}</b>${cnt[k] ? `<em>${cnt[k]}</em>` : ''}</button>`;
-  h += ed ? `<div class="card list medit" id="mlist">${top.map((x, i, a) => erow(x, i, a, false)).join('')}</div>` : `<div class="mtiles">${top.map(tile).join('')}</div>`;
-  if (low.length) h += ed ? sec('Selten genutzt') + `<div class="card list medit">${low.map((x, i, a) => erow(x, i, a, true)).join('')}</div>` : `<details class="mlow"><summary>Selten genutzt · ${low.length}</summary><div class="mtiles">${low.map(tile).join('')}</div></details>`;
+  const { kat, low } = menuSorted(), ed = UI.menuEdit;
+  const erow = ([k, ic, t], i, a, isLow, erst, letzt) => `<div class="li mrow" data-mk="${k}"><span class="grip" data-grip="1" aria-hidden="true">${icon('grip')}</span><span class="actions"><a>${icon(ic)}</a></span><div class="grow"><div class="t">${t}</div></div><button class="iconbtn" data-a="menuMove" data-k="${k}" data-d="-1" ${i || !erst ? '' : 'disabled'} aria-label="${t} nach oben">${icon('up')}</button><button class="iconbtn" data-a="menuMove" data-k="${k}" data-d="1" ${i < a.length - 1 || !letzt ? '' : 'disabled'} aria-label="${t} nach unten">${icon('down')}</button><button class="link sm" data-a="menuLow" data-k="${k}">${isLow ? 'hoch' : 'selten'}</button></div>`;
+  const kopf = `<button class="link" data-a="menuEdit">${ed ? '✓ Fertig' : 'Anordnen'}</button>`; let h = `<button class="gsbtn" data-a="gSearch">${icon('search')}<span>Alles durchsuchen …</span></button>`;
+  if (ed) h += `<div class="tiny mute" style="margin:10px 4px 0">Am Griff ziehen oder Pfeile antippen, auch in eine andere Kategorie. „selten“ schiebt einen Punkt ganz nach unten.</div>`;
+  const MC = { sonntag: '#127f82', weg: '#15803d', papiere: '#5a43bd', werkstatt: '#b45309', prinzipien: '#0e6f6a', kabine: '#7c3aed', gespraeche: '#15803d', spieler: '#c4622d', erinnerungen: '#7a5af0', kalender: '#2f6bdb', team: '#8a3fc4', spieltag: '#5a43bd', lexikon: '#1c8a4c', athletik: '#d9622b', ziele: '#d99a12', taktik: '#138a86', kontakte: '#2b8fc9', vereine: '#b5478f', material: '#8a6a3c', scouting: '#3d59c9', einrichtung: '#0e7490', einstellungen: '#64748b' };
+  const cnt = { gespraeche: ROLE === 'viewer' ? 0 : imWoche().offen.length, weg: players().filter(p => ipAkt(p.id) && ipDue(p.id)).length, werkstatt: pmOffen().filter(p => p.date && p.date <= D.today()).length, spieler: Sp.d ? Sp.d.signal.length : 0, erinnerungen: rmDue().length, notizen: notesOpen().length, team: mtOpen().length, material: Store.all('material').filter(q => !matOk({ ...q })).length, einrichtung: setupTasks().filter(q => !q.ok).length }, tile = ([k, ic, t, s]) => `<button class="mt4" style="--mc:${MC[k] || '#5a43bd'}" data-a="open" data-h="#/mehr/${k}" title="${esc(s)}"><span class="ic">${icon(ic)}</span><b>${t.replace('Spieltags-Aufgaben', 'Spieltags-<br>Aufgaben').replace('Kabinen-Bildschirm', 'Kabinen-<br>Bildschirm').replace('Entwicklungspläne', 'Entwicklungs-<br>pläne').replace('Spielergespräche', 'Spieler-<br>gespräche')}</b>${cnt[k] ? `<em>${cnt[k]}</em>` : ''}</button>`;
+  const voll = ed ? kat : kat.filter(q => q.items.length);
+  voll.forEach((q, n) => { h += sec(q.l, n ? '' : kopf) + (ed ? `<div class="card list medit" data-kat="${q.k}">${q.items.map((x, i, a) => erow(x, i, a, false, !n, n === voll.length - 1)).join('')}</div>` : `<div class="mtiles" data-kat="${q.k}">${q.items.map(tile).join('')}</div>`); });
+  if (!voll.length) h += sec('Menü', kopf);
+  if (low.length || ed) h += ed ? sec('Selten genutzt') + `<div class="card list medit" data-kat="low">${low.map((x, i, a) => erow(x, i, a, true, true, true)).join('')}</div>` : `<details class="mlow"><summary>Selten genutzt · ${low.length}</summary><div class="mtiles">${low.map(tile).join('')}</div></details>`;
   return h;
 }
 const MDrag = { el: null };
-document.addEventListener('pointerdown', e => { const g = e.target.closest && e.target.closest('[data-grip]'); if (!g) return; e.preventDefault(); MDrag.el = g.closest('.mrow'); MDrag.el.classList.add('drag'); try { g.setPointerCapture(e.pointerId); } catch (_) { } });
-document.addEventListener('pointermove', e => { const el = MDrag.el; if (!el) return; e.preventDefault(); const rows = $$('.mrow', el.parentElement).filter(r => r !== el), nx = rows.find(r => { const b = r.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; }); if (nx) { if (el.nextElementSibling !== nx) el.parentElement.insertBefore(el, nx); } else if (el.parentElement.lastElementChild !== el) el.parentElement.appendChild(el); });
-const mDragEnd = () => { if (!MDrag.el) return; MDrag.el.classList.remove('drag'); MDrag.el = null; menuSave({ ...menuCfg(), order: $$('.mrow').map(r => r.dataset.mk) }); render(); };
+document.addEventListener('pointerdown', e => { const g = e.target.closest && e.target.closest('[data-grip]'); if (!g) return; e.preventDefault(); MDrag.el = g.closest('.mrow'); MDrag.el.classList.add('drag'); MDrag.y = null; clearInterval(MDrag.t); MDrag.t = setInterval(mDragLauf, 16); try { g.setPointerCapture(e.pointerId); } catch (_) { } });
+const mDragPlace = y => { const el = MDrag.el; if (!el) return;
+  const L = $$('.medit'), box = L.find(c => y < c.getBoundingClientRect().bottom + 22) || L[L.length - 1], nx = $$('.mrow', box).filter(r => r !== el).find(r => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; });
+  if (nx) { if (el.nextElementSibling !== nx) box.insertBefore(el, nx); } else if (box.lastElementChild !== el) box.appendChild(el); };
+document.addEventListener('pointermove', e => { if (!MDrag.el) return; e.preventDefault(); MDrag.y = e.clientY; mDragPlace(e.clientY); });
+// Nah am oberen oder unteren Rand läuft die Liste mit, damit man auch lange Wege ziehen kann
+const mDragLauf = () => { const y = MDrag.y, v = y == null ? 0 : y < 120 ? -10 : y > innerHeight - 120 ? 10 : 0; if (v) { scrollBy(0, v); mDragPlace(y); } };
+const mDragEnd = () => { if (!MDrag.el) return; clearInterval(MDrag.t); MDrag.el.classList.remove('drag'); MDrag.el = null; const L = Object.fromEntries($$('.medit').map(c => [c.dataset.kat, $$('.mrow', c).map(r => r.dataset.mk)])), low = L.low || []; delete L.low; menuListen(L, low); render(); };
 document.addEventListener('pointerup', mDragEnd); document.addEventListener('pointercancel', mDragEnd);
 
 // ── Globale Suche ──
@@ -145,8 +163,10 @@ Object.assign(window.AX, {
   gsMore: el => { UI.gsAll = el.dataset.v; $('#gs-r').innerHTML = searchHtml(UI.gsq || ''); },
   gsGo: async el => { const { x } = el.dataset; if (x === 'go') { await Sheet.close(); go(el.dataset.h); } else if (A[x]) A[x](el); },
   menuEdit: () => { UI.menuEdit = !UI.menuEdit; render(); },
-  menuMove: el => { const { top, low } = menuSorted(), k = el.dataset.k, l = (top.some(x => x[0] === k) ? top : low).map(x => x[0]), i = l.indexOf(k), j = i + +el.dataset.d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; const isTop = top.some(x => x[0] === k); menuSave({ ...menuCfg(), order: isTop ? [...l, ...low.map(x => x[0])] : [...top.map(x => x[0]), ...l] }); render(); },
-  menuLow: el => { const C = menuCfg(), k = el.dataset.k, s = new Set(C.low); s.has(k) ? s.delete(k) : s.add(k); const { top, low } = menuSorted(); menuSave({ order: [...top, ...low].map(x => x[0]), low: [...s] }); render(); },
+  // Pfeil am Rand einer Kategorie: weiter in die nächste
+  menuMove: el => { const S = menuSorted(), k = el.dataset.k, d = +el.dataset.d, L = Object.fromEntries(S.kat.map(q => [q.k, q.items.map(x => x[0])])), low = S.low.map(x => x[0]), n = Object.keys(L), v = n.find(x => L[x].includes(k)), l = v ? L[v] : low, i = l.indexOf(k), j = i + d; if (i < 0) return;
+    if (j >= 0 && j < l.length) [l[i], l[j]] = [l[j], l[i]]; else { const z = v && L[n[n.indexOf(v) + d]]; if (!z) return; l.splice(i, 1); d < 0 ? z.push(k) : z.unshift(k); } menuListen(L, low); render(); },
+  menuLow: el => { const S = menuSorted(), k = el.dataset.k, L = Object.fromEntries(S.kat.map(q => [q.k, q.items.map(x => x[0])])), low = S.low.map(x => x[0]); if (low.includes(k)) { low.splice(low.indexOf(k), 1); L[menuKat(k)].push(k); } else { for (const x in L) L[x] = L[x].filter(y => y !== k); low.push(k); } menuListen(L, low); render(); },
   pwGame: el => { const p = $('#calpop'); if (matchMedia('(hover:hover)').matches || (p && p.dataset.for === el.dataset.id)) { if (p) p.remove(); return go(el.dataset.h); } pwPop(el); },
   feierNRW: () => { const ps = phases(), y0 = +ps[0].start.slice(0, 4), y1 = +ps[ps.length - 1].end.slice(0, 4), dd = { ...holDays() }; let n = 0; for (let y = y0; y <= y1; y++) for (const [d, l] of feiertage(y)) if (d >= ps[0].start && d <= ps[ps.length - 1].end && typeof dd[d] !== 'string') { dd[d] = l; n++; } if (n && !Store.put('setting:holidays', 'setting', { ...(Store.data('setting:holidays') || {}), days: dd })) return; toast(n ? `${n} Feiertage eingetragen` : 'Feiertage sind schon drin'); render(); },
   setupStart: () => { if (!setupCfg().on) Store.put('setting:setup', 'setting', { since: D.today(), ...setupCfg(), on: true }); UI.su = { step: phases().length ? 2 : 1, v: {} }; render(); suSheet(); },

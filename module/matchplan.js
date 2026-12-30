@@ -173,5 +173,5 @@ Object.assign(window.AX, {
   mpZeig: el => mpBlatt(el.dataset.id, el.dataset.v), mpArt: el => mpBlatt(UI.mpB.id, el.dataset.v), mpElf: () => lineupSheet(UI.mpB.id),
   mpPdf: () => { const g = Store.get(UI.mpB.id); return mpTeilen(mpQuer(() => paPdf([mpArt[UI.mpB.art][1](g)], mpName())), mpName() + '.pdf', 'application/pdf'); },
   mpBild: async () => { const g = Store.get(UI.mpB.id), c = mpQuer(() => paMalen(mpKabine(g), 2526 / Math.min(3, window.devicePixelRatio || 1))); return mpTeilen(await new Promise(r => c.toBlob(r, 'image/png')), mpName() + '.png', 'image/png'); },
-  mpAntw: el => { const { id, k, v } = el.dataset, mp = Store.data(id).mp || {}, plan = { ...(mp.plan || {}) }; if (plan[k] === v) delete plan[k]; else plan[k] = v; if (Store.patch(id, 'game', { mp: { ...mp, plan } }) === false) return; const refl = !$('#sheet').hidden && Sheet.kind === 'refl'; render(); if (refl) reflSheet(id); },
+  mpAntw: el => { const { id, k, v } = el.dataset, mp = Store.data(id).mp || {}, plan = { ...(mp.plan || {}) }; if (plan[k] === v) delete plan[k]; else plan[k] = v; if (Store.patch(id, 'game', { mp: { ...mp, plan } }) === false) return; const refl = !$('#sheet').hidden && ['refl', 'nt'].includes(Sheet.kind); render(); if (refl) reflSheet(id); },
 });

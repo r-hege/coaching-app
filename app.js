@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '5.8';
+const VERSION = '5.9';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -216,6 +216,9 @@ const Store = {
   // settled: der erste Ladeversuch ist vorbei (erfolgreich oder nicht)
   ident: !REMOTE, loaded: !REMOTE, settled: !REMOTE, stranded: 0,
   _seq: 0, _touched: new Map(), _run: 0, _bulk: 0, _saved: new Set(),
+  // Zwei Handys: _basis = Stand, den dieses Gerät zuletzt gesehen hat (Text je Eintrag, unabhängig von Änderungen im Objekt).
+  // Er wandert mit jeder offenen Änderung mit (b). Beim Senden wird gegen den Server zusammengeführt (misch in module/zusammen.js).
+  _basis: new Map(), _later: false,
   key() { return 'ca_cache_' + (this.user?.id || 'local') + (TEAM === 'u14' ? '' : '_' + TEAM); },
   all(kind) { const o = []; for (const it of this.items.values()) if (it.kind === kind) o.push({ id: it.id, ...it.data }); return o; },
   get(id) { const it = this.items.get(id); return it ? { id, ...it.data } : null; },
@@ -233,7 +236,9 @@ const Store = {
     const clean = { ...data }; delete clean.id;
     this.items.set(id, { id, kind, data: clean });
     // ergänzt eine Migration gerade erst angelegte Startdaten, bleiben es Startdaten (nie überschreibend)
-    this.mark(id, { op: this._mig && this.pending[id]?.op === 'seed' ? 'seed' : 'up', kind, data: clean });
+    const seed = this._mig && this.pending[id]?.op === 'seed';
+    this.mark(id, { op: seed ? 'seed' : 'up', kind, data: clean }); if (seed) this._basis.set(id, JSON.stringify(clean));
+    Undo.after(id, clean);
     if (!quiet) this.flushSoon();
     return true;
   },
@@ -241,7 +246,7 @@ const Store = {
   seed(id, kind, data) {
     if (!this.loaded || !this.canWrite(true) || !canEdit(kind) || this.items.has(id)) return false;
     this.items.set(id, { id, kind, data });
-    this.mark(id, { op: 'seed', kind, data });
+    this.mark(id, { op: 'seed', kind, data }); this._basis.set(id, JSON.stringify(data));
     return true;
   },
   patch(id, kind, part) { return this.put(id, kind, { ...(this.items.get(id)?.data || {}), ...part }); },
@@ -252,12 +257,36 @@ const Store = {
     this.mark(id, { op: 'del', kind: it?.kind || '' }); this.flushSoon(); return true;
   },
   // Änderung vormerken – immer mit der Eigentümer-id, für die sie gemacht wurde (o)
-  mark(id, p) { this.pending[id] = { ...p, o: this.owner || this.user?.id || 'local', v: uid('v') }; this._touched.set(id, ++this._seq); this.keep(id); this.persist(); },
+  mark(id, p) { this.pending[id] = { ...p, ...(REMOTE ? this.herkunft(id) : {}), o: this.owner || this.user?.id || 'local', v: uid('v') }; this._touched.set(id, ++this._seq); this.keep(id); this.persist(); },
+  // Worauf baut diese Änderung auf? b = zuletzt gesehener Stand, neu = auf dem Server noch unbekannt, vs = gesendete Fassungen [Text, Zeitstempel],
+  // deren Antwort noch fehlt (steht der Zeitstempel auf dem Server, ist genau diese angekommen), ket = Vorgänger in der Warteschlange, at = Zeitpunkt der Eingabe (0 = automatisch),
+  // auf = dabei verdrängte Werte, solange die Antwort fehlt
+  herkunft(id) {
+    const a = this.pending[id], at = !this._mig ? Date.now() : a ? a.at : 0, b = this._basis.get(id);
+    if (!a) return { at, b, neu: b === undefined };
+    if (a.op === 'seed') return { at, b, neu: true, ket: [a.v] };
+    return { at, auf: a.auf, b: a.b, neu: a.neu, weg: a.op === 'del' || a.weg, vs: a.vs, ket: [...(a.ket || []), a.v].slice(-20) };
+  },
+  // Gerät und Server sind für diesen Eintrag abgeglichen
+  gesehen(id, txt) { if (txt === undefined) this._basis.delete(id); else this._basis.set(id, txt); },
+  // offene Änderung ergänzen, ohne eine neuere aus einem anderen Fenster zu überschreiben
+  notiz(id, p) { if (!this._saved.has(p.v)) return; try { const q = JSON.parse(localStorage.getItem(this.key() + '_p:' + id)); if (q && q.v === p.v) this.save('_p:' + id, p); } catch (_) { } },
+  // Verdrängte Werte (beide haben dasselbe Feld geändert), nur auf diesem Gerät
+  konf() { try { return JSON.parse(localStorage.getItem(this.key() + '_v')) || []; } catch (_) { return []; } },
+  konfWeg(n) { this.save('_v', this.konf().filter(x => x.n !== n)); },
+  konfNeu(id, kind, streit, ich) {
+    const l = streit.map(x => ({ n: uid('k'), id, kind, ...x, ich, at: new Date().toISOString() })); if (!l.length) return;
+    let v = [...this.konf(), ...l].slice(-40); const n = v.map(x => JSON.stringify(x).length); while (v.length > l.length && n.slice(-v.length).reduce((a, b) => a + b, 0) > 3e5) v = v.slice(1); // höchstens 40 und etwa 300 KB
+    this.save('_v', v); (this._neuKonf = this._neuKonf || []).push(...l);
+  },
   // Mehrere Fenster: Jede offene (_p:) und jede abgelehnte (_r:) Änderung liegt unter einem eigenen Schlüssel.
   // So kann kein Fenster die Liste eines anderen überschreiben. v bzw. n kennzeichnen genau diese Änderung.
   scan(part) { const pre = this.key() + part, o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(pre)) { try { o[k.slice(pre.length)] = JSON.parse(localStorage.getItem(k)); } catch (_) { } } } return o; },
   save(k, v) { try { localStorage.setItem(this.key() + k, JSON.stringify(v)); return true; } catch (e) { this.full(e); return false; } },
-  keep(id) { const p = this.pending[id]; if (REMOTE && this.save('_p:' + id, p)) this._saved.add(p.v); },
+  // Speicher fast voll: lieber ohne die Angaben zum Zusammenführen sichern als gar nicht (dann gilt beim Senden der ganze Eintrag, wie früher)
+  keep(id) { const p = this.pending[id]; if (!REMOTE || !p) return; const k = this.key() + '_p:' + id, { op, kind, data, o, v, at, b, neu, weg } = p;
+    for (const x of [p, { op, kind, data, o, v, at, b, neu, weg }]) try { localStorage.setItem(k, JSON.stringify(x)); this._saved.add(v); return; } catch (_) { }
+    if (this.save('_p:' + id, { op, kind, data, o, v, neu, weg })) this._saved.add(v); },
   drop(id, p) { // erledigt: nur entfernen, wenn dort nicht schon eine neuere Änderung (auch aus einem anderen Fenster) steht
     if (this.pending[id] === p) delete this.pending[id];
     try { const k = this.key() + '_p:' + id, q = JSON.parse(localStorage.getItem(k)); if (q && q.v === p.v) localStorage.removeItem(k); } catch (_) { }
@@ -269,7 +298,7 @@ const Store = {
       const ps = this.scan('_p:'), rj = Object.values(this.scan('_r:')), intact = localStorage.getItem(this.key()) !== null;
       for (const [id, p] of Object.entries(ps)) { const m = this.pending[id]; if (m && (m.v === p.v || !this._saved.has(m.v))) continue;
         this.pending[id] = p; this._saved.add(p.v); this._touched.set(id, ++this._seq); if (p.op === 'del') this.items.delete(id); else this.items.set(id, { id, kind: p.kind, data: p.data }); }
-      if (intact) for (const [id, m] of Object.entries(this.pending)) if (!ps[id] && this._saved.has(m.v)) { delete this.pending[id]; this._touched.set(id, ++this._seq); }
+      if (intact) for (const [id, m] of Object.entries(this.pending)) if (!ps[id] && this._saved.has(m.v)) { delete this.pending[id]; this.gesehen(id, m.op === 'del' ? undefined : JSON.stringify(m.data)); this._touched.set(id, ++this._seq); }
       const own = this.rejected.filter(x => x.unsaved); this.rejected = [...rj, ...own].sort((a, b) => a.at.localeCompare(b.at));
     } catch (e) { console.warn(e); }
   },
@@ -279,11 +308,14 @@ const Store = {
   persist() {
     if (this._bulk) return;
     // nur der jederzeit neu ladbare Datenbestand; Offenes und Abgelehntes sind schon einzeln gesichert
+    // Speicher wurde von außen geleert: offene Änderungen zuerst wieder sichern, sonst hielte pull() sie für erledigt
+    if (REMOTE && localStorage.getItem(this.key()) === null) Object.keys(this.pending).forEach(id => this.keep(id));
     try { localStorage.setItem(this.key(), JSON.stringify([...this.items.values()])); this._full = false; } catch (e) { this.full(e); }
   },
   restore() {
     const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (_) { return d; } };
     this.items = new Map(read(this.key(), []).map(x => [x.id, x]));
+    this._basis = new Map(REMOTE ? [...this.items.values()].map(x => [x.id, JSON.stringify(x.data)]) : []); this._later = false;
     this.pending = read(this.key() + '_p', {}); this.rejected = []; this._saved = new Set(); // „_p“ in einem Stück: Format bis 3.2
     this._touched = new Map(); this.loaded = this.settled = !REMOTE;
     // Altlast bis 3.2: Startdaten, die vor dem Laden angelegt wurden, dürfen nichts überschreiben
@@ -343,7 +375,8 @@ const Store = {
     const full = !error && (data || []).some(r => r.owner === owner && r.role === 'full');
     return { owner, role: owner && !full ? 'viewer' : 'owner' };
   },
-  async fetchAll() {
+  // warten: Tippt gerade jemand, bleibt der angezeigte Stand liegen und wird danach nachgeholt (nachholen)
+  async fetchAll(warten) {
     if (!REMOTE) return true;
     this.pull();
     const team = TEAM, run = ++this._run, mark = this._seq, open = Object.keys(this.pending);
@@ -355,6 +388,7 @@ const Store = {
     this.stranded = id.owner ? rows.filter(r => r.user_id === this.user.id && VIEW_EDIT.has(r.kind) && !/ex:abschluss-/.test(r.id)).length : 0;
     this.setIdent(id.owner, id.role); this.ident = true;
     try { localStorage.setItem('ca_ident_' + this.user.id, JSON.stringify(id)); } catch (_) { }
+    if (warten && this.items.size && editing()) { this._later = true; this.error = ''; return false; }
     const mine = id.owner || this.user.id, pre = tPre();
     rows = rows.filter(r => r.user_id === mine && (pre ? r.id.startsWith(pre) : !r.id.includes('|'))).map(r => ({ ...r, id: r.id.slice(pre.length) }));
     const m = new Map(rows.map(r => [r.id, { id: r.id, kind: r.kind, data: r.data }]));
@@ -365,6 +399,8 @@ const Store = {
       const it = this.items.get(k); if (this.pending[k]?.op === 'seed' && m.has(k)) { this.drop(k, this.pending[k]); continue; }
       if (it) m.set(k, it); else m.delete(k);
     }
+    const B = new Map([...m].map(([k, x]) => [k, keep.has(k) && this.items.get(k) === x ? this._basis.get(k) : JSON.stringify(x.data)])); for (const [k, v] of B) if (v === undefined) B.delete(k);
+    this._basis = B; this._later = false; if (UI.att && UI.att.key && !sameJson(this.data('week:' + UI.att.key), m.get('week:' + UI.att.key)?.data)) UI.att = null;
     this.items = m; this.loaded = true; this.persist(); return true;
   },
   flushSoon() { clearTimeout(this._t); this._t = setTimeout(() => this.flush(), 350); },
@@ -383,18 +419,75 @@ const Store = {
     const snap = { ...this.pending }, ids = Object.keys(snap); if (!ids.length) return;
     const pre = tPre(), done = id => this.drop(id, snap[id]); let held = '';
     this.syncing = true; Sync.show();
-    const send = async (list, g) => {
-      let r;
-      if (g.op === 'del') r = await this.sb.from('items').delete().eq('user_id', g.o).in('id', list.map(id => pre + id));
-      else r = await this.sb.from('items').upsert(list.map(id => ({ user_id: g.o, id: pre + id, kind: g.kind, data: snap[id].data, updated_at: new Date().toISOString() })), { onConflict: 'user_id,id', ignoreDuplicates: g.op === 'seed' });
-      const e = r.error;
-      if (!e) { list.forEach(done); if (g.op === 'seed') this._again = true; this.persist(); return; }
-      const s = r.status || 0;
-      if (!s || s === 401 || s === 408 || s === 429 || s >= 500) throw e;      // Netz/Anmeldung/Server: alles bleibt vorgemerkt
-      if (list.length > 1) { const h = list.length >> 1; await send(list.slice(0, h), g); await send(list.slice(h), g); return; }
+    const now = () => new Date().toISOString().replace('Z', String(Math.floor(Math.random() * 100)).padStart(2, '0') + (1 + Math.floor(Math.random() * 9)) + 'Z'); // eindeutig auch in derselben Millisekunde, ohne Null am Ende (die ließe die Datenbank weg)
+    const tab = () => this.sb.from('items');
+    // abgelehnt: das Gerät zeigt wieder, was wirklich auf dem Server steht (c, sonst nichts)
+    const echt = (id, c) => { const w = this.pending[id] === snap[id]; done(id); if (!w) return; if (c) { this.items.set(id, { id, kind: snap[id].kind, data: c.data }); this.gesehen(id, JSON.stringify(c.data)); } else { this.items.delete(id); this.gesehen(id); } this._touched.set(id, ++this._seq); this._fremd = true; };
+    // Liegt es am Eintrag selbst (Rechte, ungültiger Inhalt), wird nur er abgelehnt. Netz/Anmeldung/Server: alles bleibt vorgemerkt.
+    const nein = (id, r, c) => {
+      const e = r.error, s = r.status || 0; if (!s || s === 401 || s === 408 || s === 429 || s >= 500) throw e;
       const why = e.message || e.code || 'unbekannter Fehler';
-      if (e.code === '42501' || /^2[23]/.test(e.code || '')) { this.reject(list[0], snap[list[0]], why); done(list[0]); this.persist(); }
-      else { held = why; this.log(`Nicht gespeichert, bleibt vorgemerkt: ${list[0]} – ${why}`); }
+      if (e.code === '42501' || /^2[23]/.test(e.code || '')) { this.reject(id, snap[id], why); echt(id, c); this.persist(); }
+      else { held = why; this.log(`Nicht gespeichert, bleibt vorgemerkt: ${id} – ${why}`); }
+    };
+    // nur die neueste Fassung senden; kam inzwischen eine neue Eingabe, geht die im nächsten Durchgang mit
+    const aktuell = id => this.pending[id] === snap[id];
+    const auf = (p, o) => [...o.streit, ...(p.auf || []).filter(x => !o.streit.some(y => sameJson([x.p, x.alt, x.teil], [y.p, y.alt, y.teil])))]; // jeder verdrängte Wert einmal
+    const los = (id, txt, o) => { const p = snap[id]; p.um = now(); p.vs = [...(p.vs || []), [txt, p.um]].slice(-4); if (o?.streit.length) p.auf = auf(p, o); this.notiz(id, p); };
+    // angekommen: data = Stand auf dem Server
+    const da = (id, data, txt, o) => {
+      const p = snap[id], q = this.pending[id], neu = JSON.stringify(data);
+      if (o) this.konfNeu(id, p.kind, auf(p, o), o.ich); if (q && q !== p) q.auf = undefined;
+      done(id);
+      if (q !== p) { if (q && (q.ket || []).includes(p.v)) { q.b = txt; q.neu = false; q.vs = undefined; this.notiz(id, q); } return; }
+      this._touched.set(id, ++this._seq);
+      if (sameJson(data, JSON.parse(txt))) return this.gesehen(id, txt);
+      if (editing() && this.items.has(id)) { this.gesehen(id, txt); this._later = true; return; }
+      this.items.set(id, { id, kind: p.kind, data: JSON.parse(neu) }); this.gesehen(id, neu); this._fremd = true; if (id.startsWith('week:')) UI.att = null;
+    };
+    // höchstens 100 Kennungen und 4000 Zeichen je Abfrage (Länge der Adresse); Anführungszeichen verträgt die Liste nicht, die gehen einzeln
+    const lesen = async (list, o) => { const m = new Map(), teile = [], heikel = id => /["\\]/.test(id); let t = null, n = 0;
+      for (const id of list) { const l = encodeURIComponent(pre + id).length + 3; if (heikel(id)) { teile.push([id]); continue; } if (!t || t.length >= 100 || n + l > 4000) { teile.push(t = []); n = 0; } t.push(id); n += l; }
+      for (const l of teile) { const q = tab().select('id,data,updated_at').eq('user_id', o), r = await (heikel(l[0]) ? q.eq('id', pre + l[0]) : q.in('id', l.map(id => pre + id))); if (r.error) throw r.error; r.data.forEach(x => m.set(x.id.slice(pre.length), x)); } return m; };
+    const einzeln = async (l, f) => { for (let i = 0; i < l.length; i += 8) { const e = (await Promise.allSettled(l.slice(i, i + 8).map(f))).find(x => x.status === 'rejected'); if (e) throw e.reason; } };
+    const anlegen = async (list, g, next) => {
+      const r = await tab().upsert(list.map(id => ({ user_id: g.o, id: pre + id, kind: g.kind, data: snap[id].data, updated_at: snap[id].um })), { onConflict: 'user_id,id', ignoreDuplicates: true }).select('id');
+      if (r.error) { if (list.length < 2 || !r.status || r.status === 401 || r.status === 408 || r.status === 429 || r.status >= 500) return nein(list[0], r); const h = list.length >> 1; await anlegen(list.slice(0, h), g, next); return anlegen(list.slice(h), g, next); }
+      const got = new Set(r.data.map(x => x.id)); for (const id of list) if (!got.has(pre + id)) next.push(id); else { const p = snap[id]; if (!p.neu && !p.weg && p.b !== undefined) this.log(`War auf einem anderen Gerät gelöscht, wegen deiner Eingabe wieder da: ${id}`); const txt = p.vs[p.vs.length - 1][0]; da(id, JSON.parse(txt), txt); }
+    };
+    // Lesen, zusammenführen, nur schreiben, wenn der Eintrag noch genau so ist (updated_at). Kam jemand dazwischen: noch einmal.
+    const send = async (list, g) => {
+      const versuch = new Map(); let offen = list;
+      for (let n = 0; offen.length && n < 12; n++) {
+        const cur = await lesen(offen, g.o), fehlt = [], schreiben = [], next = [];
+        for (const id of offen) { if (!aktuell(id)) continue; const p = snap[id], c = cur.get(id), alt = !p.neu && p.b === undefined; // alt = vorgemerkt mit einer Version ohne Zusammenführen
+          if (g.op === 'del') { const rest = () => this.konfNeu(id, p.kind, p.auf || [], true); if (!c) { rest(); done(id); this.gesehen(id); } else if (alt || [p.b, ...(p.vs || []).map(x => x[0])].some(b => b !== undefined && sameJson(JSON.parse(b), c.data))) schreiben.push({ id, c, alt }); else { // inzwischen geändert: nicht löschen
+              rest(); done(id); this.items.set(id, { id, kind: p.kind, data: c.data }); this.gesehen(id, JSON.stringify(c.data)); this._touched.set(id, ++this._seq); this._fremd = true; (this._bleibt = this._bleibt || []).push(id); } continue; }
+          const txt = JSON.stringify(p.data), ich = JSON.parse(txt);
+          if (!c) { los(id, txt); fehlt.push(id); continue; }
+          const o = { kind: p.kind, streit: [], ich: p.at === undefined || p.at >= Date.parse(c.updated_at) };
+          const ja = (p.vs || []).find(x => x[1].slice(0, 26) === c.updated_at.slice(0, 26)), basen = ja ? [ja[0]] : [p.b === undefined ? '{}' : p.b, ...(p.vs || []).map(x => x[0]).filter(x => x !== txt)];
+          const neu = alt ? ich : misch(basen.map(x => JSON.parse(x)), ich, c.data, o);
+          if (alt && !sameJson(c.data, ich)) o.streit.push({ p: [], alt: c.data, neu: ich, still: true });
+          if (!p.at && !alt) o.streit = []; // automatisch entstanden: kein Hinweis
+          if (sameJson(neu, c.data)) da(id, c.data, txt, o); else { los(id, txt, o); schreiben.push({ id, c, neu, txt, o }); } }
+        if (fehlt.length) await anlegen(fehlt, g, next);
+        await einzeln(schreiben, async ({ id, c, neu, txt, o, alt }) => {
+          if (versuch.get(id) === c.updated_at) { this.reject(id, snap[id], 'keine Berechtigung'); echt(id, c); return; } // unverändert und trotzdem nicht schreibbar
+          const q = g.op === 'del' ? tab().delete() : tab().update({ kind: g.kind, data: neu, updated_at: snap[id].um }), r = await q.eq('user_id', g.o).eq('id', pre + id).eq('updated_at', c.updated_at).select('id');
+          if (r.error) return nein(id, r, c); if (!r.data.length) { versuch.set(id, c.updated_at); next.push(id); return; }
+          if (g.op !== 'del') return da(id, neu, txt, o);
+          const p = snap[id], w = this.pending[id]; done(id); this.konfNeu(id, p.kind, alt && c.data ? [{ p: [], alt: c.data, still: true }] : p.auf || [], true); if (w === p) this.gesehen(id); else if (w) { w.b = undefined; w.neu = true; w.vs = undefined; this.notiz(id, w); }
+        });
+        this.persist(); offen = next;
+      }
+      if (offen.length) throw new Error('Der Eintrag wird gerade auf einem anderen Gerät geändert');
+    };
+    const startdaten = async (list, g) => {
+      const r = await tab().upsert(list.map(id => ({ user_id: g.o, id: pre + id, kind: g.kind, data: snap[id].data, updated_at: now() })), { onConflict: 'user_id,id', ignoreDuplicates: true });
+      if (!r.error) { for (const id of list) { const q = this.pending[id]; done(id); if (q !== snap[id] && q) { q.neu = false; this.notiz(id, q); } } this._again = true; this.persist(); return; }
+      if (list.length > 1 && r.status && r.status !== 401 && r.status !== 408 && r.status !== 429 && r.status < 500) { const h = list.length >> 1; await startdaten(list.slice(0, h), g); return startdaten(list.slice(h), g); }
+      nein(list[0], r);
     };
     try {
       await this.session();
@@ -406,13 +499,14 @@ const Store = {
       }
       this.persist();
       // „erledigt“-Vermerke (setting:migr…) immer zuletzt und nur, wenn alles davor angekommen ist
-      for (const g of [...groups.values()].sort((a, b) => a.flag - b.flag)) { if (g.flag && held) break; const n = g.op === 'del' ? 150 : 400; for (let i = 0; i < g.ids.length; i += n) await send(g.ids.slice(i, i + n), g); }
+      for (const g of [...groups.values()].sort((a, b) => a.flag - b.flag)) { if (g.flag && held) break; const n = g.op === 'del' ? 150 : 400; for (let i = 0; i < g.ids.length; i += n) await (g.op === 'seed' ? startdaten : send)(g.ids.slice(i, i + n), g); }
       this.error = held;
     } catch (e) { const m = e.message || String(e); if (m !== this.error) this.log('Übertragung unterbrochen, Änderungen bleiben vorgemerkt: ' + m); this.error = m; }
-    this.syncing = false; Sync.show();
+    this.syncing = false; Sync.show(); if (!this.error) this.persist(); miHinweis();
+    if (this._fremd) { this._fremd = false; if (!editing()) render(); }
     if (!this.error && Object.keys(this.pending).some(id => this.pending[id] !== snap[id])) this.flushSoon();
     // nach Ablehnung oder Startdaten den echten Stand der Datenbank holen
-    if (this._again && !this.error) { this._again = false; setTimeout(() => refresh(), 0); }
+    if (this._again && !this.error) { this._again = false; setTimeout(() => refresh(true), 0); }
   },
 };
 const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => [k, canon(v[k])])) : v;
@@ -420,13 +514,16 @@ const sameJson = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b))
 // Tippt gerade jemand in der Seite? Dann nicht neu zeichnen.
 const editing = () => { const el = document.activeElement; return !$('#sheet').hidden || !!(el && el.matches('input:not([type=checkbox]),textarea,select')); };
 // Laden → (nur beim Trainer, nur bei vollständigem Stand) Migrationen → anzeigen → Offenes senden
-async function refresh() {
-  try { await Store.flush(); if (await Store.fetchAll()) { Store.error = ''; migrateAll(); } }
+async function refresh(warten) {
+  try { await Store.flush(); if (await Store.fetchAll(warten)) { Store.error = ''; migrateAll(); } }
   catch (e) { Store.error = e.message || String(e); Store.log('Laden nicht möglich: ' + Store.error); }
   Store.settled = true;
   if (!editing()) render(); else Sync.show();
-  if (!Store.error) await Store.flush();
+  if (!Store.error) { await Store.flush(); Sicher.wochenlauf(); }
 }
+// Fremde Eingaben, die während des Tippens kamen, danach übernehmen
+function nachholen() { if (!Store._later) return; clearTimeout(Store._l); Store._l = setTimeout(() => { if (Store._later && !editing()) { Store._later = false; refresh(true); } }, 400); }
+document.addEventListener('focusout', nachholen);
 let migrated = '';
 function migrateAll() {
   if (!Store.loaded || !Store.ident || TEAM !== 'u14' || ROLE === 'viewer' || migrated === TEAM + Store.user?.id) return;
@@ -438,8 +535,8 @@ const Sync = {
   show() {
     const el = $('#sync'); if (!el) return;
     const n = Object.keys(Store.pending).length, r = Store.rejected.length;
-    el.className = !REMOTE ? 'local' : Store.syncing ? 'busy' : Store.error || r ? 'err' : n ? 'busy' : '';
-    el.title = !REMOTE ? 'Lokaler Testmodus' : r ? `${r} Änderung(en) abgelehnt – antippen` : Store.error ? 'Nicht verbunden – Änderungen werden später gespeichert' : n ? 'Speichert…' : 'Gespeichert';
+    const k = REMOTE ? Store.konf().filter(x => !x.still).length : 0; el.className = !REMOTE ? 'local' : Store.syncing ? 'busy' : Store.error || r ? 'err' : n ? 'busy' : k ? 'zwei' : '';
+    el.title = !REMOTE ? 'Lokaler Testmodus' : r ? `${r} Änderung(en) abgelehnt – antippen` : Store.error ? 'Nicht verbunden – Änderungen werden später gespeichert' : n ? 'Speichert…' : k ? 'Gleichzeitig geändert – antippen' : 'Gespeichert';
   },
 };
 // Protokoll hinter dem Sync-Punkt: was ist offen, was wurde abgelehnt, was ist passiert
@@ -450,6 +547,7 @@ function syncSheet() {
   Sheet.open('Speichern & Protokoll', `<div class="card"><b>${Store.error ? 'Nicht verbunden' : n ? 'Wird gespeichert' : 'Verbunden'}</b><div class="small mute">${n ? cap(n, 'Änderung wartet', 'Änderungen warten') + ' auf diesem Gerät.' : 'Keine offenen Änderungen.'}${Store.error ? ' ' + esc(Store.error) : ''}</div>
       ${Store.stranded ? `<div class="warnbox">${cap(Store.stranded, 'älterer Eintrag liegt', 'ältere Einträge liegen')} in deinem eigenen Konto statt bei der Mannschaft (Fehler bis Version 3.2). Es wird nichts gelöscht – bitte mit dem Trainer besprechen.</div>` : ''}</div>
     ${rj.length ? sec(`Abgelehnt · ${rj.length}`) + `<div class="tiny mute" style="margin:0 4px 6px">Diese Änderungen hat die Datenbank nicht angenommen. Sie bleiben hier, bis du sie erneut sendest oder verwirfst.</div><div class="card list">${rj.map(r => `<div class="li"><div class="grow"><div class="t">${esc(name(r))}</div><div class="s">${esc([when(r.at), r.op === 'del' ? 'Löschen' : 'Änderung', r.why].join(' · '))}</div></div><button class="link sm" data-a="rejRetry" data-n="${esc(r.n)}">Erneut</button><button class="link sm" data-a="rejDrop" data-n="${esc(r.n)}">Verwerfen</button></div>`).join('')}</div>` : ''}
+    ${miAnzeige(Store.konf())}
     ${lg.length ? sec('Protokoll') + `<div class="card list">${lg.map(l => `<div class="li"><div class="grow"><div class="s">${esc(when(l.t))}</div><div class="small">${esc(l.msg)}</div></div></div>`).join('')}</div>` : ''}`,
     `<button class="btn primary" data-a="syncNow">Jetzt abgleichen</button>`);
 }
@@ -497,7 +595,7 @@ function syncAutoTasks() {
   Undo.off--; if (ch) Store.flushSoon();
 }
 function render() {
-  try { syncAutoTasks(); } catch (e) { console.error(e); }
+  const m = Store._mig; Store._mig = true; try { syncAutoTasks(); } catch (e) { console.error(e); } finally { Store._mig = m; } // Automatik verdrängt nie eine Eingabe
   const r = route(), sameRoute = lastHash === location.hash, y = window.scrollY;
   if (lastHash && !sameRoute) { if (NAV.back) NAV.back = false; else { NAV.stack.push(lastHash); if (NAV.stack.length > 40) NAV.stack.shift(); } }
   lastHash = location.hash;
@@ -520,7 +618,7 @@ function render() {
   if (!$('#sheet').hidden && Sheet.kind === 'tday' && UI.tday) dayPopup(UI.tday.key, UI.tday.d);
   Sync.show();
   if (Live.open) Live.draw();
-  Kal.soon(); Sp.soon();
+  Kal.soon(); Sp.soon(); nachholen();
   // Während eines Spiels hat der Live-Modus Vorrang, sonst fragt die App nach dem Training (jedes Training nur einmal pro App-Start)
   if (!Live.auto()) attAsk();
 }
@@ -566,7 +664,7 @@ const Sheet = {
       if (this.pushed) { this._res = res; this.pushed = false; history.back(); } else { this._hide(); res(); }
     });
   },
-  _hide() { const k = this.kind; this.kind = null; const el = $('#sheet'); el.hidden = true; el.innerHTML = ''; if (!Modal.isOpen() && !Live.open) document.body.classList.remove('noscroll'); const r = this._res; this._res = null; r && r();
+  _hide() { const k = this.kind; this.kind = null; UI.nt = null; const el = $('#sheet'); el.hidden = true; el.innerHTML = ''; nachholen(); if (!Modal.isOpen() && !Live.open) document.body.classList.remove('noscroll'); const r = this._res; this._res = null; r && r();
     if (k === 'tday') UI.tdayReturn = null; else if (UI.tdayReturn) { const t = UI.tdayReturn; UI.tdayReturn = null; setTimeout(() => { if ($('#sheet').hidden && !Modal.isOpen()) { dayPopup(t.key, t.d); } }, 30); } },
 };
 // Zentrales Pop-up (Version 3.0): liegt unter dem Sheet, schließt nur über das X (oder Zurück)
@@ -584,7 +682,7 @@ const Modal = {
   close() { return new Promise(res => { if (!this.isOpen()) return res(); if (this.pushed) { this._res = res; this.pushed = false; history.back(); } else { this._hide(); res(); } }); },
   _hide() { const m = $('#modal'); if (m) { m.hidden = true; m.innerHTML = ''; } this.kind = null; if ($('#sheet').hidden && !Live.open) document.body.classList.remove('noscroll'); const r = this._res; this._res = null; r && r(); },
 };
-window.addEventListener('popstate', () => { if (!$('#sheet').hidden) { Sheet.pushed = false; Sheet._hide(); if (Modal.isOpen()) document.body.classList.add('noscroll'); return; } if (Modal.isOpen()) { Modal.pushed = false; Modal._hide(); return; } const tb = $('#tboard'); if (tb && !tb.hidden) return tbClose(); if (Live.open) Live.hide(); });
+window.addEventListener('popstate', () => { if (!$('#sheet').hidden) { Sheet.pushed = false; Sheet._hide(); if (Modal.isOpen()) document.body.classList.add('noscroll'); return; } if (Modal.isOpen()) { Modal.pushed = false; Modal._hide(); return; } const tb = $('#tboard'); if (tb && !tb.hidden) return tbClose(); if (Kb.open) return Kb.hide(); if (Live.open) Live.hide(); });
 // Pop-ups bleiben über der Handy-Tastatur sichtbar
 if (window.visualViewport) { const vv = () => { const v = window.visualViewport, d = document.documentElement.style; d.setProperty('--vvh', v.height + 'px'); d.setProperty('--vvt', v.offsetTop + 'px'); }; visualViewport.addEventListener('resize', vv); visualViewport.addEventListener('scroll', vv); vv(); }
 
@@ -1701,7 +1799,7 @@ function viewGame(id) {
     <div class="row" style="margin-top:11px"><b class="grow">Bank · ${bank.length}</b><button class="link" data-a="pickSquad" data-id="${esc(id)}">Kader wählen</button></div>
     <div>${bank.map(p => `<span class="pill">${esc(playerName(p))}</span>`).join('') || '<span class="mute small">–</span>'}</div>
     ${warn.length ? `<div class="warnbox">Drittes wichtiges Spiel in Folge in der Startelf: ${warn.map(p => esc(playerName(p))).join(', ')}</div>` : ''}</div>`;
-  h += mpKarte({ ...g, id }) + frageKarte({ ...g, id }) + aufSpiel({ ...g, id });
+  h += mpKarte({ ...g, id }) + kbZeile({ ...g, id }) + frageKarte({ ...g, id }) + aufSpiel({ ...g, id });
   h += gameTasks(g);
   h += `<button class="alldonebtn ${g.allDone ? 'on' : ''}" data-a="gameAllDone" data-id="${esc(id)}">${g.allDone ? '✓ Alles erledigt – Spieltag abgehakt' : 'Alles abhaken'}</button>`;
   // Vor dem Spiel zählt nur, was oben steht. Lob und Reflexion kommen nach vorn, sobald das Ergebnis da ist oder der Tag vorbei
@@ -2419,11 +2517,11 @@ function dayPopup(key, d) {
       ${games.map(g => `<div class="gamelink" data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}">${icon('spiele', 'mini')} Spiel: <b>${esc(g.opponent)}</b>${g.kickoff ? ' · ' + esc(g.kickoff) : ''}${icon('chev', 'chev')}</div>`).join('')}
       <div class="sub"><span class="grow">Trainingsschwerpunkt</span><button class="link" data-a="pickDay" data-what="topics" data-week="${key}" data-day="${d}">+ wählen</button></div>
       <div>${tops.map(t => `<button class="topicchip" data-a="topicOpen" data-id="${esc(t.id)}">${esc(t.title)}${topicCues(t).length ? '<i class="hc">3</i>' : ''}</button>`).join('')}${dd.fun ? `<span class="topicchip">Spaß</span>` : ''}${tops.length || dd.fun ? '' : '<span class="tiny mute">Mannschafts-, Gruppen-, Individualtaktik, Technik oder Spaß</span>'}</div>
-      ${trainerRow(key, d, dd)}${vorabRow(key, d, dd)}${talkRow(key, d)}${ivRow(key, d, dd)}${brZeile(dd)}
+      ${taZeile(key, d, dd)}${trainerRow(key, d, dd)}${vorabRow(key, d, dd)}${talkRow(key, d)}${ivRow(key, d, dd)}${brZeile(dd)}
       <div class="sub"><span class="grow">Ablauf</span>${plKnopf(key, d, dd, date)}</div>${platzKnopf(key, d, dd, date)}${dayPlan(key, d, dd)}${ppZeile(key, d, dd)}${ztZeile(key, d, dd)}${materialRow(dd)}
       <div class="f" style="margin:10px 0 0"><textarea data-a="dayNote" data-week="${key}" data-day="${d}" placeholder="Notiz zum Training…" style="min-height:52px">${esc(dd.note || '')}</textarea></div>
       ${spConfBtn(key, d, dd, date, 'block')}
-      ${date <= D.today() ? rateRow(key, d, dd) : ''}
+      ${date <= D.today() ? rateRow(key, d, dd) + stTag(dd, date) : ''}
       ${ROLE === 'viewer' ? '' : picBox(key, d, dd)}
       ${isX ? `<button class="link sm" data-a="xDayDel" data-week="${key}" data-day="${d}" style="margin-top:8px">Zusatztraining entfernen</button>` : ''}`;
   }
@@ -2488,7 +2586,7 @@ function exerciseDetail(id) {
   const plannedIn = Store.all('week').filter(w => Object.values(w.days || {}).some(d => (d.exercises || []).includes(id))).length;
   const pics = (e.imgs || []).map((im, i) => `<button class="expic" data-a="exPic" data-id="${esc(id)}" data-i="${i}" style="aspect-ratio:${im.w || 4}/${im.h || 3}" aria-label="Bild groß anzeigen">${Img.tag(im.p, '', 'Übungsbild')}</button>`).join('');
   const gfS = !pics && e.gf && gfOf(e.gf) ? gfSvg(gfOf(e.gf)) + gfLeg : '';
-  Sheet.open(exName(e), `${pics ? `<div class="expics">${pics}</div>` : gfS}<div class="kp3" style="margin:${pics || gfS ? 10 : 0}px 0 9px"><div><small>Spieler</small><b>${esc(e.players || fitRange(e).replace(' Spieler', '') || '–')}</b></div><div><small>Intensität</small><b>${esc(e.intensity || '–')}</b></div><div><small>Schwierigkeit</small><b>${esc(e.diff || '–')}</b></div></div><div class="badges" style="margin-top:0">${e.cat ? badge(e.cat, '#55468a') : ''}${(e.tphases || []).map(k => badge(tphOf(k).l, tphOf(k).c)).join('')}${(e.phases || []).filter(k => FOCUS[k]).map(k => badge(FOCUS[k].s + ' · ' + FOCUS[k].l, FOCUS[k].c)).join('')}${e.rating ? badge('★'.repeat(e.rating)) : ''}</div>
+  Sheet.open(exName(e), `${pics ? `<div class="expics">${pics}</div>` : gfS}<div class="kp3" style="margin:${pics || gfS ? 10 : 0}px 0 9px"><div><small>Spieler</small><b>${esc(e.players || fitRange(e).replace(' Spieler', '') || '–')}</b></div><div><small>Intensität</small><b>${esc(e.intensity || '–')}</b></div><div><small>Schwierigkeit</small><b>${esc(e.diff || '–')}</b></div></div><div class="badges" style="margin-top:0">${e.cat ? badge(e.cat, '#55468a') : ''}${(e.tphases || []).map(k => badge(tphOf(k).l, tphOf(k).c)).join('')}${(e.phases || []).filter(k => FOCUS[k]).map(k => badge(FOCUS[k].s + ' · ' + FOCUS[k].l, FOCUS[k].c)).join('')}</div>${stBox(e)}
     ${secs.length ? secs.map(([k, v]) => `<div class="exsec"><div class="sub">${esc(k)}</div>${k === 'Coaching' ? `<ol class="exnum">${exLines(v).map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : list(v)}</div>`).join('') : '<div class="mute small" style="margin-top:14px">Noch keine Beschreibung – über „Bearbeiten“ ergänzen.</div>'}
     ${ppUebung(e)}${ucDetail(e)}
     <div class="sub" style="margin-top:14px">Feldspieler (grün = ideal, hell = möglich)${e.players ? ` · laut Vorlage ${esc(e.players)}` : ''}</div><div class="fitgrid">${fitg}</div>
@@ -2993,15 +3091,18 @@ const Undo = {
     if (!this.cur) { this.cur = new Map(); this.stack.push(this.cur); if (this.stack.length > 40) this.stack.shift(); setTimeout(() => { this.cur = null; this.btn(); }, 0); }
     if (!this.cur.has(id)) this.cur.set(id, prev ? JSON.parse(JSON.stringify(prev)) : null);
   },
+  after(id, data) { if (this.off || !this.cur || !this.cur.has(id)) return; (this.cur.nach = this.cur.nach || {})[id] = JSON.stringify(data); },
   async undo() {
     const g = this.stack.pop(); this.btn();
     if (!g) return toast('Nichts zum Rückgängigmachen');
     this.off++;
-    for (const [id, prev] of g) { if (prev) Store.put(id, prev.kind, prev.data); else Store.remove(id); }
+    for (const [id, prev] of g) { if (prev) Store.put(id, prev.kind, this.zurueck(prev.data, g.nach?.[id], Store.data(id))); else Store.remove(id); }
     this.off--;
     if (!$('#sheet').hidden) await Sheet.close();
     toast(g.size > 1 ? `Rückgängig: ${g.size} Änderungen` : 'Rückgängig gemacht'); render(); this.btn();
   },
+  // nur die eigene Änderung zurücknehmen; was ein anderes Gerät danach eingetragen hat, bleibt
+  zurueck: (alt, nach, jetzt) => nach && jetzt ? misch([JSON.parse(nach)], alt, jetzt, { streit: [], ich: false }) : alt,
   btn() { const b = $('#undo'); if (b) b.disabled = !this.stack.length; },
 };
 function clubDetail(id, jg) {
@@ -3481,7 +3582,7 @@ function devPlayerView(pid, tab) {
   const tabs = `<div class="seg ptabs">${[['entw', 'Entwicklung'], ['training', 'Training'], ['einsatz', 'Einsatz']].map(([v, l]) => `<button class="${tab === v ? 'on' : ''}" data-a="pTab" data-id="${esc(pid)}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const top = `<div class="pcardx" style="--tc:${tierOf(p.tier).c}"><span class="no">${esc(p.number || '–')}</span><div class="grow"><div class="f">${esc(GROUPL[pgroup(p)] || '')}${p.stp ? ' · Stützpunkt' : ''}${playerFacts(p) ? ' · ' + esc(playerFacts(p)) : ''}</div>${stammChips(p)}</div>${vs ? `<div class="av"><b>${vs.a.toFixed(1).replace('.', ',')}</b><small>${vs.l}</small></div>` : ''}<button class="iconbtn" data-a="editPlayerFromDev" data-id="${esc(pid)}" aria-label="Spieler bearbeiten">${icon('edit')}</button></div>` + tabs;
   if (tab === 'training') return Sheet.open(p.short || p.name, top + `<div class="dvp">${trainPlayer(pid)}${gsProfil(pid)}${spProfil(pid)}${noteList('pid', pid)}</div>`);
-  if (tab === 'einsatz') return Sheet.open(p.short || p.name, top + `<div class="dvp">${einsatzPlayer(pid)}</div>`);
+  if (tab === 'einsatz') return Sheet.open(p.short || p.name, top + `<div class="dvp">${einsatzPlayer(pid)}<button class="btn sm" style="margin-top:14px" data-a="paOpen" data-k="steck" data-v="${esc(pid)}">${icon('users')} Steckbrief als PDF</button></div>`);
   let b = `<div class="dvp">${dp ? ipKarte(pid) : ''}${msZeile(pid)}`;
   if (!dp) b += `<div class="mute small" style="margin-bottom:10px">Noch keine Start-Einstufung für ${esc(p.short || p.name)}.</div>`;
   else {
@@ -3703,6 +3804,7 @@ function viewMehr(parts) {
   if (sub === 'neu') return viewNeu();
   if (sub === 'prinzipien') return viewPrinzipien();
   if (sub === 'gespraeche') return viewGespraeche();
+  if (sub === 'kabine') return viewKabine();
   if (sub === 'sonntag') return viewSonntag();
   if (sub === 'papiere') return viewPapiere();
   if (sub === 'weg') return viewWeg();
@@ -3989,7 +4091,7 @@ function viewSettings() {
     <div class="f"><div class="lab">Trainingsbeginn (steht in der Kabine unter „Als Nächstes“)</div><div class="ttimes">${(s.trainingDays || []).map(d => `<label><span>${WD[d].slice(0, 2)}</span><input type="time" data-a="trTime" data-d="${d}" value="${esc((s.trainTimes || {})[d] || '')}"></label>`).join('') || '<span class="tiny mute">erst Trainingstage wählen</span>'}</div></div>
     <div class="two"><div class="f"><label>Max. Spieltagskader</label><input type="number" data-a="setNum" data-f="squadMax" value="${esc(s.squadMax || 17)}"></div>
     <div class="f"><label>Spieler im Training (Standard)</label><input type="number" data-a="setNum" data-f="exPlayers" value="${esc(s.exPlayers || 16)}"></div></div>
-    <div class="two"><div class="f"><label>Spieldauer (Min, für Spielzeiten)</label><input type="number" data-a="setNum" data-f="gameLen" value="${esc(s.gameLen || 70)}"></div><div></div></div>
+    <div class="two"><div class="f"><label>Spieldauer (Min, für Spielzeiten)</label><input type="number" data-a="setNum" data-f="gameLen" value="${esc(s.gameLen || 70)}"></div><div class="f"><label>Kurze Gespräche pro Woche</label><input type="number" min="1" data-a="setNum" data-f="gsWoche" value="${esc(s.gsWoche || 4)}"></div></div>
     <button class="btn sm" data-a="editDress">Dresscode bearbeiten</button>
     <div class="f" style="margin-top:12px"><div class="lab">Aufschieben in „Zu erledigen“ (Uhr-Knopf)</div>${chips(SNZ_OPTS.map(([d, l]) => [d, l]), snzDays(), 'snzDays')}</div></div>`;
   h += sec('Statistik-Neustart') + `<div class="card"><div class="f"><label>Statistik zählt ab</label><input type="date" data-a="statAb" data-f="from" value="${esc(statCfg().from || '')}"></div>
@@ -4010,7 +4112,7 @@ function viewSettings() {
   h += sec('Daten') + `<div class="card"><div class="small mute" style="margin-bottom:10px">Import: deine Excel-Daten (Datei <b>coaching-daten.json</b>) einmalig hochladen. Sicherung: alle Daten dieses Teams samt Taktiktafeln, aber ohne die Bilddateien der Übungen. Beim Import siehst du erst, was sich ändern würde.</div>
     <label class="btn" style="margin-right:6px">Daten importieren<input type="file" accept=".json,application/json" data-a="importFile" hidden></label>
     <button class="btn" data-a="export">Sicherung herunterladen</button>
-    <div class="tiny mute" style="margin-top:10px">${Store.items.size} Einträge gespeichert${REMOTE ? '' : ' (lokaler Testmodus)'}.</div></div>`;
+    <div class="tiny mute" style="margin-top:10px">${Store.items.size} Einträge gespeichert${REMOTE ? '' : ' (lokaler Testmodus)'}.</div>${ROLE === 'viewer' ? '' : Sicher.html()}</div>`;
   return { title: 'Einstellungen', back: true, html: h };
 }
 // Farbcode 3.0 – jede Ebene hat ihre eigene Farbfamilie
@@ -4064,9 +4166,9 @@ const A = {
   wdaySet: el => { UI.wday = { key: el.dataset.week, d: +el.dataset.d }; render(); },
   todoSheet: () => todoSheet(),
   editPlayerFromDev: async el => { const p = Store.get(el.dataset.id); await Sheet.close(); if (p) playerForm(p); },
-  goalsEdit: el => { UI.gf = null; goalsForm(el.dataset.id); },
+  goalsEdit: el => { const g = Store.get(el.dataset.id); if (ntMoeglich(g) && parseResult(g.result) && !g.goals && ntTore(g).length) return ntStart(g.id); UI.gf = null; goalsForm(el.dataset.id); },
   gfAdj: el => { const d = UI.gf, side = el.dataset.side, k = el.dataset.k; d[side][k] = Math.max(0, (d[side][k] || 0) + (+el.dataset.d)); goalsForm(d.id); },
-  gfSave: async () => { const d = UI.gf, clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v)); Store.patch(d.id, 'game', { goals: { f: clean(d.f), a: clean(d.a) } }); UI.gf = null; await Sheet.close(); toast('Gespeichert'); render();
+  gfSave: async () => { const d = UI.gf, clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v)); Store.patch(d.id, 'game', { goals: { f: clean(d.f), a: clean(d.a) } }); UI.gf = null; if (ntAn(d.id)) { render(); return ntWeiter(); } await Sheet.close(); toast('Gespeichert'); render();
     nachTore(d.id); },
   subsEdit: el => subsSheet(el.dataset.id),
   subAdd: el => { const gid = el.dataset.id, g = Store.data(gid), min = +($('#sub-min')?.value || 0), out = $('#sub-out')?.value, inn = $('#sub-in')?.value, len = gameLen(g);
@@ -4078,7 +4180,7 @@ const A = {
   teamPick: () => Sheet.open('Team wechseln', `<div class="list">${Object.entries(TEAMS).map(([k, l]) => `<div class="li teamli ${k === TEAM ? 'on' : ''}" data-a="teamSet" data-v="${k}"><div class="grow"><div class="t">${esc(l)}</div><div class="s">${k === TEAM ? 'aktuell geöffnet' : 'wechseln'}</div></div>${k === TEAM ? '✓' : icon('chev', 'chev')}</div>`).join('')}</div>${ROLE === 'viewer' ? '<div class="tiny mute" style="margin-top:10px">Du bist als Co-Trainer angemeldet: ansehen überall, ändern bei Spielen, Testspielen, Training und Übungen; alles andere ist gesperrt, löschen darf nur der Trainer.</div>' : ''}`),
   teamSet: async el => { const t = el.dataset.v; if (t === TEAM) return Sheet.close(); clearTimeout(Store._t); await Store.flush(); if (Object.keys(Store.pending).length) await Store.flush(); TEAM = t; Boards.list = null; try { localStorage.setItem('ca_team', t); } catch (_) { }
     Undo.stack && (Undo.stack.length = 0); NAV.stack.length = 0; Store.restore(); await Sheet.close(); NAV.back = true; go('#/heute'); render(); NAV.stack.length = 0; render(); toast('Team: ' + TEAMS[t]);
-    if (REMOTE) await refresh(); },
+    if (REMOTE) await refresh(true); },
   devStart: () => { const ps = players(), pk = periodKey(); const i = ps.findIndex(p => !devCheck(p.id, pk)); UI.dev = { i: i < 0 ? 0 : i }; devStep(); },
   devOne: el => { const ps = players(); UI.dev = { i: ps.findIndex(p => p.id === el.dataset.id), one: true, mode: el.dataset.mode }; devStep(); },
   devPlayer: el => devPlayerView(el.dataset.id, el.dataset.tab),
@@ -4376,7 +4478,7 @@ const A = {
   setTier: el => { Store.patch(el.dataset.id, 'player', { tier: el.dataset.t }); quickTier(el.dataset.id); render(); },
   setGroup: el => { Store.patch(el.dataset.id, 'player', { group: el.dataset.g }); quickTier(el.dataset.id); render(); },
   tierMove: el => { const p = Store.data(el.dataset.id), i = TIER_RANK.indexOf(p.tier || ''), j = i < 0 ? 3 : Math.max(0, Math.min(3, i + +el.dataset.d)); Store.patch(el.dataset.id, 'player', { tier: TIER_RANK[j] }); toast(`${p.short || p.name} → ${tierOf(TIER_RANK[j]).l}`); render(); },
-  quickResult: el => resultForm(Store.get(el.dataset.id)),
+  quickResult: el => ntErgebnis(el.dataset.id),
   // Training
   phasePick: el => {
     const k = el.dataset.week, d = el.dataset.day, wk = !d, cur = (wk ? weekData(k).phase : ((weekData(k).days || {})[d] || {}).phase) || '';
@@ -4566,14 +4668,14 @@ document.addEventListener('click', e => {
 
 // Sicherung: alle Einträge des geöffneten Teams + Taktiktafeln (eigenes Feld „boards“, damit ältere App-Versionen die Datei weiter lesen).
 // Nicht enthalten: Bilddateien der Übungen (nur die Verweise darauf) und das andere Team.
+const sicherungBauen = (items, boards, tag = D.today()) => ({ app: 'coaching-app', version: 2, created: tag, team: TEAM, complete: { db: Store.loaded, boards: !!boards }, counts: { items: items.length, boards: boards ? boards.length : 0 },
+    items, boards: (boards || []).map(({ id, ...data }) => ({ id, kind: 'board', data })), ...(Store.rejected.length ? { rejected: Store.rejected } : {}) });
 async function exportBackup() {
   let boards = null, why = '';
   if (REMOTE && !Store.loaded) { if (!confirm('Die Daten sind gerade nicht mit der Datenbank abgeglichen. Trotzdem den Stand dieses Geräts sichern?')) return; }
   try { boards = await Boards.fetch(); } catch (e) { why = e.message || String(e); }
   if (!boards && !confirm(`Taktiktafeln konnten nicht geladen werden (${why}). Sicherung OHNE Taktiktafeln erstellen?`)) return;
-  const items = [...Store.items.values()];
-  const out = { app: 'coaching-app', version: 2, created: D.today(), team: TEAM, complete: { db: Store.loaded, boards: !!boards }, counts: { items: items.length, boards: boards ? boards.length : 0 },
-    items, boards: (boards || []).map(({ id, ...data }) => ({ id, kind: 'board', data })), ...(Store.rejected.length ? { rejected: Store.rejected } : {}) };
+  const items = [...Store.items.values()], out = sicherungBauen(items, boards);
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
   a.download = `coaching-sicherung-${TEAM === 'u14' ? '' : TEAM + '-'}${D.today()}${boards ? '' : '-ohne-tafeln'}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   toast(`Gesichert: ${cap(items.length, 'Eintrag', 'Einträge')}, ${boards ? cap(boards.length, 'Taktiktafel', 'Taktiktafeln') : 'ohne Taktiktafeln'}`);
@@ -4759,7 +4861,7 @@ async function startApp(user) {
   // erst anzeigen, dann vollständig laden, erst danach Migrationen/Startdaten (siehe refresh)
   if (!REMOTE) migrateAll();
   render();
-  if (REMOTE) await refresh();
+  if (REMOTE) await refresh(true);
 }
 window.addEventListener('hashchange', render);
 // Wischen: links/rechts zwischen Reitern; vom linken Rand nach rechts = zurück
@@ -4780,10 +4882,10 @@ document.addEventListener('touchend', e => {
 }, { passive: true });
 window.addEventListener('storage', e => { if (!REMOTE || !Store.user || !e.key || !(e.key.startsWith(Store.key() + '_p:') || e.key.startsWith(Store.key() + '_r:'))) return;
   Store.pull(); Sync.show(); clearTimeout(Store._w); Store._w = setTimeout(() => { if (!editing()) render(); }, 200); });
-window.addEventListener('online', () => { if (REMOTE && Store.user) refresh(); });
+window.addEventListener('online', () => { if (REMOTE && Store.user) refresh(true); });
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') return;
-  if (REMOTE && Store.user && $('#sheet').hidden) await refresh(); else if (!Live.open) attAsk();
+  if (REMOTE && Store.user && $('#sheet').hidden) await refresh(true); else if (!Live.open) attAsk();
 });
 (async function boot() {
   if (!EMBED && WIDE() && heimWanted()) { location.replace('vereinsheim.html'); return; }
@@ -4791,6 +4893,10 @@ document.addEventListener('visibilitychange', async () => {
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
   if (!REMOTE) return startApp(null);
   Store.sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } });
-  const { data: { session } } = await Store.sb.auth.getSession();
-  if (session) startApp(session.user); else showLogin();
+  // Ohne oder mit schwachem Netz lässt sich eine abgelaufene Anmeldung nicht erneuern. Ist sie auf dem Gerät noch da: nach 2,5 s mit dem
+  // gespeicherten Stand starten statt mit weißer Seite oder Anmeldung. Lehnt der Server sie ab, löscht supabase-js sie, dann neu anmelden.
+  const merk = () => { try { return JSON.parse(localStorage.getItem(Store.sb.auth.storageKey))?.user || null; } catch (_) { return null; } };
+  const frage = Store.sb.auth.getSession().then(x => x.data.session, () => null), s = await Promise.race([frage, new Promise(z => setTimeout(z, 2500))]);
+  if (s) return startApp(s.user); const u = merk(); if (!u) return showLogin();
+  startApp(u); frage.then(x => { if (!x && !merk()) showLogin('Bitte melde dich neu an.'); });
 })();

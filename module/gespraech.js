@@ -20,7 +20,7 @@ const gsEntw = pid => ROLE === 'viewer' ? null : gsAlle()[pid] || null;
 function gsMerk(S = UI.gs, weg) { if (!S || S.id) return; const o = gsAlle(); if (!weg && gsHat(S)) o[S.pid] = S; else delete o[S.pid]; try { Object.keys(o).length ? localStorage.setItem(gsEK(), JSON.stringify(o)) : localStorage.removeItem(gsEK()); } catch (_) { } const h = $('#gs-entw'); if (h) h.hidden = weg || !gsHat(S); }
 const gsName = pid => playerName(pid);
 // Das Gespräch davor: beim Ändern eines alten Eintrags nie ein neueres
-const gsDavor = (pid, id) => { const l = gsOf(pid), i = l.findIndex(q => q.id === id); return (i < 0 ? l[0] : l[i + 1]) || null; };
+const gsDavor = (pid, id) => { const l = gsOf(pid).filter(q => !q.kurz || q.id === id), i = l.findIndex(q => q.id === id); return (i < 0 ? l[0] : l[i + 1]) || null; };
 
 // ── Termine: wer ist wann geplant und noch nicht geführt? ──
 function gsPlan() { const t = D.today(), o = []; for (const w of [-7, 0, 7, 14]) { const key = D.week(D.add(t, w)).key; for (const [d, l] of Object.entries(talksOf(key))) { const date = D.add(D.fromKey(key), d - 1), dd = ((weekData(key).days || {})[d]) || {}; if (!dd.cancelled) for (const id of l || []) if (Store.items.has(id)) o.push({ id, key, d: +d, date, ok: talkDone(id, D.fromKey(key)), weg: (dd.att ? dd.absent || [] : dd.vorab || []).includes(id) }); } } return o.sort((a, b) => a.date.localeCompare(b.date)); }
@@ -33,7 +33,7 @@ function gsJetzt(add) {
   const e = Object.keys(gsAlle()).find(id => Store.items.has(id));
   if (e) add(1.4, 'chat', `Gespräch mit ${gsName(e)} noch nicht gespeichert`, 'Dein Entwurf liegt nur auf diesem Gerät', `data-a="gsPrep" data-id="${esc(e)}"`, 'Öffnen');
   if (rest.length) { const l = rest.filter(x => x.date === rest[rest.length - 1].date); add(1.5, 'chat', `Gespräch eintragen: ${n(l)}`, 'Ein Satz reicht', a(l[0]), 'Eintragen'); }
-  if (!o.length && players().length >= 8) { const f = gsFaellig(); if (f.length && f.length <= players().length) { const x = f[0]; add(8, 'chat', `Gespräch mit ${x.p.short || x.p.name}`, x.last ? `letztes ${agoText(x.last)}` : `${cap(f.length, 'Spieler', 'Spieler')} noch ohne Gespräch – Vorbereitung ist fertig`, `data-a="gsPrep" data-id="${esc(x.p.id)}"`, 'Ansehen'); } }
+  if (!o.length && players().length >= 8) { const f = gsFaellig(); const x = imWoche().offen[0]; if (f.length && x) { add(8, 'chat', `Gespräch mit ${x.p.short || x.p.name}`, x.t, `data-a="gsPrep" data-id="${esc(x.p.id)}"`, 'Ansehen'); } }
 }
 
 // ── Fakten: alles kommt aus der App, Lücken bleiben sichtbar ──
@@ -67,6 +67,7 @@ function gsSachen(F) {
   if (F.last && F.last.ziel && !F.last.erl) add('ver', `Frag nach der letzten Vereinbarung: „${F.last.ziel}“. Was hat geklappt?`);
   if (m.length >= 2 && sum / all < .4) add('min', `Zuletzt ${sum} Minuten in ${m.length} Spielen. Sprich das selbst an und sag ihm, was er dafür tun kann.`);
   if (F.tr >= 4 && F.da / F.tr <= .6) add('da', `Er war bei ${F.da} von ${F.tr} Trainings da. Frag nach, ohne Vorwurf.`);
+  { const m = F.lauf && imMinuten(F.pid); if (m && m.sicher && m.min < IM_WENIG && (!m.n || !m.ohneMin)) add('ueb', `Zu „${ba}“ gab es zuletzt kaum Übungen. Sag ihm, was ihr im Training dafür tut.`); }
   if (F.lauf && ipDue(F.pid)) add('aus', `Die sechs Wochen sind um. Frag: Woran merkst du, dass „${ba}“ besser klappt?`);
   else if (F.lauf && x.vor) add('plan', `Zeig ihm den Vorschlag für seinen Plan: „${ba}“. Passt das für ihn?`);
   else if (F.lauf) add('bau', `Frag: Wo hat „${ba}“ zuletzt geklappt, und was hat dir dabei geholfen?`);
@@ -119,7 +120,7 @@ function gsFaktenHtml(F, im) {
   h += gsH(F.lauf || !x ? 'Sein Plan' : `Letzter Plan, ${esc(gsWoche(x))}`) + ipKarte(F.pid);
   if (x) {
     h += `${x.ziel ? `<p class="gsn">Sein Ziel: „${esc(x.ziel)}“</p>` : ''}${x.satz ? `<div class="satz"><small>Sein Satz fürs Spiel</small>${esc(x.satz)}</div>` : ''}`;
-    h += gsH(`Beobachtungen zu „${esc((DEVA[x.ba] || {}).l || '')}“`) + `<div class="gst" aria-label="Schon gesehen: ${F.stufe ? TP[F.stufe - 1][0] : 'noch nichts'}">${TP.map(([l], i) => `<span class="${i < F.stufe ? 'ok' : ''}">${i < F.stufe ? '✓' : i + 1}<em>${l}</em></span>`).join('')}</div>${F.bel.length ? `<ul class="gsl">${F.bel.slice(0, 5).map(b => `<li><b>${D.short(b.d)}</b><span>${esc(b.t)}</span></li>`).join('')}</ul>` : `<p class="gsn">Seit Planbeginn am ${D.long(x.date)} hat noch niemand etwas dazu eingetragen.</p>`}`;
+    h += gsH(`Beobachtungen zu „${esc((DEVA[x.ba] || {}).l || '')}“`) + `<div class="gst" aria-label="Schon gesehen: ${F.stufe ? TP[F.stufe - 1][0] : 'noch nichts'}">${TP.map(([l], i) => `<span class="${i < F.stufe ? 'ok' : ''}">${i < F.stufe ? '✓' : i + 1}<em>${l}</em></span>`).join('')}</div>${F.bel.length ? `<ul class="gsl">${F.bel.slice(0, 5).map(b => `<li><b>${D.short(b.d)}</b><span>${esc(b.t)}</span></li>`).join('')}</ul>` : `<p class="gsn">Seit Planbeginn am ${D.long(x.date)} hat noch niemand etwas dazu eingetragen.</p>`}${imZeile(F.pid)}`;
   } else if (!im) h += '<p class="gsn">Ohne Plan gibt es keine Beobachtungen zu einem Ziel.</p>';
   h += gsH('Training, letzte sechs Wochen') + `<p class="gsn">${F.tr ? `<b>${F.da} von ${F.tr}</b> Trainings dabei` : 'Noch keine Anwesenheit eingetragen.'}</p>` + gsH('Letzte Spiele') + (F.sp.length ? `<ul class="gsl">${F.sp.map(s => `<li><b>${D.short(s.g.date)}</b><span>${esc(shortOpp(s.g.opponent))}</span><em>${esc(s.s)}</em></li>`).join('')}</ul>` : '<p class="gsn">Kein Spiel in den letzten zwölf Wochen eingetragen.</p>');
   if (F.no.length) h += gsH('Notizen zu ihm') + `<ul class="gsl">${F.no.map(n => `<li><b>${D.short(n.created)}</b><span>${esc(n.text)}</span></li>`).join('')}</ul>`;
@@ -173,7 +174,7 @@ function gsSheet(pid, modus) {
 async function gsSave() {
   const S = UI.gs, pid = S.pid, v = k => String(S[k] || '').trim(); if (!['gut', 'fehlt', 'wunsch', 'gegner', 'ziel'].some(v)) return toast('Bitte mindestens ein Feld ausfüllen');
   const alt = S.id ? Store.data(S.id) || {} : {}, id = S.id || uid('talk'), date = v('date') || D.today(), ziel = v('ziel'), bis = !ziel ? '' : S.tage ? D.add(date, +S.tage) : S.bis || D.add(date, 42), wer = ziel ? S.wer || 'er' : '', L = gsDavor(pid, id);
-  if (Store.put(id, 'talk', { ...alt, player: pid, date, gut: v('gut'), fehlt: v('fehlt'), wunsch: v('wunsch'), gegner: v('gegner'), ba: v('gegner') ? S.ba || '' : '', ziel, wer, bis, ...(S.karten ? { karten: 1 } : {}) }) === false) return;
+  if (Store.put(id, 'talk', { ...alt, ...(alt.kurz ? { kurz: 0 } : {}), player: pid, date, gut: v('gut'), fehlt: v('fehlt'), wunsch: v('wunsch'), gegner: v('gegner'), ba: v('gegner') ? S.ba || '' : '', ziel, wer, bis, ...(S.karten ? { karten: 1 } : {}) }) === false) return;
   if (S.erl && L) { Store.patch(L.id, 'talk', { erl: S.erl }); if (S.erl === 'ja') Store.all('promise').filter(q => q.talk === L.id && !q.done && q.t === L.ziel).forEach(q => Store.patch(q.id, 'promise', { done: date })); }
   // Zusage des Trainers wird ein Versprechen, sein eigener Vorsatz höchstens eine Erinnerung. Beim Ändern wird der alte Eintrag angepasst.
   const pm = Store.all('promise').find(q => q.talk === id && q.t === alt.ziel), rm = Store.all('reminder').find(q => q.talk === id), P = ziel && wer !== 'er', R = ziel && wer === 'er' && D.diff(date, bis) < 42;
@@ -189,7 +190,7 @@ async function gsSave() {
   if (T && !tag && gsPlan().some(q => q.key === T.key && q.d === T.d && !q.ok)) auf(() => gsTagSheet(T.key, T.d));
 }
 // Alte und neue Gespräche in der Akte lesen
-const gsZeilen = x => [x.gut && [x.karten ? 'Stolz auf' : '', x.gut], x.fehlt && ['Fehlt ihm', x.fehlt], x.wunsch && [x.karten ? 'Braucht von uns' : 'Wunsch', x.wunsch], x.gegner && ['Guter Gegner', x.gegner], x.ziel && ['Vereinbart', x.ziel + (x.wer || x.bis ? ` (${[x.wer && GS_WER[x.wer], x.bis && `bis ${D.short(x.bis)}`].filter(Boolean).join(', ')})` : '') + (x.erl ? ` – ${FOK[x.erl][0]}` : '')]].filter(Boolean);
+const gsZeilen = x => [x.kurz && ['Kurz gesprochen', x.grund || ''], x.gut && [x.karten ? 'Stolz auf' : '', x.gut], x.fehlt && ['Fehlt ihm', x.fehlt], x.wunsch && [x.karten ? 'Braucht von uns' : 'Wunsch', x.wunsch], x.gegner && ['Guter Gegner', x.gegner], x.ziel && ['Vereinbart', x.ziel + (x.wer || x.bis ? ` (${[x.wer && GS_WER[x.wer], x.bis && `bis ${D.short(x.bis)}`].filter(Boolean).join(', ')})` : '') + (x.erl ? ` – ${FOK[x.erl][0]}` : '')]].filter(Boolean);
 function gsProfil(pid) {
   const l = gsOf(pid), T = gsTermin(pid), z = x => `<div class="notq gsa"><div class="row"><b class="grow">${D.long(x.date)}</b>${ROLE === 'viewer' ? '' : `<button class="link sm" data-a="gsEdit" data-id="${esc(x.id)}">Ändern</button>`}</div>${gsZeilen(x).map(([a, t]) => `<p>${a ? `<small>${a}</small>` : ''}${esc(t)}</p>`).join('')}</div>`;
   return `<div class="dv-gh" style="margin-top:14px">Gespräche${T ? ` <span class="tiny mute">geplant ${relDay(T.date)}</span>` : ''}</div>${l.slice(0, 3).map(z).join('') || '<p class="gsn">Noch kein Gespräch eingetragen.</p>'}${l.length > 3 ? `<details class="gtd"><summary><span class="grow">${cap(l.length - 3, 'älteres Gespräch', 'ältere Gespräche')}</span>${icon('chev', 'chev')}</summary>${l.slice(3).map(z).join('')}</details>` : ''}<button class="btn sm" data-a="gsPrep" data-id="${esc(pid)}">${icon('chat')} ${ROLE === 'viewer' ? 'Gesprächszettel' : 'Gespräch vorbereiten'}</button>`;

@@ -1,7 +1,7 @@
 // Offline-Cache für die App-Hülle. Daten kommen aus der Datenbank bzw. dem lokalen Speicher.
-const CACHE = 'coaching-v69';
-const SHELL = ['./', 'index.html', 'styles.css?v=66', 'app.js?v=68', 'config.js?v=38', 'vendor/supabase.js',
-  'module/live.js?v=35', 'module/kadervorschlag.js?v=35', 'module/training.js?v=35', 'module/kalender.js?v=35', 'module/spieltag.js?v=35', 'module/team.js?v=35', 'module/werkzeuge.js?v=35', 'module/spieler.js?v=35', 'module/notizen.js?v=35', 'module/auswertung.js?v=35', 'module/prinzipien.js?v=35', 'module/grundformen.js?v=35', 'module/plan.js?v=35', 'module/platz.js?v=35', 'module/schnell.js?v=35', 'module/werkstatt.js?v=35', 'module/netz.js?v=35', 'module/weg.js?v=35', 'module/uebung.js?v=35', 'module/sonntag.js?v=35', 'module/papiere.js?v=35', 'module/auftrag.js?v=35', 'module/messen.js?v=35', 'module/turnier.js?v=35', 'module/tipp.js?v=35', 'module/aufbau.js?v=35', 'module/zettel.js?v=35', 'module/matchplan.js?v=35', 'module/mitnehmen.js?v=35', 'module/gespraech.js?v=35', 'module/fuenf.js?v=35', 'module/weniger.js?v=35',
+const CACHE = 'coaching-v70';
+const SHELL = ['./', 'index.html', 'styles.css?v=67', 'app.js?v=69', 'config.js?v=39', 'vendor/supabase.js',
+  'module/live.js?v=36', 'module/kadervorschlag.js?v=36', 'module/training.js?v=36', 'module/kalender.js?v=36', 'module/spieltag.js?v=36', 'module/team.js?v=36', 'module/werkzeuge.js?v=36', 'module/spieler.js?v=36', 'module/notizen.js?v=36', 'module/auswertung.js?v=36', 'module/prinzipien.js?v=36', 'module/grundformen.js?v=36', 'module/plan.js?v=36', 'module/platz.js?v=36', 'module/schnell.js?v=36', 'module/werkstatt.js?v=36', 'module/netz.js?v=36', 'module/weg.js?v=36', 'module/uebung.js?v=36', 'module/sonntag.js?v=36', 'module/papiere.js?v=36', 'module/auftrag.js?v=36', 'module/messen.js?v=36', 'module/turnier.js?v=36', 'module/tipp.js?v=36', 'module/aufbau.js?v=36', 'module/zettel.js?v=36', 'module/matchplan.js?v=36', 'module/mitnehmen.js?v=36', 'module/gespraech.js?v=36', 'module/nachtrag.js?v=36', 'module/impuls.js?v=36', 'module/tausch.js?v=36', 'module/sterne.js?v=36', 'module/steckbrief.js?v=36', 'module/kabine.js?v=36', 'module/fuenf.js?v=36', 'module/weniger.js?v=36', 'module/zusammen.js?v=36', 'module/sicherung.js?v=36',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/wappen.png'];
 
 self.addEventListener('install', e => {
@@ -11,13 +11,19 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
+const WARTEN = 3000; // so lange darf das Netz brauchen, dann kommt der gespeicherte Stand
+let lahm = 0; // zuletzt zu langsam: die nächsten Dateien warten eine halbe Minute lang nicht noch einmal
 self.addEventListener('fetch', e => {
-  const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  // Netz zuerst (immer aktuellste Version), bei Funkloch aus dem Cache
-  e.respondWith(fetch(req).then(res => {
-    const copy = res.clone();
-    caches.open(CACHE).then(c => c.put(req, copy));
-    return res;
-  }).catch(() => caches.match(req).then(r => r || caches.match('index.html'))));
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE), da = await c.match(req);
+    // Dateien mit Versionsnummer ändern sich nie: sofort aus dem Speicher. So passen Startseite und Programm immer zusammen.
+    if (da && url.searchParams.has('v')) return da;
+    // Sonst Netz zuerst (immer aktuellste Version), bei Funkloch oder sehr schwachem Netz aus dem Speicher. Fehlerseiten werden nie gespeichert.
+    const netz = fetch(req).then(res => { if (res.status === 200) { const fertig = c.put(req, res.clone()).catch(() => { }); try { e.waitUntil(fertig); } catch (_) { } } return res; });
+    if (da) return Promise.race([netz.catch(() => da), new Promise(z => setTimeout(() => { lahm = Date.now(); z(da); }, Date.now() - lahm < 30000 ? 0 : WARTEN))]);
+    // Startseite nur als Ersatz für die App selbst, nie für Programmdateien oder die Spieler-Seite
+    return netz.catch(async x => { const start = req.mode === 'navigate' && /\/(index\.html)?$/.test(url.pathname) && await c.match('index.html'); if (start) return start; throw x; });
+  })());
 });

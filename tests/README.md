@@ -20,3 +20,14 @@ Tests 11–15b gehören zu den Korrekturen aus Prüfbericht 01A (Importkonflikte
 erneutes Senden, Reihenfolge der Startdaten).
 
 Nicht abgedeckt: Safari/iPhone, echte Geräte, die tatsächlich in Supabase eingerichteten Regeln, Bilddateien der Übungen.
+
+Zufallstest für das Zusammenführen, ohne Browser, wenige Sekunden: `node merge.mjs [Anzahl] [Startzahl]`. Bei jeder Änderung an `misch()` mit mehreren Startzahlen laufen lassen.
+
+Tests 23–23o: Härteprüfung (Wege, auf denen das Zusammenführen selbst Daten verlieren, vermischen oder verdoppeln könnte).
+
+Tests 20–20n: zwei Geräte gleichzeitig (mit `ALT=/pfad/zur/bisherigen/version` auch alte und neue App nebeneinander). 21: schwaches Netz. 22: Sicherung auf dem Gerät.
+
+`node sturm.mjs [Läufe] [erste Startzahl]` lässt den echten Speicher aus `app.js` ohne Browser auf zwei bis drei Geräten gegen einen nachgebauten Server laufen: Eingaben wie in der App, Funklöcher, verlorene Antworten, doppelte Zustellung, Neustart, falsche Uhren, Co-Trainer. Danach müssen alle Geräte gleich sein, jede Eingabe da oder aufgehoben, nichts doppelt. Fehlerfälle verkleinert er selbst. 5000 Läufe dauern unter einer Minute. Nach jeder Änderung an `Store` oder `misch()` ausführen, zusätzlich einmal mit `ALT=/pfad/zur/bisherigen/version` (Update mit offenen Eingaben).
+Bekannte Ausnahmen: `FENSTER=1` (zwei Fenster auf einem Gerät mit gleichzeitig offenen Formularen) und `VOLL=9000` (Gerätespeicher voll) finden noch Fehler, deutlich weniger als vor dem Zusammenführen.
+
+`node zettel-zwei.mjs` (mit `CHROMIUM=…`): Trainingszettel auf zwei Geräten. Drucken und „gesehen“ übertragen, während das andere Fehlende und eine Notiz einträgt.

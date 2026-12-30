@@ -35,8 +35,8 @@ export async function start(root) {
   const pg = new PGlite({ extensions: { pgcrypto } }); await pg.exec(SQL);
   // wie bei Supabase: neue Funktionen in public darf zunächst jeder aufrufen – das SQL muss es selbst wieder entziehen
   await pg.exec('alter default privileges in schema public grant execute on functions to anon, authenticated; alter default privileges in schema public grant all on tables to anon, authenticated;');
-  const S = { pg, root, offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, onWrite: null, log: [],
-    async reset(rows = []) { Object.assign(S, { offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, onWrite: null, log: [] }); await pg.exec('delete from public.items');
+  const S = { pg, root, offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, onWrite: null, verschluck: 0, traege: 0, log: [],
+    async reset(rows = []) { Object.assign(S, { offline: false, delay: 0, status: 0, anon: false, cap: 0, noAccessTable: false, onSelect: null, onWrite: null, verschluck: 0, traege: 0, log: [] }); await pg.exec('delete from public.items');
       for (const r of rows) await pg.query('insert into public.items (user_id,id,kind,data) values ($1,$2,$3,$4)', [r.user || T, r.id, r.kind, r.data]); },
     async dump(user = T) { return Object.fromEntries((await pg.query('select id,kind,data from public.items where user_id=$1 order by id', [user])).rows.map(r => [r.id, { kind: r.kind, data: r.data }])); } };
   let chain = Promise.resolve(); // eine Verbindung → nacheinander
@@ -46,12 +46,15 @@ export async function start(root) {
     const u = new URL(q.url, 'http://x'), p = decodeURIComponent(u.pathname);
     if (!/^\/(rest|auth|storage)\//.test(p)) {
       if (p === '/config.js') { a.writeHead(200, { 'content-type': 'text/javascript' }); return a.end(S.local ? 'window.APP_CONFIG={}' : `window.APP_CONFIG={supabaseUrl:location.origin,supabaseKey:'test'}`); }
+      if (S.weg) return q.socket.destroy();
+      if (S.traege) await new Promise(z => setTimeout(z, S.traege)); // sehr schwaches Netz
       const f = path.join(S.root, p === '/' ? 'index.html' : p); if (!f.startsWith(S.root) || !fs.existsSync(f)) { a.writeHead(404); return a.end(); }
       a.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); return a.end(fs.readFileSync(f));
     }
     if (S.offline) return q.socket.destroy();
     let body = ''; for await (const c of q) body += c;
-    const send = (st, o, h = {}) => { a.writeHead(st, { 'content-type': 'application/json', ...h }); a.end(o === undefined ? '' : JSON.stringify(o)); };
+    // verschluck: die Datenbank hat geschrieben, aber die Antwort kommt nicht mehr an
+    const send = (st, o, h = {}) => { if (S.verschluck && q.method !== 'GET' && p === '/rest/v1/items') { S.verschluck--; return q.socket.destroy(); } a.writeHead(st, { 'content-type': 'application/json', ...h }); a.end(o === undefined ? '' : JSON.stringify(o)); };
     if (S.status) return send(S.status, { message: 'Testfehler', code: '' });
     const tok = (q.headers.authorization || '').replace('Bearer ', ''), user = S.anon ? null : { 'tok-T': T, 'tok-C': C }[tok] || null, prefer = q.headers.prefer || '', sp = u.searchParams;
     if (p === '/auth/v1/user') return user ? send(200, { id: user, aud: 'authenticated', email: 'test@example.invalid' }) : send(401, { msg: 'invalid JWT' });
@@ -73,7 +76,7 @@ export async function start(root) {
       const where = w.length ? ' where ' + w.join(' and ') : '';
       if (q.method === 'GET') {
         const off = +(sp.get('offset') || 0), lim = Math.min(+(sp.get('limit') || 1000), S.cap || 1000), ord = sp.get('order') ? ' order by ' + sp.get('order').split(',').map(x => x.split('.')[0]).join(',') : '';
-        const r = await as(user, async tx => ({ n: (await tx.query('select count(*)::int n from public.items' + where, args)).rows[0].n, rows: (await tx.query(`select user_id,id,kind,data,updated_at from public.items${where}${ord} limit ${lim} offset ${off}`, args)).rows }));
+        const r = await as(user, async tx => ({ n: (await tx.query('select count(*)::int n from public.items' + where, args)).rows[0].n, rows: (await tx.query(`select user_id,id,kind,data,to_json(updated_at)#>>'{}' updated_at from public.items${where}${ord} limit ${lim} offset ${off}`, args)).rows }));
         if (S.onSelect) await S.onSelect(off); if (S.delay) await new Promise(z => setTimeout(z, S.delay));
         return send(200, r.rows, { 'content-range': `${r.rows.length ? off + '-' + (off + r.rows.length - 1) : '*'}/${prefer.includes('count=exact') ? S.lieCount ?? r.n : '*'}` });
       }
@@ -92,7 +95,7 @@ export async function start(root) {
         const out = await as(user, tx => tx.query(`update public.items set kind=$${i + 1}, data=$${i + 2}::jsonb, updated_at=$${i + 3}${where} returning id`, [...args, b.kind, JSON.stringify(b.data), b.updated_at]));
         return send(200, out.rows);
       }
-      if (q.method === 'DELETE') { await as(user, tx => tx.query('delete from public.items' + where, args)); return send(204); }
+      if (q.method === 'DELETE') { if (S.onWrite) await S.onWrite([{ id: (sp.get('id') || '').slice(3), del: true }]); const back = prefer.includes('return=representation'), out = await as(user, tx => tx.query('delete from public.items' + where + (back ? ' returning id' : ''), args)); return back ? send(200, out.rows) : send(204); }
     } catch (e) { return send(e.code === '42501' ? (user ? 403 : 401) : 400, { code: e.code, message: e.message }); }
   });
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); S.url = `http://127.0.0.1:${srv.address().port}/`; S.close = () => srv.close(); return S;
