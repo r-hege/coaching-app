@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '5.9';
+const VERSION = '5.10';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -1799,7 +1799,7 @@ function viewGame(id) {
     <div class="row" style="margin-top:11px"><b class="grow">Bank · ${bank.length}</b><button class="link" data-a="pickSquad" data-id="${esc(id)}">Kader wählen</button></div>
     <div>${bank.map(p => `<span class="pill">${esc(playerName(p))}</span>`).join('') || '<span class="mute small">–</span>'}</div>
     ${warn.length ? `<div class="warnbox">Drittes wichtiges Spiel in Folge in der Startelf: ${warn.map(p => esc(playerName(p))).join(', ')}</div>` : ''}</div>`;
-  h += mpKarte({ ...g, id }) + kbZeile({ ...g, id }) + frageKarte({ ...g, id }) + aufSpiel({ ...g, id });
+  h += mpKarte({ ...g, id }) + sdtZeile({ ...g, id }) + kbZeile({ ...g, id }) + frageKarte({ ...g, id }) + aufSpiel({ ...g, id });
   h += gameTasks(g);
   h += `<button class="alldonebtn ${g.allDone ? 'on' : ''}" data-a="gameAllDone" data-id="${esc(id)}">${g.allDone ? '✓ Alles erledigt – Spieltag abgehakt' : 'Alles abhaken'}</button>`;
   // Vor dem Spiel zählt nur, was oben steht. Lob und Reflexion kommen nach vorn, sobald das Ergebnis da ist oder der Tag vorbei
@@ -3808,6 +3808,7 @@ function viewMehr(parts) {
   if (sub === 'sonntag') return viewSonntag();
   if (sub === 'papiere') return viewPapiere();
   if (sub === 'weg') return viewWeg();
+  if (sub === 'standards') return viewStandards(parts[1]);
   if (sub === 'nutzung') return viewNutzung();
   if (sub === 'werkstatt') return viewWerkstatt(parts[1]);
   if (sub === 'lexikon') { UI.lexArea = LEXL[parts[1]] ? parts[1] : 'mt'; return { title: 'Lexikon', back: true, html: lexikonView(parts[1]), fab: 'newTopic' }; }
