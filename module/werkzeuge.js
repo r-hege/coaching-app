@@ -6,7 +6,7 @@ window.AX = window.AX || {};
 // ── Wappen-Menü ──
 // Kategorien, oben anfangen: was jede Woche von selbst wieder kommt und an vielem hängt. Danach Training und Spiel, Ziele und Wissen, Verein, App.
 // In jeder Kategorie steht vorn, was am stärksten mit anderen Seiten verknüpft ist. Neuer Menüpunkt = hier eintragen, sonst landet er unter „Training und Spiel“.
-const MENU_KAT = [['woche', 'Jede Woche', ['sonntag', 'gespraeche', 'weg', 'team', 'spieler', 'erinnerungen']], ['platz', 'Training und Spiel', ['werkstatt', 'standards', 'prinzipien', 'video', 'spieltag', 'papiere', 'kabine']],
+const MENU_KAT = [['woche', 'Jede Woche', ['sonntag', 'gespraeche', 'weg', 'team', 'spieler', 'erinnerungen']], ['platz', 'Training und Spiel', ['werkstatt', 'standards', 'prinzipien', 'video', 'spieltag', 'papiere', 'kabine', 'turnierplan']],
   ['wissen', 'Ziele und Wissen', ['ziele', 'lexikon', 'athletik', 'taktik', 'archiv', 'notizen']], ['verein', 'Verein', ['material', 'vereine', 'scouting', 'kontakte']], ['app', 'App', ['kalender', 'einstellungen', 'einrichtung']]];
 const menuKat = (k, C = menuCfg()) => { const v = (C.kat || {})[k]; return MENU_KAT.some(x => x[0] === v) ? v : (MENU_KAT.find(x => x[2].includes(k)) || MENU_KAT[1])[0]; };
 function menuItems() {
@@ -19,6 +19,7 @@ function menuItems() {
     ['papiere', 'box', 'Papiere', 'Wochenzettel, Monatsplan und Einschätzungsbogen als PDF'],
     ['spieler', 'chat', 'Spieler-Seite', 'Antworten, Absagen, Zugänge'],
     ['standards', 'board', 'Standards', 'Ecken und Freistöße: wer schießt, wer wohin läuft'],
+    ['turnierplan', 'trophy', 'Turnier planen', 'Spielplan, Schiedsrichter, Einladung und Tabelle für euer Turnier'],
     ['kabine', 'video', 'Kabinen-Bildschirm', 'Training und Spiel laufen auf dem Beamer durch'],
     ['prinzipien', 'flag', 'Prinzipien', (() => { const n = PZ_K.reduce((s, k) => s + pzOf(k).length, 0); return n ? `${n} Sätze, die immer gelten` : 'Was soll bei euch immer gelten?'; })()],
     ['gespraeche', 'chat', 'Spielergespräche', (() => { const n = gsFaellig().length; return n ? `${cap(n, 'Spieler', 'Spieler')} dran – Vorbereitung ist fertig` : players().length ? 'Mit allen gesprochen ✓' : 'Noch keine Spieler'; })()],
@@ -98,13 +99,13 @@ function searchIndex() {
 }
 const GS_ORDER = ['Seiten', 'Spieler', 'Spiele', 'Vereine', 'Kontakte', 'Übungen', 'Lexikon'];
 function searchHtml(q) {
-  const ws = norm(q).trim().split(' ').filter(Boolean); if (!ws.length) return `<div class="tiny mute" style="padding:8px 4px">Spieler, Spiele, Vereine, Kontakte, Übungen, Lexikon, Ziele, Termine, Aufgaben, Material … Auch Notizen und Coachingpunkte werden durchsucht.</div>`;
+  const ws = norm(q).trim().split(' ').filter(Boolean); if (!ws.length) return `<div class="tiny mute" style="padding:8px 4px">Spieler, Spiele, Vereine, Kontakte, Übungen, Lexikon, Ziele, Termine, Aufgaben, Material … Auch Notizen und Coachingpunkte werden durchsucht.<br><br><b>Oder frag die App:</b> Wann ist das nächste Spiel? Wer fehlt beim Training? Wie ging es gegen … aus?</div>`;
   const hit = (UI.gs || (UI.gs = searchIndex())).filter(x => ws.every(w => x.q.includes(w))).map(x => { const t = norm(x.t); return { x, s: ws.reduce((n, w) => n + (t.startsWith(' ' + w) ? 5 : t.includes(' ' + w) ? 3 : t.includes(w) ? 2 : 0), 0) }; }).sort((a, b) => b.s - a.s);
   if (!hit.length) return `<div class="empty">Nichts gefunden zu „${esc(q)}“.</div>`; const gr = new Map(); for (const h of hit) { if (!gr.has(h.x.g)) gr.set(h.x.g, []); gr.get(h.x.g).push(h); }
   const rank = ([g, l]) => l[0].s * 10 - (GS_ORDER.indexOf(g) < 0 ? 9 : GS_ORDER.indexOf(g));
   return [...gr.entries()].sort((a, b) => rank(b) - rank(a)).map(([g, l]) => `<div class="sub"><span class="grow">${esc(g)}</span><span class="tiny mute">${l.length}</span></div><div class="card list">${l.slice(0, UI.gsAll === g ? 60 : 5).map(({ x }) => `<div class="li" data-a="gsGo" data-x="${x.a}" ${Object.entries(x.d).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}><div class="grow"><div class="t">${esc(x.t)}</div>${x.s ? `<div class="s">${esc(x.s)}</div>` : ''}</div>${icon('chev', 'chev')}</div>`).join('')}${l.length > 5 && UI.gsAll !== g ? `<button class="link sm" data-a="gsMore" data-v="${esc(g)}">alle ${l.length} zeigen</button>` : ''}</div>`).join('');
 }
-function searchSheet() { UI.gs = null; UI.gsAll = ''; const q = UI.gsq || ''; Sheet.open('Suche', `<input class="search gsin" id="gs-q" type="search" placeholder="Wonach suchst du?" value="${esc(q)}" autocomplete="off" enterkeyhint="search"><div id="gs-r">${searchHtml(q)}</div>`, '', () => { const i = $('#gs-q'); i.focus(); i.select(); }); }
+function searchSheet() { UI.gs = null; UI.gsAll = ''; const q = UI.gsq || ''; Sheet.open('Suche', `<input class="search gsin" id="gs-q" type="search" placeholder="Wonach suchst du?" value="${esc(q)}" autocomplete="off" enterkeyhint="search"><div id="gs-r">${frHtml(q)}${searchHtml(q)}</div>`, '', () => { const i = $('#gs-q'); i.focus(); i.select(); }); }
 
 // ── Feiertage NRW (bewegliche aus dem Osterdatum) ──
 function easter(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = (h + l - 7 * m + 114) % 31 + 1; return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`; }
@@ -184,6 +185,6 @@ Object.assign(window.AX, {
     if (!setupCfg().on) Store.put('setting:setup', 'setting', { since: D.today(), ...setupCfg(), on: true });
     if (U.one || U.step === 4) { await Sheet.close(); go('#/mehr/einrichtung'); return render(); } U.step++; render(); suSheet(); },
 });
-document.addEventListener('input', e => { const el = e.target; if (el.id === 'gs-q') { UI.gsq = el.value; UI.gsAll = ''; clearTimeout(UI._gs); UI._gs = setTimeout(() => { const r = $('#gs-r'); if (r) r.innerHTML = searchHtml(UI.gsq); }, 120); }
+document.addEventListener('input', e => { const el = e.target; if (el.id === 'gs-q') { UI.gsq = el.value; UI.gsAll = ''; clearTimeout(UI._gs); UI._gs = setTimeout(() => { const r = $('#gs-r'); if (r) r.innerHTML = frHtml(UI.gsq) + searchHtml(UI.gsq); }, 120); }
   if (el.id === 'su-pl') $('#su-c').textContent = cap(suPlayers(el.value).length, 'Spieler erkannt', 'Spieler erkannt'); if (el.id === 'su-gm') $('#su-c').innerHTML = suGamePrev(suGames(el.value)); });
 document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && Store.settled && !Live.open) { e.preventDefault(); if ($('#gs-q')) $('#gs-q').focus(); else if ($('#sheet').hidden) window.AX.gSearch(); } });

@@ -69,7 +69,7 @@ with sync_playwright() as p:
 
     pg.context.close(); pg = neu(datetime(2027, 3, 20, 9, 30)); zu()
     # ── Turnier: ein Eintrag, mehrere Spiele ──
-    S('Turnier'); d = '2027-03-20'; bild('i-kabine-turnier', True); ok(pg.is_visible('[data-h="#/spiele/turnier/2027-03-20"]'), 'Kachel fehlt'); click('[data-h="#/spiele/turnier/2027-03-20"]'); click('[data-a=ttNew]'); T = lambda: J(f"ttOf('{d}')")
+    S('Turnier'); d = '2027-03-20'; bild('i-kabine-turnier', True); ok(not pg.locator('[data-h="#/spiele/turnier/2027-03-20"]').count(), 'neuer Turnierplan wird noch angeboten'); weg('#/spiele/turnier/2027-03-20'); click('[data-a=ttNew]'); T = lambda: J(f"ttOf('{d}')")
     ok(len(T()['ids']) == 10 and T()['tw'] == KAD[:2] and len(T()['g']) == 4, f"Plan {T()['tw']}"); bild('i-turnier-vor', True)
     Z = J(f"(() => {{ const M = ttPlan(ttOf('{d}')).M; return Object.fromEntries(ttOf('{d}').ids.map(i => [i, Math.round(((M.feld[i] || 0) + (M.tor[i] || 0)) / 6000) / 10])) }})()")
     f = [v for k, v in Z.items() if k not in KAD[:2]]; ok(max(f) - min(f) <= 2, f'Plan ist unfair: {Z}'); ok(Z[KAD[0]] == Z[KAD[1]] == 20, f'Torhüter wechseln nicht: {Z}'); ok(abs(sum(Z.values()) - 4 * 10 * 5) < .5, f'Summe {sum(Z.values())}')
@@ -85,7 +85,7 @@ with sync_playwright() as p:
         for _ in range(5): pg.clock.run_for(120000); (J("!!document.querySelector('[data-a=ttWechsel]')") and click('[data-a=ttWechsel]'))
         click('[data-a=ttEnde]')
     M = J(f"(() => {{ const t = ttOf('{d}'), M = ttMins(t); return t.ids.filter(i => !t.out.includes(i) && !t.tw.includes(i)).map(i => Math.round(M.feld[i] / 60000)) }})()"); ok(max(M) - min(M) <= 4, f'am Ende unfair: {M}'); bild('i-turnier-ende', True); click('[data-a=ttFin]'); g = J("Store.data('game:tur')"); ok(g.get('minsLen', 0) >= 39 and sum(g['mins'].values()) > 190, f"Übernahme {g.get('minsLen')} {sum(g.get('mins', {}).values())}"); ok(not J("minutesOf(Store.get('game:tur')).est"), 'Minuten gelten als geschätzt'); weg('#/kader/einsatz'); ok(len(pg.inner_text('#view')) > 50, 'Einsatz leer')
-    S('LV'); weg('#/spiele/lv/2027-04-03'); bild('i-lv', True); click('[data-h="#/spiele/turnier/2027-04-03"]'); click('[data-a=ttNew]'); t = J("ttOf('2027-04-03')"); ok([q['gid'] for q in t['g']] == ['game:lv1', 'game:lv2', 'game:lv3'] and t['cnt'] == 11 and t['len'] == 30, f"{t['cnt']} {t['len']}"); bild('i-lv-plan', True)
+    S('LV'); weg('#/spiele/lv/2027-04-03'); bild('i-lv', True); weg('#/spiele/turnier/2027-04-03'); click('[data-a=ttNew]'); t = J("ttOf('2027-04-03')"); ok([q['gid'] for q in t['g']] == ['game:lv1', 'game:lv2', 'game:lv3'] and t['cnt'] == 11 and t['len'] == 30, f"{t['cnt']} {t['len']}"); bild('i-lv-plan', True)
     f = J("(() => { const t = ttOf('2027-04-03'), M = ttPlan(t).M; return t.ids.filter(i => !t.tw.includes(i)).map(i => M.feld[i] / 60000) })()"); ok(max(f) - min(f) <= 15, f'LV unfair: {f}')
     click('[data-a=ttStart]'); pg.clock.run_for(1000 * 60 * 30); click('[data-a=ttTor][data-s=f]'); click('[data-a=ttEnde]'); ok(J("Store.data('game:lv1').result") == '1:0', 'Ergebnis nicht im Spiel')
     b.close()

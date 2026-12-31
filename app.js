@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '5.12';
+const VERSION = '5.13';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -1011,7 +1011,7 @@ function spieltagTile(g) {
     <div class="spt-z">${z('Treffpunkt', g.meet)}${z('Anstoß', g.kickoffU ? 'offen' : g.kickoff)}${hasRes(g) ? z('Ergebnis', resText(g)) : z('Kader', sq ? `${sq}${st ? ' · ' + st + ' Start' : ''}` : 'fehlt')}</div></div>
     ${g.venue ? `<a class="spt-ort" href="${esc(mapsUrl(g.venue))}" target="_blank" rel="noopener">${icon('link')}<span class="grow">${esc(g.venue)}</span><span class="link sm">Karte</span></a>` : ''}
     ${due.length ? `<div class="spt-due">${mehr('spt', 'Zum Abhaken', due.map(x => gtRow(g, x, { noWho: true })).join(''))}</div>` : ''}
-    <div class="spt-go">${vorbei ? (hasRes(g) ? `<button class="btn" data-a="open" data-h="${gameHref(g)}">Zum Spiel</button>` : `<button class="btn primary" data-a="quickResult" data-id="${id}">Ergebnis eintragen</button>`) : g.type === 'Turnier' || ttOf(g.date) ? `<button class="btn primary" data-a="open" data-h="#/spiele/turnier/${g.date}">Turnierplan öffnen</button>` : `<button class="btn primary" data-a="liveOpen" data-id="${id}">Live-Modus öffnen</button>`}</div>
+    <div class="spt-go">${vorbei ? (hasRes(g) ? `<button class="btn" data-a="open" data-h="${gameHref(g)}">Zum Spiel</button>` : `<button class="btn primary" data-a="quickResult" data-id="${id}">Ergebnis eintragen</button>`) : ttOf(g.date) ? `<button class="btn primary" data-a="open" data-h="#/spiele/turnier/${g.date}">Turnierplan öffnen</button>` : g.type === 'Turnier' ? `<button class="btn primary" data-a="open" data-h="${gameHref(g)}">Zum Turnier</button>` : `<button class="btn primary" data-a="liveOpen" data-id="${id}">Live-Modus öffnen</button>`}</div>
     <div class="nx-acts"><button data-a="pickSquad" data-id="${id}">${icon('users')}<span>Kader</span></button><button data-a="pickStart" data-id="${id}">${icon('feld')}<span>Aufstellen</span></button><button data-a="oppCard" data-id="${id}">${icon('eye')}<span>Gegner</span></button><button data-a="waText" data-id="${id}">${icon('chat')}<span>WhatsApp</span></button></div></div>`;
 }
 function countdownTile(t) {
@@ -1341,6 +1341,7 @@ function viewPhase(pid) {
   const meso = tasksOf(p.id, 'meso'), mikro = tasksOf(p.id, 'mikro');
   let h = `<div class="phasecard" style="--pc:${PHC[p.type]}"><div class="pc-eye">${MAKRO[p.makro]} · Mesozyklus</div>
     <div class="pc-title">${esc(p.label)}</div><div class="pc-sub">${D.long(p.start)} – ${D.long(p.end)} · KW ${D.week(p.start).week}–${D.week(p.end).week}</div></div>`;
+  if (p.start <= t) h += `<button class="btn sm" style="margin-bottom:10px" data-a="zyBericht" data-id="${esc(p.id)}">${icon('edit')} Bericht zum Zyklus</button>`;
   h += sec(`Zyklusaufgaben (${meso.filter(x => x.done).length}/${meso.length})`, `<button class="link" data-a="addPtask" data-phase="${p.id}" data-mode="meso">+ Aufgabe</button>`);
   h += `<div class="card">${meso.length ? `<div class="list checks one">${meso.map(x => taskRow(x, { edit: true })).join('')}</div>` : '<div class="mute small">Noch keine Aufgaben.</div>'}</div>`;
   h += sec('Wochenaufgaben', `<button class="link" data-a="addPtask" data-phase="${p.id}" data-mode="mikro">+ Aufgabe</button>`);
@@ -1735,7 +1736,7 @@ function viewSpiele(parts) {
   h += `<div class="chips"><button class="chip ${f.type ? '' : 'on'}" data-a="gType" data-v="" title="Alle Spielarten">Alle</button>${GTYPES.map(x => `<button class="chip ${f.type === x ? 'on' : ''}" data-a="gType" data-v="${x}">${x}</button>`).join('')}</div>`;
   h += formCurve(all.filter(g => g.date < t));
   { const cl = Store.all('club'), cb = cl.filter(c => anyTeamStat(c, 'pending')).length, dn = cl.filter(c => anyTeamStat(c, 'fix')).length;
-    h += goalStats(all.filter(g => g.date < t)) + goalTrend(all.filter(g => g.date < t));
+    h += goalStats(all.filter(g => g.date < t)) + goalTrend(all.filter(g => g.date < t)) + spKurven(all.filter(g => g.date < t));
     h += `<div class="row" style="justify-content:flex-end;margin:0 4px 8px"><button class="link" data-a="newGame">+ Spiel eintragen</button></div>`; }
   if (todo.length) h += `<div class="card alert"><h3><span class="grow">Ergebnis eintragen</span><span class="nbadge static">${todo.length}</span></h3>
     <div class="list">${todo.map(g => `<div class="li" data-a="quickResult" data-id="${esc(g.id)}"><div class="grow"><div class="t ell">${esc(g.opponent)}</div><div class="s">${D.long(g.date)} · ${esc(g.type || 'Spiel')}</div></div><span class="link">Eintragen</span></div>`).join('')}</div></div>`;
@@ -1792,6 +1793,7 @@ function viewGame(id) {
   h += gameLiveCard(g);
   if (!g.cancelled) { const v = vidOf(g), n = (v.scenes || []).length, past = g.date <= D.today(), z = `<div class="linkrow" data-a="open" data-h="#/mehr/video/${encodeURIComponent(id)}"><span class="grow"><b>${past ? 'Videoanalyse' : 'Gegner-Video'}</b> · ${past ? (n ? cap(n, 'Szene', 'Szenen') + (v.done ? ' · besprochen ✓' : '') : v.url ? 'Aufnahme da, noch keine Szenen' : 'Veo-Link eintragen') : v.opp ? 'Link ist eingetragen' : 'Link eintragen'}</span>${icon('chev', 'chev')}</div>`; if (v.url || v.opp || n) h += z; else selten += z; }
 
+  h += spZaehlZeile({ ...g, id }) + spErsteKarte({ ...g, id });
   const squad = sq, start = st0, warn = startWarnings(g), lu = lineupOf(g), on = Object.keys(lu), bank = squad.filter(x => !on.includes(x) && !start.includes(x));
   h += sec('Startelf', `${g.allDone ? '<span class="okmark">✓</span> ' : ''}<span class="tiny">${start.length}/11</span><button class="link" data-a="pickStart" data-id="${esc(id)}">Aufstellen</button>`);
   h += `<div class="card" style="padding:10px 12px 12px"><div class="lpv" style="margin-top:0" data-a="pickStart" data-id="${esc(id)}"><i style="left:-2px;right:-2px;top:50%;border-width:2px 0 0"></i><i style="left:39%;top:50%;width:22%;aspect-ratio:1;border-radius:50%;transform:translateY(-50%)"></i><i style="left:25%;right:25%;height:15%;top:-2px"></i><i style="left:25%;right:25%;height:15%;bottom:-2px"></i>
@@ -1799,6 +1801,7 @@ function viewGame(id) {
     <div class="row" style="margin-top:11px"><b class="grow">Bank · ${bank.length}</b><button class="link" data-a="pickSquad" data-id="${esc(id)}">Kader wählen</button></div>
     <div>${bank.map(p => `<span class="pill">${esc(playerName(p))}</span>`).join('') || '<span class="mute small">–</span>'}</div>
     ${warn.length ? `<div class="warnbox">Drittes wichtiges Spiel in Folge in der Startelf: ${warn.map(p => esc(playerName(p))).join(', ')}</div>` : ''}</div>`;
+  h += nkKarte({ ...g, id }) + roKarte({ ...g, id });
   h += mpKarte({ ...g, id }) + sdtZeile({ ...g, id }) + kbZeile({ ...g, id }) + frageKarte({ ...g, id }) + aufSpiel({ ...g, id });
   h += gameTasks(g);
   h += `<button class="alldonebtn ${g.allDone ? 'on' : ''}" data-a="gameAllDone" data-id="${esc(id)}">${g.allDone ? '✓ Alles erledigt – Spieltag abgehakt' : 'Alles abhaken'}</button>`;
@@ -2154,7 +2157,7 @@ function einsatzView() {
   const wenig = wenigSpielzeit();
   return statHin() + (wenig.length ? `<div class="card"><h3><span class="grow">Zuletzt wenig gespielt</span>${inf(`In den letzten ${MINW} Spielwochen jeweils unter ${MINQ * 100} % der möglichen Minuten. Wer ausgefallen ist oder abgesagt hat, wird für diese Woche nicht gezählt. Nur ein Hinweis – das Leistungsprinzip bleibt deine Entscheidung.`)}</h3><div class="att-chips">${wenig.map(x => `<button class="attc" data-a="devPlayer" data-tab="einsatz" data-id="${esc(x.p.id)}">${esc(x.p.short || x.p.name)} <i>${Math.round(x.avg * 100)} %</i></button>`).join('')}</div></div>` : '') + sec(`${cap(base.length, 'Spiel', 'Spiele')} mit Kader`, `<span class="tiny">Schnitt ${Math.round(avg * 100)} %</span>${inf(`Gezählt wird, wer im Kader eines vergangenen Spiels stand. Liga ×3, Testspiel ×1, Testspiel als einziges Spiel am Wochenende ×2.${all.length - base.length ? ` ${all.length - base.length} Spiele haben keinen Kader.` : ''} Der Strich ist der Mannschaftsschnitt. Grün = im Schnitt oder darüber, orange = etwas darunter, rot = deutlich darunter.`)}`)
     + `<div class="card list einsatz">${ps.map(x => `<div class="li" data-a="devPlayer" data-tab="einsatz" data-id="${esc(x.p.id)}"><span class="num" style="background:${tierOf(x.p.tier).c}">${esc(x.p.number || '?')}</span>
-    <div class="esx"><div class="t">${esc(x.p.short || x.p.name)}</div><div><div class="esb"><i style="width:${Math.round(x.share * 100)}%;--bc:${x.share >= avg - 0.1 ? '#17935b' : x.share >= avg - 0.25 ? '#e08a16' : '#dc2f2f'}"></i><b style="left:${Math.round(avg * 100)}%"></b></div><div class="s">${x.liga} Liga · ${x.test} Test · ${x.pts} Pkt${x.late ? ` · <b class="latebio">spät geboren</b>` : ''}</div></div><b class="esp">${Math.round(x.share * 100)}%</b></div></div>`).join('')}</div>`;
+    <div class="esx"><div class="t">${esc(x.p.short || x.p.name)}</div><div><div class="esb"><i style="width:${Math.round(x.share * 100)}%;--bc:${x.share >= avg - 0.1 ? '#17935b' : x.share >= avg - 0.25 ? '#e08a16' : '#dc2f2f'}"></i><b style="left:${Math.round(avg * 100)}%"></b></div><div class="s">${x.liga} Liga · ${x.test} Test · ${x.pts} Pkt${x.late ? ` · <b class="latebio">spät geboren</b>` : ''}</div></div><b class="esp">${Math.round(x.share * 100)}%</b></div></div>`).join('')}</div>${spAusgleich()}`;
 }
 function kaderListe() {
   const f = UI.kader, T = devTeam();
@@ -2525,7 +2528,7 @@ function dayPopup(key, d) {
       ${games.map(g => `<div class="gamelink" data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}">${icon('spiele', 'mini')} Spiel: <b>${esc(g.opponent)}</b>${g.kickoff ? ' · ' + esc(g.kickoff) : ''}${icon('chev', 'chev')}</div>`).join('')}
       <div class="sub"><span class="grow">Trainingsschwerpunkt</span><button class="link" data-a="pickDay" data-what="topics" data-week="${key}" data-day="${d}">+ wählen</button></div>
       <div>${tops.map(t => `<button class="topicchip" data-a="topicOpen" data-id="${esc(t.id)}">${esc(t.title)}${topicCues(t).length ? '<i class="hc">3</i>' : ''}</button>`).join('')}${dd.fun ? `<span class="topicchip">Spaß</span>` : ''}${tops.length || dd.fun ? '' : '<span class="tiny mute">Mannschafts-, Gruppen-, Individualtaktik, Technik oder Spaß</span>'}</div>
-      ${taZeile(key, d, dd)}${trainerRow(key, d, dd)}${vorabRow(key, d, dd)}${talkRow(key, d)}${ivRow(key, d, dd)}${brZeile(dd)}
+      ${taZeile(key, d, dd)}${trainerRow(key, d, dd)}${vorabRow(key, d, dd)}${talkRow(key, d)}${ivRow(key, d, dd)}${std10Row(key, d, dd)}${brZeile(dd)}
       <div class="sub"><span class="grow">Ablauf</span>${plKnopf(key, d, dd, date)}</div>${platzKnopf(key, d, dd, date)}${dayPlan(key, d, dd)}${ppZeile(key, d, dd)}${ztZeile(key, d, dd)}${materialRow(dd)}
       <div class="f" style="margin:10px 0 0"><textarea data-a="dayNote" data-week="${key}" data-day="${d}" placeholder="Notiz zum Training…" style="min-height:52px">${esc(dd.note || '')}</textarea></div>
       ${spConfBtn(key, d, dd, date, 'block')}
@@ -3819,6 +3822,7 @@ function viewMehr(parts) {
   if (sub === 'weg') return viewWeg();
   if (sub === 'standards') return viewStandards(parts[1]);
   if (sub === 'nutzung') return viewNutzung();
+  if (sub === 'turnierplan') return viewTplan(parts[1]);
   if (sub === 'werkstatt') return viewWerkstatt(parts[1]);
   if (sub === 'lexikon') { UI.lexArea = LEXL[parts[1]] ? parts[1] : 'mt'; return { title: 'Lexikon', back: true, html: lexikonView(parts[1]), fab: 'newTopic' }; }
   if (sub === 'athletik') return { title: 'Athletik', back: true, html: msListe() + athleticList(), fab: 'newAthletic' };
@@ -3918,7 +3922,7 @@ function viewTeam(sub) {
       <div class="cyclechips">${phases().map(p => { const ok = ms.some(m => m.type === 'trainer' && m.date >= p.start && m.date <= p.end); return `<span class="cyc-c ${ok ? 'ok' : p.end < t ? 'miss' : ''} ${cur && cur.id === p.id ? 'now' : ''}" title="${esc(phaseName(p))}">${ok ? '✓ ' : ''}${esc(p.label)}</span>`; }).join('')}</div></div>`;
     h += `<button class="addbox" data-a="meetNew">${icon('plus')}<span><b>Meeting eintragen</b><small>Trainermeeting oder Gespräch mit der sportlichen Leitung</small></span></button>`;
     h += `<button class="addbox agbtn" data-a="agenda">${icon('chat')}<span><b>Agenda fürs nächste Meeting</b><small>automatisch aus Themen, Ergebnissen und offenen Aufgaben – zum Teilen</small></span></button>`;
-    h += `<button class="addbox agbtn" data-a="slMsg">${icon('chat')}<span><b>Nachricht an die Sportliche Leitung</b><small>Ergebnisse, nächste Spiele, Training – fertiger Text zum Anpassen</small></span></button>`;
+    h += `<button class="addbox agbtn" data-a="slMsg">${icon('chat')}<span><b>Nachricht an die Sportliche Leitung</b><small>Ergebnisse, nächste Spiele, Training – fertiger Text zum Anpassen</small></span></button><button class="addbox agbtn" data-a="spick">${icon('eye')}<span><b>Spickzettel fürs Telefonat</b><small>Dasselbe in großer Schrift zum Ablesen</small></span></button>`;
     const up = ms.filter(m => m.date >= t), past = ms.filter(m => m.date < t).reverse();
     const row = m => `<div class="li" data-a="termEdit" data-week="${m.key}" data-id="${esc(m.id)}"><span class="ag-d sm" style="background:${termOf(m).c};color:#fff"><span>${D.wd(m.date)}</span><b>${D.parse(m.date).getDate()}</b></span><div class="grow"><div class="t">${esc(termTitle(m))}</div><div class="s">${esc([D.full(m.date), m.time ? m.time + ' Uhr' : '', termOf(m).l].filter(Boolean).join(' · '))}</div>${m.note ? `<div class="tiny mute prewrap">${esc(m.note)}</div>` : ''}${m.prot ? `<div class="tiny mute">${[cap((m.prot.topics || []).length, 'Thema', 'Themen') + ' besprochen', cap(mtasks().filter(x => x.meet === m.id).length, 'Beschluss', 'Beschlüsse')].join(' · ')}</div>` : ''}</div>${m.type === 'trainer' && m.date <= t ? `<button class="btn sm ${m.prot ? '' : 'primary'}" data-a="protOpen" data-week="${m.key}" data-id="${esc(m.id)}">Protokoll</button>` : icon('chev', 'chev')}</div>`;
     { const mo = mtOpen(); if (mo.length) h += sec(`Offene Beschlüsse · ${mo.length}`) + `<div class="card list checks one">${mo.map(x => mtRow(x)).join('')}</div>`; }
@@ -4061,6 +4065,7 @@ function viewVideoGame(id) {
   h += `<div class="card list">${list.map(x => { const l = webUrl(x.url) || url, K = VKIND[x.kind], P = GP[x.phase], names = (x.players || []).filter(p => Store.items.has(p)).map(playerName);
     return `<div class="li vidsc">${l ? `<a class="vidat" href="${esc(l)}" target="_blank" rel="noopener" aria-label="Szene öffnen">${icon('video')}${esc(x.at || 'ansehen')}</a>` : `<span class="vidat off">${esc(x.at || '–')}</span>`}<div class="grow" data-a="vidScene" ${a} data-s="${esc(x.id)}"><div class="t">${esc(x.title)}</div><div class="s">${[P ? `<span class="phcode sm" style="--c:${P.c}">${esc(P.s)}</span>` : '', K ? `<b style="color:${K.c}">${K.l}</b>` : '', esc(names.join(', ')), esc(x.note || '')].filter(Boolean).join(' · ')}</div></div>${icon('edit')}</div>`; }).join('') || `<div class="empty">${past ? 'Noch keine Szenen. Beim Anschauen Zeit und Stichwort notieren, das reicht.' : 'Szenen vom Gegner sammeln: Aufbau, Standards, Pressing.'}</div>`}</div>`;
   if (all.length) h += `<div class="row" style="gap:8px;margin:10px 0;flex-wrap:wrap"><button class="btn sm" data-a="vidTrain" ${a}>${icon('training')} Ins Training ${D.wd(nextTrainingDate())} ${D.short(nextTrainingDate())}</button><button class="btn sm wa" data-a="vidShare" ${a}>${icon('chat')} Als Text schicken</button></div>`;
+  h += spZaehlZeile(g);
   if (past) h += `<button class="alldonebtn ${v.done ? 'on' : ''}" data-a="vidDone" ${a}>${v.done ? '✓ Mit den Jungs besprochen' : 'Besprochen abhaken'}</button>`;
   h += `<div class="linkrow" data-a="open" data-h="${gameHref(g)}"><span class="grow">Zum Spiel: Kader, Aufgaben, Reflexion</span>${icon('chev', 'chev')}</div>
     <div class="tiny mute" style="margin:8px 4px">In Veo: Aufnahme öffnen, „Teilen“, Link kopieren. Dort lässt sich auch die Startzeit mitgeben, dann springt der Link direkt zur Szene. Aufnahmen am besten privat lassen und nur Mitglieder einladen, weil Kinder zu sehen sind.</div>`;

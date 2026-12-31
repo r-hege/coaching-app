@@ -86,12 +86,13 @@ function viewTurnier(d) {
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn sm" data-a="ttKader" ${dA}>Kader · ${tt.ids.length}</button><button class="btn sm" data-a="ttText" ${dA}>Spielplan teilen</button><button class="btn sm danger" data-a="ttDel" ${dA}>Plan löschen</button></div></div>`;
   setTimeout(ttTick, 0); return { title: titel, back: true, html: `<div class="tt">${h}</div>` };
 }
+// Seit 5.13 bietet die App keinen neuen Turnierplan mehr an (Wunsch des Trainers: kein Handy im Turnier). Vorhandene bleiben erreichbar.
 // Kabine: am Turniertag ersetzt der Turnierplan die normale Live-Kachel
 function ttTile() {
-  const d = D.today(), tt = ttOf(d); if (!tt) return ttTyp(d) && dayGames(d).some(g => !hasRes(g)) ? `<button class="livetile" data-a="open" data-h="#/spiele/turnier/${d}"><span class="lt-l"><i></i>HEUTE</span><span class="grow"><b>Turnierplan</b><small>Rotation über alle Spiele</small></span><span class="lt-go">Anlegen</span></button>` : '';
+  const d = D.today(), tt = ttOf(d); if (!tt) return '';
   const x = ttNow(tt); if (!x && tt.fin) return ''; return `<button class="livetile" data-a="open" data-h="#/spiele/turnier/${d}"><span class="lt-l"><i class="${x && x.st === 'run' ? 'on' : ''}"></i>TURNIER</span><span class="grow"><b>${esc(x ? x.opp || `Spiel ${tt.g.indexOf(x) + 1}` : 'Alle Spiele gespielt')}</b><small>${tt.g.filter(q => q.st === 'done').length} von ${tt.g.length} gespielt</small></span>${x && x.log ? `<span class="lt-s">${x.f || 0}:${x.a || 0}</span>` : '<span class="lt-go">Öffnen</span>'}</button>`;
 }
-const ttLink = (d, up) => { const tt = ttOf(d); return !tt && !up ? '' : `<div class="linkrow" data-a="open" data-h="#/spiele/turnier/${d}"><span class="grow"><b>Turnierplan</b> · ${tt ? `${tt.g.filter(q => q.st === 'done').length} von ${tt.g.length} Spielen gespielt` : 'Uhr und faire Rotation über den ganzen Tag'}</span>${icon('chev', 'chev')}</div>`; };
+const ttLink = (d, up) => { const tt = ttOf(d); return !tt ? '' : `<div class="linkrow" data-a="open" data-h="#/spiele/turnier/${d}"><span class="grow"><b>Turnierplan</b> · ${tt ? `${tt.g.filter(q => q.st === 'done').length} von ${tt.g.length} Spielen gespielt` : 'Uhr und faire Rotation über den ganzen Tag'}</span>${icon('chev', 'chev')}</div>`; };
 // Ergebnis eines verknüpften Spiels (LV) sofort ins Spiel schreiben
 const ttRes = x => { if (x.gid && ttHas(x.gid) && x.st === 'done') Store.patch(x.gid, 'game', { result: `${x.f || 0}:${x.a || 0}` }); };
 // Eine Änderung am Plan: Kopie holen, ändern, speichern, neu zeichnen

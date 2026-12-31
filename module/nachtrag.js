@@ -27,7 +27,7 @@ function ntZeigen() {
   const S = UI.nt, g = ntG(), opp = shortOpp(g.opponent); let b = ntBalken(), f = '';
   if (S.at === 'stand') {
     const z = (k, l) => `<div><small>${esc(l)}</small><div class="ntz"><button data-a="ntStand" data-k="${k}" data-d="-1" aria-label="${esc(l)}: eins weniger" ${S[k] ? '' : 'disabled'}>−</button><b>${S[k]}</b><button data-a="ntStand" data-k="${k}" data-d="1" aria-label="${esc(l)}: eins mehr">+</button></div></div>`;
-    b += `<h3 class="nth">Wie ging es aus?</h3><div class="nte">${z('f', 'Wir')}${z('a', opp)}</div><button class="link sm ntaus" data-a="ntAus">Spiel ist ausgefallen</button>`; f = '<button class="btn primary" data-a="ntOk">Stimmt</button>';
+    b += `<h3 class="nth">Wie ging es aus?</h3><div class="nte">${z('f', 'Wir')}${z('a', opp)}</div><button class="btn block" data-a="ezOpen" data-id="${esc(S.id)}">Lieber einfach erzählen</button><button class="link sm ntaus" data-a="ntAus">Spiel ist ausgefallen</button>`; f = '<button class="btn primary" data-a="ntOk">Stimmt</button>';
   } else if (S.at === 'tor') {
     const T = ntTore(g), s = T[0], r = parseResult(g.result), nr = (s === 'f' ? r[0] : r[1]) - T.filter(x => x === s).length + 1, von = s === 'f' ? r[0] : r[1], kad = new Set([...(g.start11 || []), ...(g.squad || [])]), alle = msReihe(), l = kad.size && !S.alle ? alle.filter(p => kad.has(p.id)) : alle;
     b += `<h3 class="nth">${s === 'f' ? `${von > 1 ? `Tor ${nr} von ${von}: ` : ''}Wer hat getroffen?` : `${von > 1 ? `Gegentor ${nr} von ${von}: ` : 'Gegentor: '}Wie ist es gefallen?`}</h3>`;
