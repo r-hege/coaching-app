@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Taktik-Rätsel: Aufbau unter Druck</title>
+<style>
+:root{--bg:#f5f4f9;--card:#fff;--ink:#1d1a29;--mute:#625f76;--line:#dcd8e8;--soft:#edeaf5;--accent:#5b4a8f;--onacc:#fff;
+--feld:#e3ecdf;--streif:#dbe6d6;--linie:#fff;--rand:#a9bba3;--wir:#1d5fd6;--geg:#34323f;--gegr:#fff;--gut:#08753a;--auch:#a85b00;--nicht:#6d6a7c;--pf:#34323f}
+@media (prefers-color-scheme:dark){:root{--bg:#14121b;--card:#1f1c29;--ink:#f1eff8;--mute:#aca8bf;--line:#383347;--soft:#2a2637;--accent:#b9abf0;--onacc:#1a1527;
+--feld:#22372a;--streif:#263d2e;--linie:#5d7a66;--rand:#5d7a66;--wir:#3f7ff0;--geg:#e8e6ef;--gegr:#14121b;--gut:#4fd58a;--auch:#ffb54a;--nicht:#b3afc4;--pf:#e8e6ef}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.42 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 14px;touch-action:manipulation}
+button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.haupt{background:var(--accent);color:var(--onacc);border-color:var(--accent);font-weight:650}
+button[disabled]{opacity:.35;cursor:default}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}
+.tabs{display:flex;background:var(--soft);border-radius:12px;padding:3px}
+.tabs button{border:0;background:none;min-height:38px;padding:4px 14px;border-radius:10px}
+.tabs button[aria-pressed=true]{background:var(--card);font-weight:650}
+.nav{margin-left:auto;display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nav button{padding:0;width:44px;font-size:22px;line-height:1}
+main{padding:0 8px 28px;max-width:560px;margin:auto}
+.frage{padding:2px 6px 8px}
+.frage small{display:block;color:var(--mute)}
+.frage h1{font-size:22px;line-height:1.2;margin:2px 0 0;text-wrap:balance}
+.frage p{margin:2px 0 0}
+#feld{display:block;width:100%;height:auto;border-radius:12px;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:crosshair}
+.unter{font-size:13px;color:var(--mute);margin:5px 6px 0}
+.panel{padding:8px 6px 0}
+.chips{display:flex;gap:6px;margin:4px 0 8px}
+.chips button{flex:1 1 auto;padding:6px 6px;font-size:14.5px;border-width:2px;background:none;white-space:nowrap}
+.chips .gut{border-color:var(--gut)}.chips .auch{border-color:var(--auch);border-style:dashed}.chips .nicht{border-color:var(--nicht);border-style:dotted}
+.chips button[aria-pressed=true]{font-weight:700;background:var(--card);box-shadow:inset 0 0 0 1px currentColor}
+.satz{font-size:18px;margin:0 0 6px;min-height:2.8em}
+.danach{color:var(--mute);margin:0 0 10px}
+.gruppe{border:3px solid var(--accent);border-radius:14px;background:var(--card);margin:12px 0;padding:10px 14px;font-size:22px;line-height:1.25;font-weight:750;text-wrap:balance}
+.gruppe small{display:block;font-size:13px;color:var(--accent)}
+.reihe{display:flex;gap:8px;flex-wrap:wrap}.reihe .haupt{flex:1}
+.leise{border:0;background:none;color:var(--mute);text-decoration:underline;text-underline-offset:3px;padding:8px 6px}
+details{margin:18px 6px 0;border-top:1px solid var(--line)}
+summary{padding:12px 0;min-height:44px;color:var(--mute);cursor:pointer}
+.urt{display:flex;gap:6px}.urt button{flex:1;padding:6px}.urt button[aria-pressed=true]{background:var(--accent);color:var(--onacc);border-color:var(--accent)}
+textarea{width:100%;margin:8px 0;min-height:64px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px;font-size:16px}
+.klein{font-size:13px;color:var(--mute)}
+/* quer: Feld links, Text rechts */
+body.quer main{max-width:none;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto 1fr;gap:0 2vw;padding:0 2vw 2vh}
+body.quer .links{grid-row:1/3}
+body.quer #feld{height:calc(100vh - 104px);width:auto;max-width:64vw}
+body.quer .panel{padding-top:16px}
+body.kabine.quer header{position:absolute;right:1vw;top:.6vh;padding:0;z-index:2;font-size:15px}
+body.kabine.quer main{padding:1.2vh 1.6vw;gap:0 1.8vw}
+body.kabine.quer #feld{height:calc(97.6vh - 26px)}
+body.kabine.quer .frage{padding-top:11vh}
+body.kabine.quer .frage small{font-size:clamp(16px,1.35vw,28px)}
+body.kabine.quer .frage h1{font-size:clamp(28px,3vw,62px)}
+body.kabine.quer .frage p{font-size:clamp(18px,1.65vw,34px);margin-top:8px}
+body.kabine.quer .satz{font-size:clamp(20px,1.85vw,38px);line-height:1.3}
+body.kabine.quer .danach{font-size:clamp(17px,1.45vw,30px)}
+body.kabine.quer .gruppe{font-size:clamp(26px,2.5vw,52px);padding:1.4vh 1.2vw}
+body.kabine.quer .gruppe small{font-size:.5em}
+body.kabine.quer .panel button{font-size:clamp(16px,1.25vw,26px)}
+@media (max-height:500px){
+body.quer #feld{height:calc(100vh - 72px)}body.kabine.quer #feld{height:97vh}body.quer .unter{display:none}
+body.kabine.quer .frage{padding:50px 0 2px}body.kabine.quer .frage small{display:none}body.kabine.quer .frage h1{font-size:20px}
+body.kabine.quer .frage p,body.kabine.quer .satz,body.kabine.quer .danach,body.kabine.quer .gruppe{font-size:14.5px;margin:3px 0;min-height:0}
+body.kabine.quer .gruppe{font-size:18px;padding:4px 8px;border-width:2px}body.kabine.quer .gruppe small{display:none}body.quer .panel{padding-top:2px}body.quer .chips{flex-wrap:wrap;margin:2px 0}
+body.kabine.quer .panel button{font-size:13px;min-height:40px;padding:4px 8px}body.quer .links{overflow:hidden}}
+.pfeil{fill:none;stroke:var(--pf);stroke-width:.45;stroke-dasharray:1.1 .8}
+.pfeil.w{stroke:var(--wir)}
+.pass{stroke:var(--ink);stroke-width:.5;fill:none}
+text{font-family:inherit;font-weight:700;text-anchor:middle;dominant-baseline:central}
+header{flex-wrap:wrap}</style>
+</head>
+<body>
+<header>
+  <div class="tabs"><button data-a="ueben">Üben</button><button data-a="kabine">Kabine</button></div>
+  <button data-a="voll" id="voll" hidden>Vollbild</button>
+  <div class="nav"><button data-a="zur" aria-label="Szene zurück">‹</button><span id="nr"></span><button data-a="vor" aria-label="Szene weiter">›</button></div>
+</header>
+<main>
+  <div class="frage" id="frage"></div>
+  <div class="links"><svg id="feld" role="img"></svg><p class="unter" id="unter"></p></div>
+  <div class="panel" id="panel" aria-live="polite"></div>
+</main>
+<script type="application/json" id="szenen">
+{"schwerpunkt":"Aufbau unter Druck","feld":{"breite":68,"laenge":105,"bild":[-3,74]},
+"info":"Meter. x: 0 = linke Seitenlinie, 68 = rechte. y: 0 = unsere Torlinie, wir spielen nach y+. Eigene Spieler 1 bis 11 im 4-2-3-1, Gegner g1 bis g11 im 4-4-2.",
+"szenen":[
+{"id":"AUF-01","titel":"Die 4 sucht dich","du":"6","art":"stehen","lage":"Die 4 hat den Ball, du bist die 6.","ball":"4",
+"wir":{"1":[34,5],"2":[62,30],"4":[46,18],"5":[22,17],"3":[6,30],"6":[43.7,35],"8":[20,37],"10":[38,52],"7":[63,55],"11":[5,55],"9":[34,62]},
+"gegner":{"g1":[34,95],"g9":[45,27],"g10":[29,26],"g7":[13,41],"g6":[28,44],"g8":[42,45],"g11":[55,41],"g2":[11,62],"g4":[27,66],"g5":[41,67],"g3":[57,62]},
+"pfeile":[["g9",[45.5,22.5]]],"schatten":["g9"],"zahl":{"bereich":[15,0,50,38],"wir":5,"gegner":2},
+"zonen":[
+{"u":"gut","m":[35,34],"r":[4.2,3],"satz":"Du bist hinter den zwei Stürmern, die 4 sieht dich, und du kannst aufdrehen."},
+{"u":"auch","m":[34,16],"r":[5,4],"satz":"So bekommst du den Ball sicher, aber hinter den Stürmern fehlt dann einer."},
+{"u":"nicht","m":[44.5,38],"r":[3.2,5],"grund":"schatten","satz":"Hier steht der Stürmer genau zwischen dir und dem Ball."}],
+"folge":[{"t":1.9,"lauf":{"6":[35,34],"g9":[45,24.5]}},{"t":1.4,"pass":"6","lauf":{"10":[35,53],"g9":[42,26]}},{"t":1.4,"pass":"10","lauf":{"g6":[30,43],"g8":[39,43]}}],
+"danach":"Du drehst auf und spielst zwischen den Mittelfeldspielern durch zur 10.","gruppe":"Was ändert sich, wenn der Stürmer höher steht?"},
+
+{"id":"AUF-02","titel":"Der Stürmer kommt","du":"1","art":"spielen","lage":"Du bist der Torwart. Ein Stürmer läuft dich an.","ball":"1",
+"wir":{"1":[34,7],"2":[63,32],"4":[50,15],"5":[18,17],"3":[5,32],"6":[36,30],"8":[24,36],"10":[40,50],"7":[63,56],"11":[5,56],"9":[34,61]},
+"gegner":{"g1":[34,95],"g9":[33.5,18],"g10":[21,22],"g7":[12,38],"g6":[25,41],"g8":[38,36],"g11":[53,37],"g2":[10,60],"g4":[27,65],"g5":[41,65],"g3":[57,61]},
+"pfeile":[["g9",[33.8,12.5]],["g10",[19.5,19.5]]],"schatten":["g9"],"zahl":{"bereich":[10,0,58,25],"wir":3,"gegner":2},
+"zonen":[
+{"u":"gut","m":[50,15],"r":[5,4.5],"satz":"Drei von uns gegen zwei Stürmer, darum ist die 4 frei."},
+{"u":"auch","m":[63,32],"r":[4,5],"hoch":true,"satz":"Hoch auf die 2 geht, aber der Ball ist lange unterwegs und schwer anzunehmen."},
+{"u":"auch","m":[5,32],"r":[4,5],"hoch":true,"satz":"Hoch auf die 3 geht, aber dort ist der Gegner schnell da."},
+{"u":"nicht","m":[18,17],"r":[4.5,4.5],"grund":"eng","satz":"Auf die 5 wartet schon der zweite Stürmer."},
+{"u":"nicht","m":[36,30],"r":[4,4],"grund":"schatten","satz":"Der Stürmer, der dich anläuft, steht im Weg zur 6."}],
+"folge":[{"t":1.3,"pass":"4","lauf":{"g9":[36,14]}},{"t":1.9,"lauf":{"4":[51,24],"g11":[53,33],"2":[64,38],"g9":[41,18]}},{"t":1.4,"pass":"2","lauf":{"g11":[56,35]}}],
+"danach":"Die 4 dribbelt an, bis einer kommt, und dann ist die 2 frei.","gruppe":"Was macht ihr, wenn beide Stürmer nach vorne schieben und die 6 frei wird?"},
+
+{"id":"AUF-03","titel":"Die 6 ist zu","du":"5","art":"spielen","lage":"Du bist die 5 am Ball. Die 6 ist zugestellt.","ball":"5",
+"wir":{"1":[33,6],"2":[62,33],"4":[46,19],"5":[22,20],"3":[5,30],"6":[27,38],"8":[47,38],"10":[15,44.5],"7":[63,56],"11":[4,54],"9":[33,59]},
+"gegner":{"g1":[34,95],"g9":[38,27],"g10":[24.3,29],"g7":[7.5,35.5],"g6":[26,47.5],"g8":[41,45],"g11":[55,42],"g2":[9,60],"g4":[25,63],"g5":[40,63],"g3":[56,61]},
+"pfeile":[["g10",[23.2,24.5]],["g7",[6.8,33.2]]],"schatten":["g10"],"zahl":{"bereich":[12,34,33,52],"wir":2,"gegner":1},
+"zonen":[
+{"u":"gut","m":[15,44.5],"r":[4,4],"satz":"Die 10 lässt auf die 6 klatschen, und die 6 schaut dann schon nach vorne."},
+{"u":"auch","m":[46,19],"r":[4.5,4.5],"satz":"Die 4 ist sicher, aber an den Stürmern sind wir noch nicht vorbei."},
+{"u":"auch","m":[33,6],"r":[5,4.5],"satz":"Zurück zum Torwart ist okay, wenn vorne alles zu ist."},
+{"u":"nicht","m":[27,38],"r":[3.5,3.5],"grund":"schatten","satz":"Direkt zur 6 geht nicht, weil der Stürmer mitten im Passweg steht."},
+{"u":"nicht","m":[5,30],"r":[4,4.5],"grund":"eng","satz":"Bei der 3 läuft der Gegner schon an, und die Seitenlinie macht es noch enger."}],
+"folge":[{"t":1.9,"pass":"10","lauf":{"g6":[21,47.5],"6":[28,38]}},{"t":1,"pass":"6","lauf":{"g10":[24.5,32]}},{"t":1.6,"lauf":{"6":[31,45],"g8":[38,47],"g6":[24,45]}}],
+"danach":"Der Gegner geht zur 10 raus, die 10 lässt klatschen, und die 6 läuft frei nach vorne.","gruppe":"Was ändert sich, wenn ein Gegner die 10 eng verfolgt?"},
+
+{"id":"AUF-04","titel":"Druck im Rücken","du":"6","art":"spielen","lage":"Du bist die 6 und hast den Ball, mit dem Rücken zum Gegner.","ball":"6",
+"wir":{"1":[33,7],"2":[63,36],"4":[50,21],"5":[17,20],"3":[5,35],"6":[34,31],"8":[44,45],"10":[29,53],"7":[63,57],"11":[5,56],"9":[36,60]},
+"gegner":{"g1":[34,95],"g9":[37,22.5],"g10":[26.5,25],"g7":[12,42],"g6":[26,43],"g8":[34.8,37],"g11":[56,43],"g2":[11,61],"g4":[28,63],"g5":[43,63],"g3":[57,62]},
+"pfeile":[["g8",[34.4,33.8]],["g9",[35.8,26]]],"schatten":["g10"],"zahl":{"bereich":[40,14,68,50],"wir":3,"gegner":1},
+"zonen":[
+{"u":"gut","m":[50,21],"r":[5,4.5],"satz":"Lass auf die 4 klatschen, denn sie ist frei und schaut nach vorne."},
+{"u":"auch","m":[44,45],"r":[3.5,3.5],"satz":"Die 8 ist frei, aber nur, wenn du vorher über die Schulter geschaut hast."},
+{"u":"nicht","m":[17,20],"r":[4.5,4.5],"grund":"schatten","satz":"Der zweite Stürmer steht genau im Weg zur 5."},
+{"u":"nicht","m":[34.5,39.5],"r":[4,4.5],"grund":"eng","satz":"Hier drehst du dich direkt in den Gegner hinein."}],
+"folge":[{"t":1.35,"pass":"4","lauf":{"g8":[35,33.6]}},{"t":1.5,"lauf":{"4":[51,28],"g11":[56,39],"8":[44,44]}},{"t":1.2,"pass":"8","lauf":{"g11":[54,39]}}],
+"danach":"Der Gegner ist zu dir gekommen, darum ist hinter ihm die 8 frei.","gruppe":"Woran merkst du vor dem Ball, dass einer von hinten kommt?"},
+
+{"id":"AUF-05","titel":"Sei anspielbar","du":"2","art":"stehen","lage":"Die 4 hat den Ball, du bist die 2.","ball":"4",
+"wir":{"1":[34,6],"2":[58,21],"4":[46,20],"5":[22,18],"3":[5,32],"6":[33,36],"8":[49,42],"10":[37,53],"7":[63,57],"11":[5,56],"9":[33,61]},
+"gegner":{"g1":[34,95],"g9":[40,28],"g10":[27,27],"g7":[13,41],"g6":[28,44],"g8":[42.5,44],"g11":[54,37],"g2":[11,61],"g4":[27,65],"g5":[41,65],"g3":[56,63]},
+"pfeile":[["g9",[43,24]]],"schatten":["g11"],"zahl":{"bereich":[44,14,68,48],"wir":3,"gegner":1},
+"zonen":[
+{"u":"gut","m":[63.5,31.5],"r":[2.8,3.8],"satz":"An der Linie und höher als der Ball hast du Platz und siehst alles."},
+{"u":"auch","m":[54.5,27],"r":[3,2.6],"satz":"Innen geht auch, wenn die 7 dafür außen breit bleibt."},
+{"u":"nicht","m":[60,19],"r":[5,3.5],"grund":"urteil","satz":"Auf einer Höhe mit der 4 kommst du nicht vorwärts, und der Gegner drückt dich an die Linie."},
+{"u":"nicht","m":[62.5,49],"r":[4,4],"grund":"schatten","satz":"Hier bist du zu hoch, und der Gegner steht im Passweg."}],
+"folge":[{"t":2.3,"lauf":{"2":[63.5,31.5],"g9":[43,25.5]}},{"t":1.5,"pass":"2","lauf":{"g11":[59.5,37.5]}},{"t":1.1,"pass":"8","lauf":{"8":[50,40]}}],
+"danach":"Der Außenspieler vom Gegner kommt zu dir, und innen wird die 8 frei.","gruppe":"Was ändert sich, wenn der Außenspieler vom Gegner schon bei dir steht?"},
+
+{"id":"AUF-06","titel":"Die 8 schaut hoch","du":"10","art":"stehen","lage":"Die 8 ist frei und schaut nach vorne, du bist die 10.","ball":"8",
+"wir":{"1":[34,8],"2":[63,39],"4":[48,21],"5":[20,20],"3":[5,38],"6":[28,34],"8":[40,37],"10":[37.5,53],"7":[63,58],"11":[5,57],"9":[33,60]},
+"gegner":{"g1":[34,95],"g9":[42,27],"g10":[27,26],"g7":[14,46],"g6":[27,46],"g8":[38.6,46],"g11":[54,46],"g2":[13,62],"g4":[27,63],"g5":[41,63],"g3":[55,62]},
+"pfeile":[["g8",[39.2,42.5]]],"schatten":["g8"],"zahl":{"bereich":[36,34,68,59],"wir":4,"gegner":2},
+"zonen":[
+{"u":"gut","m":[47.5,53.5],"r":[3.6,3],"satz":"Hier ist die größte Lücke zwischen Mittelfeld und Abwehr."},
+{"u":"auch","m":[31.5,52.5],"r":[2.2,2.6],"satz":"Geht auch, aber hier ist es enger und der Pass muss genau sein."},
+{"u":"nicht","m":[37.6,53],"r":[2.6,4],"grund":"schatten","satz":"Hier versteckst du dich hinter dem Gegner, die 8 sieht dich nicht."},
+{"u":"nicht","m":[42,41.5],"r":[5,2.4],"grund":"eng","satz":"Wenn du so nah zum Ball kommst, bleibt die Lücke hinter dem Mittelfeld leer."}],
+"folge":[{"t":1.9,"lauf":{"10":[47.5,53.5],"g8":[39.2,43.5]}},{"t":1.3,"pass":"10","lauf":{"g5":[43,61],"g3":[53,61]}},{"t":1.1,"pass":"7","lauf":{"7":[62.5,58]}}],
+"danach":"Der Gegner zieht sich zu dir zusammen, und außen wird die 7 frei.","gruppe":"Was kann die 9 tun, damit du dort Platz hast?"},
+
+{"id":"AUF-07","titel":"Der Ball wandert","du":"7","art":"stehen","lage":"Der Gegner ist nach links geschoben. Die 6 schaut zur 2, du bist die 7.","ball":"6","von":"2",
+"wir":{"1":[34,8],"2":[59,37],"4":[43,20],"5":[17,20],"3":[5,36],"6":[34,35],"8":[20,35],"10":[37,54],"7":[48,51],"11":[4,53],"9":[26,57]},
+"gegner":{"g1":[34,95],"g9":[31,27],"g10":[22,27],"g7":[10,43],"g6":[20,42.5],"g8":[31,44],"g11":[43,45],"g2":[8,60],"g4":[20,62],"g5":[33,62],"g3":[47,61]},
+"pfeile":[["g9",[32.5,31]]],"schatten":[],"zahl":{"bereich":[44,33,68,65],"wir":2,"gegner":1},
+"zonen":[
+{"u":"gut","m":[63.5,52],"r":[2.8,4.5],"satz":"Außen bist du ganz frei, und mit der 2 bist du dort zu zweit gegen einen."},
+{"u":"auch","m":[55,52],"r":[3.4,3.6],"satz":"Etwas weiter innen geht auch, wenn die 2 dafür außen hochläuft."},
+{"u":"nicht","m":[44,50.5],"r":[4.6,3.6],"grund":"eng","satz":"Wenn du zum Ball ziehst, stehst du bei den Gegnern und außen ist keiner mehr."}],
+"folge":[{"t":1.9,"pass":"2","lauf":{"7":[57,51.5],"g11":[49,42],"g3":[50,60]}},{"t":1.2,"lauf":{"7":[63,52],"2":[60,41],"g11":[54,43]}},{"t":0.9,"pass":"7","lauf":{"7":[63.5,53],"g3":[53,59]}}],
+"danach":"Der Ball kommt über die 2 zu dir, und du hast Platz zum Losdribbeln.","gruppe":"Was ändert sich, wenn der Gegner nicht so weit rüberschiebt?"},
+
+{"id":"AUF-08","titel":"Einer kommt raus","du":"8","art":"stehen","lage":"Die 4 dribbelt an, dein Gegner geht zu ihr. Du bist die 8.","ball":"4",
+"wir":{"1":[34,9],"2":[63,37],"4":[46,31],"5":[22,20],"3":[5,37],"6":[29,35],"8":[42.5,47],"10":[37,55],"7":[63,57],"11":[5,56],"9":[33,61]},
+"gegner":{"g1":[34,95],"g9":[38,26.5],"g10":[25,29],"g7":[11,43],"g6":[23.5,44],"g8":[44,39],"g11":[57,43],"g2":[12,61],"g4":[27,64],"g5":[41,64],"g3":[56,61]},
+"pfeile":[["g8",[44.8,35.8]]],"schatten":["g8"],"zahl":{"bereich":[28,28,50,50],"wir":3,"gegner":1},
+"zonen":[
+{"u":"gut","m":[34.5,42.5],"r":[3.6,2.6],"satz":"Geh zur Seite, dann sieht dich die 4 an deinem Gegner vorbei."},
+{"u":"auch","m":[51,47.5],"r":[2,2.4],"satz":"Die andere Seite geht auch, aber dort ist der Außenspieler schnell bei dir."},
+{"u":"nicht","m":[42.7,47.5],"r":[3,4.5],"grund":"schatten","satz":"Wenn du stehen bleibst, verdeckt dich dein Gegner."}],
+"folge":[{"t":1.8,"lauf":{"8":[34.5,42.5],"4":[46,33],"g8":[44.6,38]}},{"t":1.1,"pass":"8","lauf":{"g6":[27,45],"10":[38,54]}},{"t":0.95,"pass":"10","lauf":{"10":[39.5,54],"g5":[41,61]}}],
+"danach":"Du nimmst den Ball nach vorne mit und findest die 10.","gruppe":"Was macht die 4, wenn keiner zu ihr rauskommt?"},
+
+{"id":"AUF-09","titel":"Hilf der 10","du":"9","art":"stehen","anspielbar":false,"lage":"Die 6 ist frei am Ball, die 10 will ihn haben. Du bist die 9.","ball":"6",
+"wir":{"1":[34,9],"2":[63,38],"4":[47,21],"5":[21,21],"3":[5,38],"6":[35,34],"8":[24,37],"10":[45,52],"7":[63,57],"11":[5,57],"9":[37,51]},
+"gegner":{"g1":[34,95],"g9":[42,27],"g10":[28,27],"g7":[13,45],"g6":[27,45],"g8":[43,45],"g11":[56,45],"g2":[12,62],"g4":[27,62.5],"g5":[41,62.5],"g3":[56,62]},
+"pfeile":[["10",[40,52]]],"schatten":[],"zahl":{"bereich":[26,30,48,56],"wir":3,"gegner":2},
+"zonen":[
+{"u":"gut","m":[34,59.6],"r":[3.4,2],"satz":"Hier müssen beide Innenverteidiger bei dir bleiben, und die 10 hat Platz."},
+{"u":"auch","m":[34.5,47],"r":[3.4,3.4],"satz":"Kurz kommen geht auch, wenn dafür die 10 in die Tiefe startet."},
+{"u":"nicht","m":[34,69],"r":[12,4.5],"grund":"abseits","satz":"Hier stehst du im Abseits, und die Verteidiger müssen nicht auf dich achten."},
+{"u":"nicht","m":[44,53],"r":[3.6,3.6],"grund":"urteil","satz":"Hier steht schon die 10, und ihr nehmt euch den Platz weg."}],
+"folge":[{"t":1.8,"lauf":{"9":[34,60],"10":[37,52]}},{"t":1.3,"pass":"10","lauf":{"10":[36,52.5],"g4":[28,63.5],"g5":[40,63.5]}},{"t":1.1,"lauf":{"10":[37,57],"g4":[28.5,65],"g5":[40.5,65],"9":[32.5,62.5]}}],
+"danach":"Die 10 bekommt den Ball, dreht auf und läuft auf die Abwehr zu.","gruppe":"Was ändert sich, wenn die Verteidiger weit aufrücken?"},
+
+{"id":"AUF-10","titel":"Eng an der Linie","du":"3","art":"spielen","lage":"Du bist die 3 am Ball und wirst angelaufen.","ball":"3",
+"wir":{"1":[31,6],"2":[62,35],"4":[48,16],"5":[19,18],"3":[5,31],"6":[29,34],"8":[16,42],"10":[33,51],"7":[63,54],"11":[5,51],"9":[28,59]},
+"gegner":{"g1":[34,95],"g9":[29,25],"g10":[17,30.3],"g7":[9,37],"g6":[21,39.5],"g8":[32,42],"g11":[43,41],"g2":[7,57],"g4":[21,62],"g5":[34,62],"g3":[48,60]},
+"pfeile":[["g7",[7,33.8]],["g10",[13,30]]],"schatten":["g10"],"zahl":{"bereich":[10,0,55,32],"wir":3,"gegner":2},
+"zonen":[
+{"u":"gut","m":[19,18],"r":[4.5,4.5],"satz":"Hinten sind wir drei gegen zwei und kommen über die 5 auf die freie Seite."},
+{"u":"auch","m":[5,50],"r":[3.5,4.5],"satz":"Die Linie runter geht, wenn die 11 den Ball mit dem Gegner im Rücken halten kann."},
+{"u":"auch","m":[31,6],"r":[5,4.5],"satz":"Zurück zum Torwart geht auch, aber der lange Rückpass muss sauber kommen."},
+{"u":"nicht","m":[16,42],"r":[4,3.6],"grund":"schatten","satz":"Bei der 8 ist es eng, und dein Gegenspieler steht im Passweg."},
+{"u":"nicht","m":[28,33.5],"r":[4.5,3.6],"grund":"schatten","satz":"Der Stürmer wartet genau auf diesen Pass nach innen."}],
+"folge":[{"t":1.4,"pass":"5","lauf":{"g10":[18,24.5],"g7":[7,33.5]}},{"t":1.25,"pass":"1","lauf":{"g9":[29,19]}},{"t":1.4,"pass":"4","lauf":{"g9":[33,14.5],"g11":[47,37]}},{"t":1.4,"lauf":{"4":[50,23],"g11":[50,34]}}],
+"danach":"Der Ball läuft über die 5 und den Torwart zur 4, und dort ist viel Platz.","gruppe":"Was kann die 11 tun, um der 3 zu helfen?"}
+]}
+</script>
+<script>
+(() => {
+'use strict';
+const D = JSON.parse(document.getElementById('szenen').textContent), S = D.szenen, [Y0, Y1] = D.feld.bild;
+const $ = s => document.querySelector(s), esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const NEUTRAL = 'Schau dir an, was dort passiert.', TOL = 2.5;
+const NAME = { gut: 'sehr gut', auch: 'geht auch', nicht: 'hilft hier nicht' }, KEY = 'taktik-raetsel-urteile-1';
+const FRAGE = { stehen: 'Wohin läufst du?', spielen: 'Wohin spielst du?' };
+let speicherOk = true, U = {};
+try { U = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { speicherOk = false; }
+const sichern = () => { try { localStorage.setItem(KEY, JSON.stringify(U)); speicherOk = true; } catch (e) { speicherOk = false; } };
+let i = 0, kabine = false, offen = false, antwort = null, tipps = [], zeigt = 'gut', satz = '', lief = false, urteilOffen = false, lauf = 0, timer = 0, land = false, pos = {}, linien = [], halter = '';
+const h = /^#(ueben|kabine)(?:\/(\d+))?/.exec(location.hash); if (h) { kabine = h[1] === 'kabine'; i = Math.min(S.length, Math.max(1, +h[2] || 1)) - 1; }
+const P = ([x, y]) => land ? [y - Y0, x] : [x, Y1 - y];
+const tr = p => { const [a, b] = P(p); return `translate(${a.toFixed(2)} ${b.toFixed(2)})`; };
+const alle = s => ({ ...s.wir, ...s.gegner });
+
+function neu() { lauf++; clearTimeout(timer); offen = false; antwort = null; tipps = []; zeigt = 'gut'; satz = ''; lief = false; anfang(); }
+function anfang() { const s = S[i]; pos = {}; for (const [k, v] of Object.entries(alle(s))) pos[k] = [...v]; linien = []; halter = s.ball; }
+
+/* ---------- Feld ---------- */
+const linie = (a, b) => { const [x1, y1] = P(a), [x2, y2] = P(b); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; };
+const kasten = (x0, y0, x1, y1, z = '') => { const a = P([x0, y0]), b = P([x1, y1]); return `<rect x="${Math.min(a[0], b[0])}" y="${Math.min(a[1], b[1])}" width="${Math.abs(a[0] - b[0])}" height="${Math.abs(a[1] - b[1])}" ${z}/>`; };
+function platz() {
+  let o = kasten(-2, Y0, 70, Y1, 'fill="var(--feld)"');
+  for (let y = 0; y < Y1; y += 21) o += kasten(0, y, 68, Math.min(y + 10.5, Y1), 'fill="var(--streif)"');
+  const [mx, my] = P([34, 52.5]), [ex, ey] = P([34, 11]);
+  const w = Math.sqrt(9.15 ** 2 - 5.5 ** 2), A = P([34 - w, 16.5]), B = P([34 + w, 16.5]);
+  o += `<g fill="none" stroke="var(--linie)" stroke-width=".35">${linie([0, 0], [68, 0])}${linie([0, 0], [0, Y1])}${linie([68, 0], [68, Y1])}${linie([0, 52.5], [68, 52.5])}<circle cx="${mx}" cy="${my}" r="9.15"/>${kasten(13.84, 0, 54.16, 16.5)}${kasten(24.84, 0, 43.16, 5.5)}<path d="M${A} A9.15 9.15 0 0 1 ${B}"/></g>`;
+  o += `<g fill="var(--linie)"><circle cx="${mx}" cy="${my}" r=".4"/><circle cx="${ex}" cy="${ey}" r=".35"/></g>` + kasten(30.34, -2.2, 37.66, 0, 'fill="none" stroke="var(--rand)" stroke-width=".5"');
+  const v = P([1.7, 68]), n = P([1.7, 73]);
+  return o + `<path d="M${v} L${n}" stroke="var(--rand)" stroke-width=".7" marker-end="url(#sp3)"/>`;
+}
+const spitze = (id, f) => `<marker id="${id}" viewBox="0 0 6 6" refX="4.6" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L6 3L0 6z" fill="${f}"/></marker>`;
+function kegel(s, g) {
+  const b = alle(s)[s.ball], q = s.gegner[g], dx = q[0] - b[0], dy = q[1] - b[1], l = Math.hypot(dx, dy), ux = dx / l, uy = dy / l, L = 17, w = 1.6, e = w * (l + L) / l;
+  const p = [[q[0] - uy * w, q[1] + ux * w], [q[0] + ux * L - uy * e, q[1] + uy * L + ux * e], [q[0] + ux * L + uy * e, q[1] + uy * L - ux * e], [q[0] + uy * w, q[1] - ux * w]].map(P);
+  return `<polygon points="${p.map(a => a.map(n => n.toFixed(2)).join()).join(' ')}" fill="var(--geg)" opacity=".16"/>`;
+}
+function zonen(s) {
+  return s.schatten.map(g => kegel(s, g)).join('') + ['nicht', 'auch', 'gut'].map(u => s.zonen.filter(z => z.u === u).map(z => {
+    const [cx, cy] = P(z.m), [rx, ry] = land ? [z.r[1], z.r[0]] : z.r, an = u === zeigt;
+    const st = u === 'gut' ? '' : u === 'auch' ? 'stroke-dasharray="1.6 .9"' : 'stroke-dasharray=".2 1" stroke-linecap="round"';
+    return `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${u === 'nicht' ? 'url(#schraff)' : `var(--${u})`}" fill-opacity="${u === 'nicht' ? 1 : an ? .42 : .24}" stroke="var(--${u})" stroke-width="${an ? .75 : .5}" ${st}/>`;
+  }).join('')).join('');
+}
+function spieler(s) {
+  const o = [], du = s.du;
+  for (const k of Object.keys(s.gegner)) if (s.gegner[k][1] < Y1) o.push(`<g data-p="${k}"><rect x="-1.75" y="-1.75" width="3.5" height="3.5" rx=".7" transform="rotate(45)" fill="var(--geg)" stroke="var(--gegr)" stroke-width=".3"/></g>`);
+  for (const k of Object.keys(s.wir)) o.push(`<g data-p="${k}">${k === du ? '<circle r="3.1" fill="none" stroke="var(--wir)" stroke-width=".6"/>' : ''}<circle r="2.15" fill="var(--wir)" stroke="#fff" stroke-width=".3"/><text font-size="2.5" fill="#fff">${k}</text></g>`);
+  return o.join('') + '<g id="ball"><circle r="1.05" fill="#fff" stroke="#111" stroke-width=".4"/><circle r=".35" fill="#111"/></g>';
+}
+function pfeile(s) {
+  return s.pfeile.map(([k, z]) => { const a = alle(s)[k], d = Math.hypot(z[0] - a[0], z[1] - a[1]), f = 2.6 / d, w = !k.startsWith('g'), e = Math.max(1, 5.2 / d), p = P([a[0] + (z[0] - a[0]) * f, a[1] + (z[1] - a[1]) * f]), q = P([a[0] + (z[0] - a[0]) * e, a[1] + (z[1] - a[1]) * e]); return `<path class="pfeil ${w ? 'w' : ''}" d="M${p} L${q}" marker-end="url(#${w ? 'sp2' : 'sp1'})"/>`; }).join('');
+}
+const marke = p => `<g transform="${tr(p)}"><circle r="2.9" fill="var(--card)" fill-opacity=".55" stroke="var(--ink)" stroke-width=".5"/><path d="M-4 0H4M0-4V4" stroke="var(--ink)" stroke-width=".5"/></g>`;
+function ballPos(k, p) { return [p[0] + (p[0] > 34 ? -1.7 : 1.7), p[1] + 1.9]; }
+function malen() {
+  const s = S[i], f = $('#feld'), L = Y1 - Y0;
+  f.setAttribute('viewBox', land ? `0 -2 ${L} 72` : `-2 0 72 ${L}`);
+  f.setAttribute('aria-label', `${s.lage} ${FRAGE[s.art]}`);
+  f.innerHTML = `<defs>${spitze('sp1', 'var(--pf)')}${spitze('sp2', 'var(--wir)')}${spitze('sp3', 'var(--rand)')}${spitze('sp4', 'var(--ink)')}<pattern id="schraff" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V1.6" stroke="var(--nicht)" stroke-width=".45" opacity=".75"/></pattern></defs>`
+    + platz() + (offen ? zonen(s) : '') + `<g id="wege">${lief ? '' : pfeile(s)}</g>` + (offen && antwort ? marke(antwort) : '') + tipps.map(marke).join('') + spieler(s);
+  stellen(ballPos(halter, pos[halter]));
+}
+function stellen(b) {
+  for (const g of $('#feld').querySelectorAll('[data-p]')) g.setAttribute('transform', tr(pos[g.dataset.p]));
+  $('#ball').setAttribute('transform', tr(b));
+  if (lief) $('#wege').innerHTML = linien.map(([a, z]) => { const l = Math.hypot(z[0] - a[0], z[1] - a[1]), f = l > 6 ? 2.6 / l : 0; return `<path class="pass" d="M${P([a[0] + (z[0] - a[0]) * f, a[1] + (z[1] - a[1]) * f])} L${P([z[0] - (z[0] - a[0]) * f, z[1] - (z[1] - a[1]) * f])}" marker-end="url(#sp4)"/>`; }).join('');
+}
+
+/* ---------- Bewegung in echter Zeit, etwas verlangsamt ---------- */
+function abspielen() {
+  clearTimeout(timer); const s = S[i], mein = ++lauf; anfang(); lief = true; malen(); text();
+  const ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches; let n = 0;
+  const schritt = () => {
+    if (mein !== lauf) return; const f = s.folge[n]; if (!f) return;
+    const von = {}, los = pos[halter], b0 = ballPos(halter, los); for (const k in f.lauf || {}) von[k] = [...pos[k]];
+    const ziel = f.pass ? (f.lauf || {})[f.pass] || pos[f.pass] : null, t0 = performance.now(), dauer = ruhig ? 1 : f.t * 1250;
+    const bild = t => {
+      if (mein !== lauf) return; const q = Math.min(1, Math.max(0, (t - t0) / dauer));
+      for (const k in von) pos[k] = von[k].map((v, a) => v + (f.lauf[k][a] - v) * q);
+      let b; if (ziel) { const e = ballPos(f.pass, ziel); b = b0.map((v, a) => v + (e[a] - v) * q); } else b = ballPos(halter, pos[halter]);
+      if (q >= 1 && ziel) { linien.push([[...los], [...ziel]]); halter = f.pass; }
+      stellen(b);
+      if (q < 1) requestAnimationFrame(bild); else { n++; timer = setTimeout(schritt, ruhig ? 0 : 280); }
+    };
+    requestAnimationFrame(bild);
+  };
+  timer = setTimeout(schritt, 350);
+}
+
+/* ---------- Urteil über einen Tipp ---------- */
+function werten(p) {
+  const s = S[i], finde = (u, t) => s.zonen.find(z => z.u === u && ((p[0] - z.m[0]) / (z.r[0] + t)) ** 2 + ((p[1] - z.m[1]) / (z.r[1] + t)) ** 2 <= 1);
+  // erst genau getroffen, dann knapp daneben bei gut oder auch; „hilft hier nicht“ nur in gezeichneten Zonen
+  const z = finde('gut', 0) || finde('auch', 0) || finde('nicht', 0) || finde('gut', TOL) || finde('auch', TOL);
+  return z ? [z.u, z.satz] : ['', NEUTRAL];
+}
+function aufdecken(p) {
+  const s = S[i], erst = !offen; offen = true;
+  [zeigt, satz] = p ? werten(p) : ['gut', s.zonen.find(z => z.u === 'gut').satz]; antwort = p || antwort;
+  if (erst && !kabine) { malen(); text(); timer = setTimeout(abspielen, 1500); } else { malen(); text(); }
+}
+
+/* ---------- Text ---------- */
+function text() {
+  const s = S[i], u = U[s.id] || {};
+  document.body.classList.toggle('kabine', kabine);
+  $('[data-a=ueben]').setAttribute('aria-pressed', !kabine); $('[data-a=kabine]').setAttribute('aria-pressed', kabine);
+  $('#voll').hidden = !kabine || !document.documentElement.requestFullscreen; $('#nr').textContent = `${i + 1} von ${S.length}`;
+  $('[data-a=zur]').disabled = !i; $('[data-a=vor]').disabled = i === S.length - 1;
+  $('#frage').innerHTML = `<small>${offen ? esc(s.titel) : `Szene ${i + 1}`}</small><h1>${FRAGE[s.art]}</h1><p>${esc(s.lage)}</p>`;
+  $('#unter').textContent = `Kreis: wir. Raute: Gegner. Wir spielen nach ${land ? 'rechts' : 'oben'}. Der gegnerische Torwart ist nicht im Bild.`;
+  let o = '';
+  if (!offen) o = kabine ? `<div class="reihe"><button class="haupt" data-a="auf">Auflösung zeigen</button></div>` : `<div class="reihe"><span style="flex:1;padding:10px 0">Tippe aufs Feld.</span><button class="leise" data-a="auf">Auflösung zeigen</button></div>`;
+  else {
+    o = `<div class="chips">${['gut', 'auch', 'nicht'].map(k => `<button class="${k}" data-a="chip" data-u="${k}" aria-pressed="${k === zeigt}">${NAME[k]}</button>`).join('')}</div><p class="satz">${esc(satz)}</p>`;
+    if (satz === NEUTRAL) o += `<p class="danach">Sehr gut wäre Grün: ${esc(s.zonen.find(z => z.u === 'gut').satz)}</p>`;
+    if (lief) o += `<p class="danach">Danach: ${esc(s.danach)}</p>`;
+    if (kabine) o += `<div class="gruppe"><small>Frage an euch</small>${esc(s.gruppe)}</div>`;
+    const w = i < S.length - 1 ? `<button class="${!kabine || lief ? 'haupt' : ''}" data-a="vor">Nächste Szene</button>` : '';
+    o += `<div class="reihe"><button class="${kabine && !lief ? 'haupt' : ''}" data-a="spiel">${lief ? 'Noch mal zeigen' : 'Was passiert danach?'}</button>${w}</div>`;
+  }
+  if (false) o += `<details ${urteilOffen ? 'open' : ''}><summary>Trainer-Urteil${u.w ? ': ' + u.w : ''}</summary><div class="urt">${['passt', 'ändern', 'raus'].map(w => `<button data-a="urteil" data-w="${w}" aria-pressed="${u.w === w}">${w}</button>`).join('')}</div><textarea id="notiz" aria-label="Notiz zu dieser Szene" placeholder="Notiz">${esc(u.n || '')}</textarea><button data-a="kopie">Urteile kopieren</button> <span class="klein" id="meld">${speicherOk ? 'Bleibt nur auf diesem Gerät.' : 'Speichern geht hier nicht. Bitte vor dem Schließen kopieren.'}</span></details>`;
+  $('#panel').innerHTML = o;
+}
+function alles() { land = innerWidth >= 800 && innerWidth > innerHeight; document.body.classList.toggle('quer', land); malen(); text(); }
+function geh(n) { if (n < 0 || n >= S.length) return; i = n; neu(); alles(); scrollTo(0, 0); }
+const bericht = () => `Taktik-Rätsel „${D.schwerpunkt}“, Trainer-Urteile\n` + S.map((s, n) => { const u = U[s.id] || {}; return `${n + 1}. ${s.titel} (${s.id}): ${u.w || 'offen'}${u.n ? '. ' + u.n.trim().replace(/\s+/g, ' ') : ''}`; }).join('\n');
+async function kopieren() {
+  const t = bericht(); let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch (x) {} a.remove(); }
+  if (!ok) $('#notiz').insertAdjacentHTML('afterend', `<textarea readonly aria-label="Alle Urteile">${esc(t)}</textarea>`);
+  $('#meld').textContent = ok ? 'Kopiert.' : 'Bitte den Text oben von Hand kopieren.';
+}
+const A = {
+  ueben() { kabine = false; neu(); alles(); }, kabine() { kabine = true; neu(); alles(); },
+  voll() { try { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) {} },
+  zur() { geh(i - 1); }, vor() { geh(i + 1); }, auf() { aufdecken(null); }, spiel: abspielen,
+  chip(b) { zeigt = b.dataset.u; satz = S[i].zonen.find(z => z.u === zeigt).satz; if (!lief) malen(); text(); },
+  urteil(b) { const id = S[i].id, u = U[id] || (U[id] = {}); u.w = u.w === b.dataset.w ? '' : b.dataset.w; sichern(); text(); }, kopie: kopieren
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) A[b.dataset.a](b); });
+document.addEventListener('toggle', e => { if (e.target.tagName === 'DETAILS') urteilOffen = e.target.open; }, true);
+document.addEventListener('input', e => { if (e.target.id !== 'notiz') return; const id = S[i].id; (U[id] || (U[id] = {})).n = e.target.value; sichern(); });
+$('#feld').addEventListener('click', e => {
+  const f = $('#feld'), q = new DOMPoint(e.clientX, e.clientY).matrixTransform(f.getScreenCTM().inverse()), p = land ? [q.y, q.x + Y0] : [q.x, Y1 - q.y];
+  if (kabine && !offen) { const n = tipps.findIndex(t => Math.hypot(t[0] - p[0], t[1] - p[1]) < 3); if (n >= 0) tipps.splice(n, 1); else tipps.push(p); malen(); return; }
+  if (offen && lief) { [zeigt, satz] = werten(p); text(); return; }
+  aufdecken(p);
+});
+document.addEventListener('keydown', e => {
+  if (!kabine || e.target.closest('textarea,button')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); !offen ? aufdecken(null) : !lief ? abspielen() : geh(i + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); geh(i - 1); }
+});
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { const l = innerWidth >= 800 && innerWidth > innerHeight; if (l !== land) { lauf++; if (lief) anfang(); lief = false; alles(); } }, 120); });
+neu(); alles();
+})();
+</script>
+</body>
+</html>

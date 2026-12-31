@@ -2952,3 +2952,11 @@ button.zth{width:100%;min-height:48px;margin:0;padding:0;border:0;background:non
 .frg{padding:14px 16px;margin:10px 0;border-radius:18px;background:color-mix(in srgb,var(--accent2) 14%,var(--card))}.frg b{display:block;font-size:17px;line-height:1.35}.frg small{display:block;margin-top:4px;font-size:13.5px;color:var(--mute)}.frg .btn,.frg .link{margin-top:10px}.frg.leer{background:var(--soft)}
 .sog.w{flex-wrap:wrap;padding:6px 0}.sog.w .grow{flex:1 1 100%}
 .tpl .z{width:46px;flex:none;font-weight:800;font-size:14px}.tplt{width:100%;border-collapse:collapse;font-size:14.5px}.tplt th{font-size:13px;color:var(--mute);text-align:left}.tplt td,.tplt th{padding:8px 6px;border-bottom:1px solid var(--line)}.tplt td:nth-child(n+3),.tplt th:nth-child(n+3){text-align:right}
+
+/* ── Training (Version 5.14) ── */
+.tnb{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;font-size:14.5px;font-weight:650}.tnb i{height:11px;border-radius:6px;background:var(--soft);overflow:hidden}.tnb i b{display:block;height:100%;border-radius:6px;background:var(--accent2)}.tnb em{font-style:normal;font-weight:800}
+.strk{display:grid;place-items:center;width:100%;min-height:230px;padding:26px;border:0;border-radius:24px;font:inherit;color:#fff;cursor:pointer;background:repeating-linear-gradient(135deg,#3a2c80 0 16px,#33266f 16px 32px)}.strk b{font-size:22px;line-height:1.3;text-align:center;overflow-wrap:anywhere}.strk.auf{background:#c2410c}.strk.auf b{font-size:27px;font-weight:850}
+.fam{display:block;width:calc(100% - 48px);min-height:44px;margin-bottom:6px;padding:9px 13px;border:1.5px solid var(--line);border-radius:13px;background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer}.fam.on{border-color:var(--accent2)}.fam b{font-size:14.5px}.fam small{display:block;font-size:13px;color:var(--mute)}
+.stf-v.alle{display:grid;gap:7px}.stf-v.alle button{min-height:46px;padding:9px 13px;border:1.5px solid var(--line);border-radius:13px;background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer}.stf-v.alle small{display:block}
+.raet{display:block;width:100%;height:calc(100dvh - 230px);min-height:560px;border:0;border-radius:18px;background:var(--card)}
+#sheet .tav small{display:block}

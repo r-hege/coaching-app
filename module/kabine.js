@@ -35,6 +35,7 @@ function kbTraining(key, d) { return kbQuer(() => {
     if (im) { const q = PA.img[im], f = Math.min(400 / q.w, 400 / q.h); b.i(im, 48 + (400 - q.w * f) / 2, 108 + (400 - q.h * f) / 2, q.w * f, q.h * f); x = 486; B = 426; } else if (gf && gf.s) { ztGfBlatt(b, gf, 48, 108, 400, 390); x = 486; B = 426; }
     const v = R.s && R.b[t.k], kl = [v && v.g.length ? ztSatz(R, t) : '', `${t.t1 - t.t0} Minuten`].filter(Boolean).join(' · '), L = C.map(([p, r]) => ({ r, p, h: (r ? 56 : 0) + kbHoch(p, r ? 'h' : 'hb', B, r ? 30 : 38, 24, 3) + 26 })), ges = L.reduce((s, q) => s + q.h, 0); let y = 118 + Math.max(0, (330 - ges) / 2);
     for (const q of L) { if (q.r) { b.t(x, y + 40, q.r, 'hb', 46, KB.akz, 'l', B); y += 56; } y = kbText(b, x, y, q.p, q.r ? 'h' : 'hb', B, q.r ? 30 : 38, 24, 3) + 26; } b.t(x, 508, kl, 'h', 22, KB.grau, 'l', B); S.push(b); }
+  if (weekData(key).extra) S.push(kbSatz('Extra-Ball-Zeit: Wer will, bleibt zehn Minuten', weekData(key).extra, 'Einer von euch leitet'));
   return S; }); }
 const kbWas = v => { const [k, a, d] = v.split('|'); return k === 'spiel' ? (g => ({ t: `Spiel ${shortOpp(g.opponent)}`, bau: () => kbSpiel(g) }))(Store.get(a)) : { t: `Training ${WD[d]}`, bau: () => kbTraining(a, +d) }; };
 async function kbLaden(v) { const [k, a, d] = v.split('|'); await paWappen(); await ztBilder(k === 'spiel' ? { k: 'spiel' } : { k: 'aufbau', v: `${a}|${d}` }); const W = kbWas(v); return { ...W, v, l: W.bau() }; }

@@ -47,6 +47,8 @@ function plRate(x, c) {
   if (x.int >= 0) s -= Math.abs(x.int - c.tag.int) * 1.3;
   const u = c.used[x.id]; if (u && u.last) { const d = D.diff(u.last, c.date); s -= d < 10 ? 4 : d < 21 ? 1.6 : 0; if (u.r.length) { const q = u.r.reduce((a, b) => a + b, 0) / u.r.length; s += (q - 3) * .7; if (q >= 4) why.push(`lief zuletzt gut (${q.toFixed(1).replace('.', ',')})`); } if (d >= 21) why.push('zuletzt ' + (d > 60 ? 'vor Monaten' : `vor ${Math.round(d / 7)} Wochen`)); }
   const b = x.bau.filter(k => c.bau[k] >= 2); if (b.length) { const k = b.sort((p, q) => c.bau[q] - c.bau[p])[0]; s += Math.min(1.8, c.bau[k] * .3); why.push(`hilft ${c.bau[k]} Spielern: ${DEVA[k].l}`); }
+  if (c.klausur && u && u.n) { s += 1.2; }
+  { const n = c.nein && c.nein[x.id]; if (n >= 3) { s -= Math.min(4, n * .6); } }
   if (x.own) { s += 1.3; } s += x.stars * .3 + x.rate;
   return { x, s, why: why.slice(0, 3) };
 }
@@ -74,7 +76,7 @@ function plBuild(key, only, ph0) {
   for (const d of weekDays(key)) for (const id of ((w.days || {})[d] || {}).topics || []) sel.push(id);
   for (const d of wd) {
     const dd = (w.days || {})[d] || {}, date = D.add(mon, d - 1); if (dd.cancelled || (date < t && !only) || dd.rating || (!only && isHoliday(date) && !(GP[w.phase] && w.phase !== 'FREI'))) continue;
-    let tag = plTag(date); const vt = P.days[P.days.length - 1]; if (tag.k === 'voll' && vt && vt.tag.k === 'voll' && D.diff(vt.date, date) === 1) tag = { k: 'mittel', l: 'Dosiert', int: 1, s: 'gestern war schon die harte Einheit' };
+    let tag = plTag(date); const vt = P.days[P.days.length - 1]; if (tag.k === 'voll' && vt && vt.tag.k === 'voll' && D.diff(vt.date, date) === 1) tag = { k: 'mittel', l: 'Dosiert', int: 1, s: 'gestern war schon die harte Einheit' }; if (w.klausur && tag.int > 1) tag = { k: 'mittel', l: 'Leichter', int: 1, s: 'Klausurwoche: Bekanntes, nichts Neues' };
     const ab = new Set([...spAb(spTid(date)), ...(dd.vorab || [])]).size, n = dd.players ? +dd.players : ab ? Math.max(6, players().length - ab) : dayPlayers(dd), alt = dayBlocks(dd), voll = b => (b.items || []).length || (b.k === 'video' && b.text);
     const has = (dd.topics || []).map(id => Store.get(id)).filter(Boolean)[0]; let topic = has, tl = null, thl = [];
     if (!has) { thl = plThemen(F2.ph, bau, sel, key); if (thl[0]) { topic = thl[0].t; tl = thl[0].L; sel.push(topic.id); } }
@@ -82,7 +84,7 @@ function plBuild(key, only, ph0) {
     const q = plan.reduce((s, x) => s + x[1], 0) || 1, mins = plan.length && frei > 0 ? !fix.length ? plMin(dur, plan) : plan.map(([k, a]) => [k, Math.max(5, Math.round(frei * a / q / 5) * 5)]) : [];
     const D0 = { d, date, tag, n, on: true, dd, topic, topicFix: !!has, tl, thl: thl.slice(0, 12), ti: 0, fix, dur, blocks: [] }; { const i = alleTage.indexOf(d), n = alleTage.length; D0.schritt = n < 2 ? null : i === 0 ? ['Üben', 'Die Spielform verlangt es, ohne viel zu erklären'] : i === n - 1 ? ['Erinnern', 'Nur wiederholen, was die Woche schon geübt hat'] : ['Benennen', 'Jetzt klar ansagen, höchstens zwei Punkte']; D0.pz = dd.prinz ? pzFind(F2.ph, dd.prinz) : PZ.length ? PZ[Math.max(0, i) % PZ.length] : null; D0.pzl = PZ; }
     for (const [k, min] of mins) {
-      const std = tag.k === 'frisch' && k === 'uebung', c = { k, n, ph: std ? 'STD' : F2.ph, topic, tex, tag, used, bau, date };
+      const std = tag.k === 'frisch' && k === 'uebung', c = { k, n, ph: std ? 'STD' : F2.ph, topic, tex, tag, used, bau, date, klausur: !!w.klausur, nein: neinEx() };
       if (k === 'ath') { const l = plAth(tag).sort((a, b) => athDa.has(a.x.id) - athDa.has(b.x.id) || b.s - a.s); if (l[0]) athDa.add(l[0].x.id); D0.blocks.push({ k, min, l, i: 0 }); continue; }
       const l = pool.map(x => plRate(x, c)).filter(Boolean).map(q => { if (taken.has(q.x.id)) { q.s -= k === 'abschluss' ? 5 : 20; if (k === 'abschluss') q.why.push('wie diese Woche schon einmal'); } return q; }).sort((a, b) => b.s - a.s); if (l[0]) taken.add(l[0].x.id);
       if (std && l[0]) l[0].why.unshift('Standards vor dem Spiel');
@@ -121,7 +123,7 @@ function planView(key, only) {
   });
   h += '</div>';
   h += `<div class="plgo"><button class="btn primary" data-a="plTake" ${on.length ? '' : 'disabled'}>${only ? 'Training übernehmen' : `Woche übernehmen · ${cap(on.length, 'Training', 'Trainings')}`}</button></div>
-    <details class="plq"><summary>Wie kommt der Vorschlag zustande?</summary><p><b>Schwerpunkt:</b> Zuerst zählt, was du festlegst. Sonst das letzte Spiel (Reflexion, Gegentore), sonst die Spielphase, die in der Saison zu kurz kam. Dein Satz aus dem Spiel legt ihn nie fest, er rückt nur passende Themen nach oben.</p><p><b>Übungen:</b> Schwerpunkt, Spielerzahl, Thema, Belastung des Tages, letzter Einsatz, Trainingsnoten und gemeinsame Baustellen der Spieler. Deine eigenen Übungen haben Vorrang.</p><p><b>Aufbau „DFB“:</b> 15 Minuten Warm-up, 30 Spielblock, 15 Technik, 30 Spielblock, angelehnt an die „Beste Trainingseinheit“ (<a class="link" href="https://assets.dfb.de/uploads/000/301/137/original_trainingsphilosophie.pdf" target="_blank" rel="noopener">DFB, Trainingsphilosophie Deutschland</a>).</p><p><b>Belastung:</b> Mehr in der Wochenmitte, weniger am Tag vor dem Spiel. So verteilt sie sich auch in Studien mit Nachwuchsteams (<a class="link" href="https://pubmed.ncbi.nlm.nih.gov/33768776/" target="_blank" rel="noopener">Saisonstudie</a>, <a class="link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8669933" target="_blank" rel="noopener">U17-Nationalteam</a>). Das ist eine Faustregel, kein Gesetz.</p><p><b>Lernschritt:</b> Erst üben lassen, dann benennen, am Ende nur erinnern. Das Prinzip des Tages ist das, was ihr im Spiel zuletzt am seltensten gesehen habt.</p></details>`;
+    <details class="plq"><summary>Wie kommt der Vorschlag zustande?</summary><p><b>Schwerpunkt:</b> Zuerst zählt, was du festlegst. Sonst das letzte Spiel (Reflexion, Gegentore), sonst die Spielphase, die in der Saison zu kurz kam. Dein Satz aus dem Spiel legt ihn nie fest, er rückt nur passende Themen nach oben.</p><p><b>Übungen:</b> Schwerpunkt, Spielerzahl, Thema, Belastung des Tages, letzter Einsatz, Trainingsnoten und gemeinsame Baustellen der Spieler. Deine eigenen Übungen haben Vorrang.</p>${neinHtml()}<p><b>Aufbau „DFB“:</b> 15 Minuten Warm-up, 30 Spielblock, 15 Technik, 30 Spielblock, angelehnt an die „Beste Trainingseinheit“ (<a class="link" href="https://assets.dfb.de/uploads/000/301/137/original_trainingsphilosophie.pdf" target="_blank" rel="noopener">DFB, Trainingsphilosophie Deutschland</a>).</p><p><b>Belastung:</b> Mehr in der Wochenmitte, weniger am Tag vor dem Spiel. So verteilt sie sich auch in Studien mit Nachwuchsteams (<a class="link" href="https://pubmed.ncbi.nlm.nih.gov/33768776/" target="_blank" rel="noopener">Saisonstudie</a>, <a class="link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8669933" target="_blank" rel="noopener">U17-Nationalteam</a>). Das ist eine Faustregel, kein Gesetz.</p><p><b>Lernschritt:</b> Erst üben lassen, dann benennen, am Ende nur erinnern. Das Prinzip des Tages ist das, was ihr im Spiel zuletzt am seltensten gesehen habt.</p></details>`;
   return { title: only ? WD[only] + ' planen' : 'Woche KW ' + kw, back: true, html: h };
 }
 function plSave() {
@@ -144,7 +146,7 @@ Object.assign(window.AX, {
   plPh: el => { UI.pl = plBuild(UI.pl.key, UI.pl.only, el.dataset.v); render(); },
   plBau: () => { const v = plBau() === 'dfb' ? 'klassisch' : 'dfb'; UI.plBau = v; if (ROLE !== 'viewer') Store.put('setting:main', 'setting', { ...setting(), planBau: v }); const P = UI.pl; UI.pl = plBuild(P.key, P.only, P.F.mein ? P.F.ph : ''); render(); },
   plTog: el => { const x = UI.pl.days[+el.dataset.i]; x.on = !x.on; render(); },
-  plSwap: el => { const b = UI.pl.days[+el.dataset.i].blocks[+el.dataset.j]; b.i = (b.i + 1) % b.l.length; render(); },
+  plSwap: el => { const b = UI.pl.days[+el.dataset.i].blocks[+el.dataset.j], q = b.l[b.i]; if (q && b.i === 0 && b.k !== 'ath' && canEdit('setting')) { const N = neinEx(); Store.put('setting:nein', 'setting', { ex: { ...N, [q.x.id]: (N[q.x.id] || 0) + 1 } }); } b.i = (b.i + 1) % b.l.length; render(); },
   plPz: el => { const x = UI.pl.days[+el.dataset.i], j = x.pzl.findIndex(q => q[0] === x.pz[0]); x.pz = x.pzl[(j + 1) % x.pzl.length]; render(); },
   plThema: el => { const x = UI.pl.days[+el.dataset.i]; x.ti = (x.ti + 1) % x.thl.length; x.topic = x.thl[x.ti].t; x.tl = x.thl[x.ti].L; render(); },
   plShow: el => { const b = UI.pl.days[+el.dataset.i].blocks[+el.dataset.j], x = b.l[b.i].x; if (x.ath) return athSheet(x); x.gf ? gfDetail(x.gf) : exerciseDetail(x.id); },

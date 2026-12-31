@@ -6,7 +6,7 @@ window.AX = window.AX || {};
 // ── Wappen-Menü ──
 // Kategorien, oben anfangen: was jede Woche von selbst wieder kommt und an vielem hängt. Danach Training und Spiel, Ziele und Wissen, Verein, App.
 // In jeder Kategorie steht vorn, was am stärksten mit anderen Seiten verknüpft ist. Neuer Menüpunkt = hier eintragen, sonst landet er unter „Training und Spiel“.
-const MENU_KAT = [['woche', 'Jede Woche', ['sonntag', 'gespraeche', 'weg', 'team', 'spieler', 'erinnerungen']], ['platz', 'Training und Spiel', ['werkstatt', 'standards', 'prinzipien', 'video', 'spieltag', 'papiere', 'kabine', 'turnierplan']],
+const MENU_KAT = [['woche', 'Jede Woche', ['sonntag', 'gespraeche', 'weg', 'team', 'spieler', 'erinnerungen']], ['platz', 'Training und Spiel', ['werkstatt', 'standards', 'prinzipien', 'video', 'spieltag', 'papiere', 'kabine', 'raetsel', 'turnierplan']],
   ['wissen', 'Ziele und Wissen', ['ziele', 'lexikon', 'athletik', 'taktik', 'archiv', 'notizen']], ['verein', 'Verein', ['material', 'vereine', 'scouting', 'kontakte']], ['app', 'App', ['kalender', 'einstellungen', 'einrichtung']]];
 const menuKat = (k, C = menuCfg()) => { const v = (C.kat || {})[k]; return MENU_KAT.some(x => x[0] === v) ? v : (MENU_KAT.find(x => x[2].includes(k)) || MENU_KAT[1])[0]; };
 function menuItems() {
@@ -19,6 +19,7 @@ function menuItems() {
     ['papiere', 'box', 'Papiere', 'Wochenzettel, Monatsplan und Einschätzungsbogen als PDF'],
     ['spieler', 'chat', 'Spieler-Seite', 'Antworten, Absagen, Zugänge'],
     ['standards', 'board', 'Standards', 'Ecken und Freistöße: wer schießt, wer wohin läuft'],
+    ['raetsel', 'board', 'Taktik-Rätsel', 'Zehn Szenen: Wohin läufst du? Für die Kabine oder allein'],
     ['turnierplan', 'trophy', 'Turnier planen', 'Spielplan, Schiedsrichter, Einladung und Tabelle für euer Turnier'],
     ['kabine', 'video', 'Kabinen-Bildschirm', 'Training und Spiel laufen auf dem Beamer durch'],
     ['prinzipien', 'flag', 'Prinzipien', (() => { const n = PZ_K.reduce((s, k) => s + pzOf(k).length, 0); return n ? `${n} Sätze, die immer gelten` : 'Was soll bei euch immer gelten?'; })()],

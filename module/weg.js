@@ -164,8 +164,9 @@ const IVU = {
   kraft: ['Körper und Ball', 'Ball abschirmen im 2 × 2 m Feld, 15 Sekunden, dazwischen Rumpf und Beine.', 'Tief stehen, breit machen'], reakt: ['Zweiter Ball', 'Trainer wirft oder schießt den Ball gegen eine Wand oder Matte, zwei Spieler jagen den Abpraller.', 'Auf den Vorfuß, sofort los'],
   tw: ['Torwart-Fenster', 'Drei Schüsse, ein Abwurf, ein Pass. Fünf Durchgänge, der andere Torwart coacht.', 'Ruhig stehen, bevor der Schuss kommt'] };
 const ivL = k => k === 'tw' ? 'Torhüter' : thOf(k).l;
-function ivVorschlag(ids, max = 4) {
-  const tw = ids.filter(devIsTW), fe = ids.filter(id => !devIsTW(id)), ok = Object.keys(IVU).filter(k => k !== 'tw'), lv = id => (devP(id) || {}).lv || {}, wert = (id, k) => { const v = thOf(k).a.map(a => lv(id)[a]).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 6; };
+// Nur Baustellen, die zum Schwerpunkt der Woche passen (Deckung also nur in U− oder B−). Passen weniger als zwei Themen, gelten alle
+function ivVorschlag(ids, max = 4, ph = '') {
+  const tw = ids.filter(devIsTW), fe = ids.filter(id => !devIsTW(id)), alle = Object.keys(IVU).filter(k => k !== 'tw'), zum = alle.filter(k => thOf(k).ph.includes(ph)), ok = zum.length > 1 ? zum : alle, lv = id => (devP(id) || {}).lv || {}, wert = (id, k) => { const v = thOf(k).a.map(a => lv(id)[a]).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 6; };
   const G = {}; for (const id of fe) { const x = ipAkt(id), b = [x && x.ba, ...devFocus(id)].filter(Boolean).map(a => (thVon(a) || {}).k).find(k => ok.includes(k)) || ok.slice().sort((a, c) => wert(id, a) - wert(id, c))[0]; (G[b] ||= []).push(id); }
   // Zu viele oder zu kleine Gruppen: die kleinste auflösen, jeder geht dorthin, wo er es am meisten braucht
   for (let i = 0; i < 12; i++) { const k = Object.keys(G).sort((a, b) => G[a].length - G[b].length); if (k.length <= 1 || (k.length <= max && G[k[0]].length >= 3)) break; const l = G[k[0]]; delete G[k[0]]; for (const id of l) G[Object.keys(G).sort((a, b) => wert(id, a) - wert(id, b) || G[a].length - G[b].length)[0]].push(id); }
@@ -218,7 +219,7 @@ Object.assign(window.AX, {
   ipFazit: el => { const x = Store.data(el.dataset.id); if (Store.patch(el.dataset.id, 'idp', { fazit: el.dataset.v, ende: D.today() }) === false) return; UI.ip = ipNeu(x.player); if (el.dataset.v !== 'ja') { UI.ip.ba = x.ba; ['train', 'heim', 'spiel', 'satz'].forEach(f => UI.ip[f] = x[f] || UI.ip[f]); } render(); toast(el.dataset.v === 'ja' ? 'Stark. Weiter mit dem nächsten Plan' : 'Dann bleiben wir dran'); ipSheet(x.player, true); },
   ipDel: async el => { if (!confirmDel('Entwicklungsplan')) return; Store.remove(el.dataset.id); await Sheet.close(); render(); },
   ipTeilen: el => { const p = Store.get(el.dataset.id); textSheet('Plan schicken', ipText(p, ipAkt(p.id))); },
-  ivOpen: el => { const { week: k, day: d } = el.dataset, dd = ((weekData(k).days || {})[d]) || {}, g = ivGr(dd); UI.iv = { k, d: +d, min: (dd.indi || {}).min || 12, g: g.length ? g.map(x => ({ ...x, ids: [...x.ids] })) : ivVorschlag(ivDa(k, +d)) }; ivSheet(); },
+  ivOpen: el => { const { week: k, day: d } = el.dataset, dd = ((weekData(k).days || {})[d]) || {}, g = ivGr(dd); UI.iv = { k, d: +d, min: (dd.indi || {}).min || 12, g: g.length ? g.map(x => ({ ...x, ids: [...x.ids] })) : ivVorschlag(ivDa(k, +d), 4, weekData(k).phase) }; ivSheet(); },
   ivTap: el => { const S = UI.iv, i = +el.dataset.i, id = el.dataset.id; S.g[i].ids = S.g[i].ids.filter(x => x !== id); S.g[(i + 1) % S.g.length].ids.push(id); S.g = S.g.filter(g => g.ids.length); ivSheet(); },
   ivMin: el => { UI.iv.min = Math.max(6, Math.min(30, UI.iv.min + +el.dataset.v)); ivSheet(); },
   ivSave: async () => { const S = UI.iv; setDay(S.k, S.d, { indi: { min: S.min, g: S.g } }); await Sheet.close(); toast('Gruppen stehen im Training'); render(); },

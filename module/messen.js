@@ -161,7 +161,7 @@ function viewMessen() {
   const F = []; for (const t of T) { const R = msRunden(t), r = msPaar(R).b, wie = p => R.filter(q => msWert(q, p.id) !== null).length, a = ps.filter(p => !wie(p)).length, b = r || (t.bis && D.today() >= t.bis) ? ps.filter(p => wie(p) && (r ? msWert(r, p.id) === null : wie(p) < 2)).length : 0; if (a) F.push([a, `${t.name}: Startwert`, `data-a="msOpen" data-id="${esc(t.id)}"`]); if (b) F.push([b, `${t.name}: Wiederholung`, `data-a="msOpen" data-id="${esc(t.id)}"`]); }
   const o = ps.length - ps.filter(p => ipOf(p.id).some(x => tpStarts(x).length)).length; if (o) F.push([o, 'Startstufe', nur ? '' : 'data-a="stOpen"']);
   if (F.length) h += sec('Noch offen, wenn du magst') + `<div class="card list">${F.map(([n, l, a]) => `<div class="li" ${a}><div class="grow"><div class="t">${esc(l)}</div><div class="s">bei ${cap(n, 'Jungen', 'Jungs')}</div></div>${a ? icon('chev', 'chev') : ''}</div>`).join('')}</div>`;
-  return { title: 'Fortschritt', back: true, html: `<h2 class="msh">Werden wir besser?</h2>${h}` };
+  return { title: 'Fortschritt', back: true, html: `<h2 class="msh">Werden wir besser?</h2>${h}${lkKarte()}` };
 }
 
 // ── „Wer hat gespielt?“: Halbzeiten genügen ──

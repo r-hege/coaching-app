@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '5.13';
+const VERSION = '5.14';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -1596,9 +1596,9 @@ function goalTrend(games) {
 const SP_WOCHEN = 3;
 function weekSuggest(key) {
   const mon = D.fromKey(key), rs = fokusSuggest(mon) || mpSuggest(mon); if (rs) return rs;
-  const l = Store.all('game').filter(x => !x.cancelled && x.date < mon && D.diff(x.date, mon) <= 28 && (x.goals || x.refl)).sort(byDate).slice(-3), n = {};
+  const l = Store.all('game').filter(x => !x.cancelled && x.date < mon && D.diff(x.date, mon) <= 42 && (x.goals || x.refl)).sort(byDate).slice(-5), n = {}, jungs = {}; for (const p of players()) { const q = ipAkt(p.id), th = q && thVon(q.ba); if (th) for (const k of th.ph) if (GP_MAIN.includes(k) || k === 'STD') jungs[k] = (jungs[k] || 0) + 1; }
   for (const g of l) { const a = (g.goals || {}).a || {}, s = new Set([...Object.keys(a).filter(k => a[k] && GP[k]), ...REFLQ.filter(q => q[2] && (g.refl || {})[q[0]] && g.refl[q[0]] <= 2).map(q => q[2])]); for (const k of s) { const o = n[k] ||= { k, n: 0, t: 0 }; o.n++; o.t += a[k] || 0; } }
-  const o = Object.values(n).filter(x => x.n >= 2).sort((a, b) => b.n - a.n || b.t - a.t)[0]; if (o) return { ph: o.k, why: `fiel in ${o.n} der letzten ${l.length} Spiele auf` };
+  const o = Object.values(n).filter(x => x.n >= 2).sort((a, b) => b.n - a.n || b.t - a.t || (jungs[b.k] || 0) - (jungs[a.k] || 0))[0]; if (o) return { ph: o.k, why: `fiel in ${o.n} der letzten ${l.length} Spiele auf${jungs[o.k] >= 3 ? `, ${jungs[o.k]} Jungs arbeiten gerade daran` : ''}` };
   let ph = '', w = 0; for (let i = 1; i <= 5; i++) { const p = weekData(D.week(D.add(mon, -7 * i)).key).phase; if (!p || p === 'FREI') { if (w) break; continue; } if (!GP_MAIN.includes(p) && p !== 'STD') break; if (ph && p !== ph) break; ph = p; w++; }
   return ph && w < SP_WOCHEN ? { ph, why: `Schwerpunkt bleibt, das wäre Woche ${w + 1}` } : null;
 }
@@ -2512,6 +2512,7 @@ function trainingWeek(key) {
   const tiles = [...days.map(d => ({ d, o: 0, html: trainTile(key, d, (w.days || {})[d] || {}, D.add(mon, d - 1)) })),
     ...weekEvents(key).map(e => ({ d: e.d, o: 1, html: termTile(key, e, D.add(mon, e.d - 1)) }))].sort((a, b) => a.d - b.d || a.o - b.o);
   h += `<div class="ttgrid">${tiles.map(x => x.html).join('')}</div>`;
+  h += tnWoche(key);
   h += `<button class="addbox" data-a="weekAdd" data-week="${key}">${icon('plus')}<span><b>Zusatztraining, Termin oder Event</b></span></button>`;
   return h;
 }
@@ -2528,7 +2529,7 @@ function dayPopup(key, d) {
       ${games.map(g => `<div class="gamelink" data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}">${icon('spiele', 'mini')} Spiel: <b>${esc(g.opponent)}</b>${g.kickoff ? ' · ' + esc(g.kickoff) : ''}${icon('chev', 'chev')}</div>`).join('')}
       <div class="sub"><span class="grow">Trainingsschwerpunkt</span><button class="link" data-a="pickDay" data-what="topics" data-week="${key}" data-day="${d}">+ wählen</button></div>
       <div>${tops.map(t => `<button class="topicchip" data-a="topicOpen" data-id="${esc(t.id)}">${esc(t.title)}${topicCues(t).length ? '<i class="hc">3</i>' : ''}</button>`).join('')}${dd.fun ? `<span class="topicchip">Spaß</span>` : ''}${tops.length || dd.fun ? '' : '<span class="tiny mute">Mannschafts-, Gruppen-, Individualtaktik, Technik oder Spaß</span>'}</div>
-      ${taZeile(key, d, dd)}${trainerRow(key, d, dd)}${vorabRow(key, d, dd)}${talkRow(key, d)}${ivRow(key, d, dd)}${std10Row(key, d, dd)}${brZeile(dd)}
+      ${taZeile(key, d, dd)}${trainerRow(key, d, dd)}${vorabRow(key, d, dd)}${talkRow(key, d)}${ivRow(key, d, dd)}${std10Row(key, d, dd)}${brZeile(dd)}${heuteRow(key, d, dd)}
       <div class="sub"><span class="grow">Ablauf</span>${plKnopf(key, d, dd, date)}</div>${platzKnopf(key, d, dd, date)}${dayPlan(key, d, dd)}${ppZeile(key, d, dd)}${ztZeile(key, d, dd)}${materialRow(dd)}
       <div class="f" style="margin:10px 0 0"><textarea data-a="dayNote" data-week="${key}" data-day="${d}" placeholder="Notiz zum Training…" style="min-height:52px">${esc(dd.note || '')}</textarea></div>
       ${spConfBtn(key, d, dd, date, 'block')}
@@ -2602,7 +2603,7 @@ function exerciseDetail(id) {
     ${ppUebung(e)}${ucDetail(e)}
     <div class="sub" style="margin-top:14px">Feldspieler (grün = ideal, hell = möglich)${e.players ? ` · laut Vorlage ${esc(e.players)}` : ''}</div><div class="fitgrid">${fitg}</div>
     ${e.link ? `<p><a class="link" href="${esc(e.link)}" target="_blank" rel="noopener">${icon('link')} Video / Link öffnen</a></p>` : ''}
-    ${uebThemen(id)}${netzUebung(id)}<div class="tiny mute" style="margin-top:12px">${plannedIn ? `In ${cap(plannedIn, 'Trainingswoche', 'Trainingswochen')} eingeplant.` : 'Noch in keiner Trainingswoche eingeplant.'}${exTrainings(id) ? ' ' + exTrainings(id) : ''}${e.src ? ` · Quelle: ${esc(e.src)}` : ''}</div>`,
+    ${uebThemen(id)}${netzUebung(id)}${famHtml(e)}<div class="tiny mute" style="margin-top:12px">${plannedIn ? `In ${cap(plannedIn, 'Trainingswoche', 'Trainingswochen')} eingeplant.` : 'Noch in keiner Trainingswoche eingeplant.'}${exTrainings(id) ? ' ' + exTrainings(id) : ''}${e.src ? ` · Quelle: ${esc(e.src)}` : ''}</div>`,
     `<button class="btn primary" data-a="editExercise" data-id="${esc(id)}">${icon('edit')} Bearbeiten</button>`);
 }
 // Bilder im Formular: vorhandene {p,t,w,h,b} oder neue {blob, prev, w, h}
@@ -2638,7 +2639,7 @@ function exerciseForm(e = {}, isNew) {
       { k: 'players', l: 'Spielerzahl laut Vorlage', ph: 'z. B. 10-16 Spieler' },
       { k: 'fit', l: 'Passt für … Feldspieler', t: 'fit' },
       { k: 'diff', l: 'Schwierigkeit', t: 'seg', opts: [...LVL3.map(x => [x, x]), ['', 'offen']] },
-      { k: 'intensity', l: 'Intensität', t: 'seg', opts: LVL3.map(x => [x, x]), def: 'mittel' },
+      { k: 'intensity', l: 'Intensität', t: 'seg', opts: LVL3.map(x => [x, x]), def: 'mittel' }, { k: 'sprint', l: 'Volle Sprints dabei', t: 'toggle' },
       { k: 'rating', l: 'Bewertung', t: 'seg', opts: [[0, '–'], [1, '★'], [2, '★★'], [3, '★★★'], [4, '★★★★'], [5, '★★★★★']] },
       { k: 'expl', l: 'Erklärung / Notiz', t: 'textarea' }, { k: 'material', l: 'Material' },
       { k: 'pros', l: 'Vorteile', t: 'textarea' }, { k: 'cons', l: 'Nachteile', t: 'textarea' },
@@ -3822,6 +3823,7 @@ function viewMehr(parts) {
   if (sub === 'weg') return viewWeg();
   if (sub === 'standards') return viewStandards(parts[1]);
   if (sub === 'nutzung') return viewNutzung();
+  if (sub === 'raetsel') return { title: 'Taktik-Rätsel', back: true, html: '<iframe class="raet" src="raetsel.html#kabine" title="Zehn Taktik-Rätsel zum Aufbau unter Druck"></iframe><p class="small mute" style="margin:8px 4px">Zehn erfundene Szenen. „Kabine“ für den Beamer: Die Jungs zeigen, du tippst ihre Antworten an, dann deckst du auf. „Üben“ für einen allein.</p>' };
   if (sub === 'turnierplan') return viewTplan(parts[1]);
   if (sub === 'werkstatt') return viewWerkstatt(parts[1]);
   if (sub === 'lexikon') { UI.lexArea = LEXL[parts[1]] ? parts[1] : 'mt'; return { title: 'Lexikon', back: true, html: lexikonView(parts[1]), fab: 'newTopic' }; }
