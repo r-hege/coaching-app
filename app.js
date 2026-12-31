@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '5.11';
+const VERSION = '5.12';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -3590,7 +3590,7 @@ function devPlayerView(pid, tab) {
   const tabs = `<div class="seg ptabs">${[['entw', 'Entwicklung'], ['training', 'Training'], ['einsatz', 'Einsatz']].map(([v, l]) => `<button class="${tab === v ? 'on' : ''}" data-a="pTab" data-id="${esc(pid)}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const top = `<div class="pcardx" style="--tc:${tierOf(p.tier).c}"><span class="no">${esc(p.number || '–')}</span><div class="grow"><div class="f">${esc(GROUPL[pgroup(p)] || '')}${p.stp ? ' · Stützpunkt' : ''}${playerFacts(p) ? ' · ' + esc(playerFacts(p)) : ''}</div>${stammChips(p)}</div>${vs ? `<div class="av"><b>${vs.a.toFixed(1).replace('.', ',')}</b><small>${vs.l}</small></div>` : ''}<button class="iconbtn" data-a="editPlayerFromDev" data-id="${esc(pid)}" aria-label="Spieler bearbeiten">${icon('edit')}</button></div>` + tabs;
   if (tab === 'training') return Sheet.open(p.short || p.name, top + `<div class="dvp">${trainPlayer(pid)}${gsProfil(pid)}${spProfil(pid)}${noteList('pid', pid)}</div>`);
-  if (tab === 'einsatz') return Sheet.open(p.short || p.name, top + `<div class="dvp">${einsatzPlayer(pid)}<button class="btn sm" style="margin-top:14px" data-a="paOpen" data-k="steck" data-v="${esc(pid)}">${icon('users')} Steckbrief als PDF</button></div>`);
+  if (tab === 'einsatz') return Sheet.open(p.short || p.name, top + `<div class="dvp">${einsatzPlayer(pid)}${raumHtml(pid)}<button class="btn sm" style="margin-top:14px" data-a="paOpen" data-k="steck" data-v="${esc(pid)}">${icon('users')} Steckbrief als PDF</button></div>`);
   let b = `<div class="dvp">${dp ? ipKarte(pid) : ''}${msZeile(pid)}`;
   if (!dp) b += `<div class="mute small" style="margin-bottom:10px">Noch keine Start-Einstufung für ${esc(p.short || p.name)}.</div>`;
   else {
@@ -3604,6 +3604,7 @@ function devPlayerView(pid, tab) {
     b += devChart(pid);
     const n = devChecks(pid).filter(c => c.note).pop(); if (n) b += `<div class="small" style="margin-top:10px"><b>Notiz (${esc(periodName(n.period))}):</b> ${esc(n.note)}</div>`;
   }
+  b += akMehr(pid);
   b += `<div class="row" style="gap:6px;margin-top:12px"><button class="btn grow" data-a="devOne" data-id="${esc(pid)}" data-mode="base">${dp ? 'Level bearbeiten' : 'Start-Einstufung'}</button>${dp ? `<button class="btn primary grow" data-a="devOne" data-id="${esc(pid)}" data-mode="check">${devCheck(pid, pk) ? 'Check ändern' : 'Check ' + esc(periodName(pk))}</button>` : ''}</div></div>`;
   b = top + b;
   Sheet.open(p.short || p.name, b);
@@ -4015,7 +4016,7 @@ function viewScouting() {
 }
 function scoutForm(s = {}, isNew) {
   openForm({
-    title: isNew ? 'Neuer Scouting-Eintrag' : s.name, value: s,
+    title: isNew ? 'Neuer Scouting-Eintrag' : s.name, value: s, top: isNew ? '' : `<button class="btn sm" style="margin-bottom:12px" data-a="akWieder" data-id="${esc(s.id)}">${s.wieder ? 'Wird in einem halben Jahr wieder gezeigt' : 'In einem halben Jahr neu ansehen'}</button>`,
     fields: [{ k: 'name', l: 'Name', auto: isNew }, [{ k: 'club', l: 'Verein' }, { k: 'pos', l: 'Position(en)' }],
       { k: 'prio', l: 'Priorität', t: 'seg', opts: [...PRIOS.map(p => [p, p]), ['', 'offen']] },
       { k: 'requested', l: 'Angefragt', t: 'toggle' }, { k: 'answered', l: 'Antwort erhalten', t: 'toggle' },

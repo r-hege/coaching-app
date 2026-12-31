@@ -1,0 +1,36 @@
+"""Spielerakte: Beobachten, acht Wochen, Reise, Feldkarte, Rückblick, Plan mit Messlatte und Hilfe, „Hält es noch?“. Nur erfundene Daten.
+Aufruf: python3 tests/akte.py [Ordner für Bilder] [--dunkel] [--breit] [--kontrast]"""
+from pathlib import Path
+_q = (Path(__file__).resolve().parent / 'funktionen.py').read_text(encoding='utf-8').split("    S('Live öffnet von selbst')")[0]
+TEST = '''
+    J = pg.evaluate; ruhe = lambda: (pg.wait_for_timeout(130), pg.clock.run_for(300)); P = pid(6); n = NAMES[6]
+    J("Live.close && Live.close()"); 
+    if pg.is_visible('#live'): click('[data-a=liveHide]')
+    J(f"Store.put('idp:x', 'idp', {{ player: '{P}', date: '2027-02-20', st: 'sp', ba: 'vis', ziel: 'besser schauen', train: 'a', heim: 'b', spiel: 'Fünf Mal schauen', satz: 'Wenn, dann', fazit: '' }})")
+    J("(() => { const l = {}; Store.all('game').filter(g => (g.start11 || []).length).forEach(g => Store.patch(g.id, 'game', { lineup: lineupOf(g), video: { url: 'https://example.org/v', scenes: [{ id: 's' + g.id, title: 'Starker Pass', at: '12:00', kind: 'gut', players: ['" + P + "'] }] } })); })()")
+    akte = lambda t='entw': (J(f"devPlayerView('{P}', '{t}')"), ruhe())
+    S('Beobachten'); akte(); click('[data-a=beoOpen]'); ok(n in pg.inner_text('#sheet') and pg.locator('[data-a=beoK].on').count() == 1, 'Baustelle nicht vorgewählt'); bild('ak-beob')
+    vor = J(f"devZahl('{P}', 'vis')"); th = J("JSON.stringify(rdWoche().map(rdThFertig))"); click('[data-a=beoV][data-v=u]'); click('[data-a=beoV][data-v=u]'); ok(J(f"devZahl('{P}', 'vis')") == vor + 2, 'Pfeil zählt nicht mit'); ok(J("JSON.stringify(rdWoche().map(rdThFertig))") == th, 'Beobachtung ersetzt eine Runde')
+    ok(any(s['a'] == 'vis' and s['dir'] == 1 for s in J(f"devSuggest('{P}')")), 'zwei Pfeile ergeben keinen Vorschlag'); click('[data-a=beoDel]'); ok(J(f"devZahl('{P}', 'vis')") == vor + 1, 'Zurücknehmen')
+    click('[data-a=beoKopf][data-k=kvhilf]'); ok(J(f"beoVon('{P}').some(b => b.k === 'kvhilf')"), 'Kopf'); click('[data-a=beoKopf][data-k=kvruhe]'); click('[data-a=beoKopf][data-k=kvruhe]'); ok(not J(f"beoVon('{P}').some(b => b.k === 'kvruhe')"), 'Kopf zurücknehmen')
+    click('[data-mehr=scan] > summary'); pg.fill('#sc-n', '5'); pg.fill('#sc-v', '9'); click('[data-a=beoScan]'); ok(not J(f"beoVon('{P}').some(b => b.k === 'scan')"), 'unmöglicher Wert gespeichert'); pg.fill('#sc-v', '3'); click('[data-a=beoScan]'); ok(J(f"beoVon('{P}').find(b => b.k === 'scan').v") == 3, 'Schulterblick')
+    S('Akte'); J("['ak8', 'akre', 'akwz', 'raum'].forEach(k => mehrAuf(k, true))"); akte(); t = pg.inner_text('#sheet'); ok('Übersicht' in t and 'Miteinander' in t and '3 von 5' in t and 'Lob' in t, 'acht Wochen'); ok('Baut einen Mitspieler auf' in t, 'Reise ohne Lob'); bild('ak-akte'); pg.locator('[data-mehr=akre]').scroll_into_view_if_needed(); bild('ak-reise')
+    click('[data-a=reF][data-v=spiel]'); ok(pg.locator('.akr p').count() > 0 and 'Baut einen' not in pg.inner_text('.akr'), 'Filter der Reise')
+    S('Feldkarte'); akte('einsatz'); r = J(f"akRaum('{P}')"); ok(r['n'] > 0 and sum(r['Z']) > 0 and pg.locator('.akf').count() == 1, f'leer {r}'); pg.locator('.akf').scroll_into_view_if_needed(); bild('ak-feld'); J("UI.ptab = 'entw'")
+    S('Rückblick'); akte(); click('[data-a=wrapOpen]'); k = pg.locator('.akw > button').count(); ok(k >= 3 and not pg.locator('.akw .auf').count(), f'{k} Karten'); click('.akw > button'); ok(pg.locator('.akw .auf').count() == 1, 'Aufdecken'); bild('ak-rueckblick'); ok('Level' not in pg.inner_text('#sheet'), 'Level im Rückblick'); click('[data-a=wrapText]'); ok(n in pg.input_value('#wa-prev'), 'Text')
+    S('Abschied, Szenen, wieder ansehen'); akte(); click('[data-a=akAb]'); t = pg.input_value('#wa-prev'); ok(n in t and 'Das nimmst du mit' in t and 'Level' not in t, t); akte(); click('[data-a=akMut]'); ok('Starker Pass' in pg.input_value('#wa-prev'), 'Szenen'); akte(); click('[data-a=akWieder]'); pg.fill('#f_t', 'klein, aber clever'); click('[data-a=formSave]'); ok(J(f"Store.data('{P}').wieder.t") == 'klein, aber clever' and not J('akWiederDa().length'), 'zu früh dran')
+    J(f"Store.patch('{P}', 'player', {{ wieder: {{ t: 'klein', d: '2026-08-01' }} }})"); ok(J('akWiederDa().length') == 1 and J("jetztListe().some(x => x.l.startsWith('Wieder ansehen'))"), 'kommt nicht wieder')
+    S('Plan'); J(f"ipSheet('{P}')"); ruhe(); click('[data-a=akHilfe][data-v="2"]'); ok(J("Store.data('idp:x').hilfe[0].v") == 2, 'Hilfe'); click('[data-a=akHilfe][data-v="3"]'); ok(J("Store.data('idp:x').hilfe.length") == 1 and J("Store.data('idp:x').hilfe[0].v") == 3, 'am selben Tag doppelt')
+    click('[data-a=akSzW]'); click('[data-a=akSzSet][data-k=vor]'); ok(J("!!Store.data('idp:x').sz.vor"), 'Szene am Ziel'); J(f"ipSheet('{P}')"); ruhe(); click('[data-a=ipEdit]'); ok('Was sieht man' in pg.inner_text('#zs-hin') or 'wann' in pg.inner_text('#zs-hin'), 'ungenaues Ziel nicht erkannt'); pg.fill('#ip-ziel', 'Wenn der Ball kommt, schaue ich fünfmal über die Schulter'); ok('✓' in pg.inner_text('#zs-hin'), 'klares Ziel nicht erkannt')
+    click('[data-mehr=akipf] > summary'); click('[data-a=akLatV]'); pg.fill('#ip-stauf', 'Zwei Pässe <b>durch</b> die Linie'); bild('ak-plan-form'); click('[data-a=ipSave]'); x = J("Store.data('idp:x')"); ok(x['l2'] == 'Fünf Mal schauen' and x['stauf'].startswith('Zwei') and x['hilfe'], f'{x}'); ok('<b>durch</b>' in pg.inner_text('#sheet'), 'Schutz vor HTML'); click('[data-a=akLatte][data-v="2"]'); ok(J("Store.data('idp:x').latteE") == '2', 'Messlatte'); bild('ak-plan')
+    S('Hält es noch'); zu(); J(f"Store.put('idp:alt', 'idp', {{ player: '{pid(8)}', date: '2027-01-02', st: 'sp', ba: 'wf', fazit: 'ja', ende: '2027-02-20', train: 'a', heim: 'b', spiel: 'c' }})"); ok(J('haltOffen().length') == 1, 'nicht fällig'); J('UI.so = 1'); weg('#/mehr/sonntag'); ok('Hält es noch' in pg.inner_text('#view'), 'fehlt am Sonntag'); bild('ak-halt'); click('[data-a=haltSet][data-v=ja]'); ok(not J('haltOffen().length') and J("Store.data('idp:alt').halt.length") == 1, 'fragt sofort wieder')
+    J("Store.patch('idp:alt', 'idp', { ende: '2027-01-25', halt: [{ id: 'h', d: '2027-02-10', v: 'ja' }] }); render()"); ruhe(); click('[data-a=haltSet][data-v=nein]'); ok(J('UI.ip.ba') == 'wf' and pg.is_visible('#sheet'), 'Plan geht nicht wieder auf'); zu()
+    S('Team'); weg('#/mehr/weg'); J("['akbf', 'ak0', 'akwi'].forEach(k => mehrAuf(k, true)); render()"); ruhe(); ok('Jüngeren' in pg.inner_text('#view'), 'Halbjahre fehlen'); bild('ak-team'); click('[data-a=akWiederOk]'); ok(not J('akWiederDa().length'), 'Angesehen')
+    S('Co-Trainer'); J("ROLE = 'viewer'; render()"); akte(); ok(not pg.locator('[data-a=beoOpen], [data-a=wrapOpen], [data-a=akWarum]').count(), 'Co-Trainer sieht gesperrte Knöpfe'); J("ROLE = 'owner'")
+    S('Spieler-Seite'); ok(not any(w in J("JSON.stringify(typeof spTermine === 'function' ? spTermine() : [])") for w in ('beob', 'wieder', 'hilfe', 'latte')), 'Akte auf der Spieler-Seite')
+    b.close()
+'''
+exec(compile(_q + TEST, __file__, 'exec'))
+if '--kontrast' in sys.argv and schwach: errors += [f'Kontrast: {v}' for v in schwach.values()]
+print('\n'.join(['FEHLER:'] + errors) if errors else 'OK – Spielerakte')
+sys.exit(1 if errors else 0)

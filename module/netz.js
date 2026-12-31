@@ -23,6 +23,7 @@ function jetztListe() {
   msJetzt(add);
   taJetzt(add);
   gsJetzt(add);
+  akJetzt(add);
   return L.sort((a, b) => a.p - b.p);
 }
 function jetztKarte() {
