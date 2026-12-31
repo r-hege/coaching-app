@@ -2983,3 +2983,4 @@ button.zth{width:100%;min-height:48px;margin:0;padding:0;border:0;background:non
 .tcin input,.liz select{border:1.5px solid var(--line);border-radius:13px;background:var(--card);color:var(--ink);font:inherit;padding:0 10px}.tcin input{font-size:17px;font-weight:700}
 .scc .grow,.scp .grow{flex:1;min-width:0}
 .seg.zt{display:flex}.seg.zt button{flex:1 1 auto;padding-left:3px;padding-right:3px}
+.sdtk .grow{overflow-wrap:anywhere}.sdtk .btn{flex:none}
