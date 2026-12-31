@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '5.14';
+const VERSION = '5.15';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -988,6 +988,7 @@ function attSheet(key, wd) {
   if (A.step) { const there = ps.filter(p => !A.absent.has(p.id)); A.best = A.best.filter(id => !A.absent.has(id)); A.push = A.push.filter(id => !A.absent.has(id));
     b += `<div class="att-sub">Wer ist aufgefallen? <small>je bis zu 3, freiwillig</small></div><div class="att-mark">${[['best', '★ Stark heute', A.best], ['push', '↗ Braucht einen Impuls', A.push]].map(([k, l, a]) => `<button class="${k} ${A.mark === k ? 'on' : ''}" data-a="attMark" data-v="${k}">${l}<i>${a.length}/3</i></button>`).join('')}</div>
       <div class="att-chips marks">${there.map(p => { const i = A.best.indexOf(p.id), j = A.push.indexOf(p.id); return `<button class="attc pk ${i >= 0 ? 'best' : j >= 0 ? 'push' : ''}" data-a="attPick" data-id="${esc(p.id)}">${i >= 0 ? `<i>${i + 1}</i>` : j >= 0 ? '<i>↗</i>' : ''}${esc(p.short || p.name)}</button>`; }).join('')}</div>`; }
+  if (A.step) b += tcAtt(A);
   Sheet.open('Training nachtragen', b, `<button class="btn" data-a="attLater">Später</button><button class="btn" data-a="attCancelled">Ausgefallen</button><button class="btn primary" data-a="attSave" ${A.step ? '' : 'disabled'}>Speichern</button>`);
 }
 // Gäste mit Namen landen im Scouting: neuer Eintrag oder Zusatz beim vorhandenen
@@ -2529,7 +2530,7 @@ function dayPopup(key, d) {
       ${games.map(g => `<div class="gamelink" data-a="open" data-h="#/spiele/${encodeURIComponent(g.id)}">${icon('spiele', 'mini')} Spiel: <b>${esc(g.opponent)}</b>${g.kickoff ? ' · ' + esc(g.kickoff) : ''}${icon('chev', 'chev')}</div>`).join('')}
       <div class="sub"><span class="grow">Trainingsschwerpunkt</span><button class="link" data-a="pickDay" data-what="topics" data-week="${key}" data-day="${d}">+ wählen</button></div>
       <div>${tops.map(t => `<button class="topicchip" data-a="topicOpen" data-id="${esc(t.id)}">${esc(t.title)}${topicCues(t).length ? '<i class="hc">3</i>' : ''}</button>`).join('')}${dd.fun ? `<span class="topicchip">Spaß</span>` : ''}${tops.length || dd.fun ? '' : '<span class="tiny mute">Mannschafts-, Gruppen-, Individualtaktik, Technik oder Spaß</span>'}</div>
-      ${taZeile(key, d, dd)}${trainerRow(key, d, dd)}${vorabRow(key, d, dd)}${talkRow(key, d)}${ivRow(key, d, dd)}${std10Row(key, d, dd)}${brZeile(dd)}${heuteRow(key, d, dd)}
+      ${taZeile(key, d, dd)}${trainerRow(key, d, dd)}${vorabRow(key, d, dd)}${talkRow(key, d)}${ivRow(key, d, dd)}${std10Row(key, d, dd)}${brZeile(dd)}${tcTagZeile(date)}${ktZeile(date)}${heuteRow(key, d, dd)}
       <div class="sub"><span class="grow">Ablauf</span>${plKnopf(key, d, dd, date)}</div>${platzKnopf(key, d, dd, date)}${dayPlan(key, d, dd)}${ppZeile(key, d, dd)}${ztZeile(key, d, dd)}${materialRow(dd)}
       <div class="f" style="margin:10px 0 0"><textarea data-a="dayNote" data-week="${key}" data-day="${d}" placeholder="Notiz zum Training…" style="min-height:52px">${esc(dd.note || '')}</textarea></div>
       ${spConfBtn(key, d, dd, date, 'block')}
@@ -3230,7 +3231,7 @@ function goalCard(g) {
     <div class="gl-h"><b class="grow">${goalOk(g) ? '<span class="gl-ok">✓</span> ' : ''}${esc(g.title)}</b>${pu ? `<span class="gl-p" style="--gc:${pu.c}">${esc(pu.l)}</span>` : ''}</div>
     ${g.text ? `<div class="gl-t">${esc(g.text)}</div>` : ''}
     ${(g.dev || []).length ? (() => { const a = attrTeamAvg(g.dev); return a ? `<div class="gl-m"><span>Team-Schnitt</span><span class="dt-bar"><i style="width:${a * 10}%;background:${a >= DEV_TARGET ? '#16a34a' : '#d97706'}"></i><b style="left:${DEV_TARGET * 10}%"></b></span><b>${a.toFixed(1).replace('.', ',')}</b><small>Ziel ${DEV_TARGET}</small></div>` : `<div class="gl-m"><small>wird gemessen, sobald Spieler eingestuft sind (Ziel: Team-Schnitt ${DEV_TARGET})</small></div>`; })() : ''}
-    ${goalMeasure(g)}${goalWeeks(g)}
+    ${goalMeasure(g)}${zkZeile(g)}${goalWeeks(g)}
     ${g.impulse ? `<div class="gl-i">${icon('right')}<span>${esc(g.impulse)}</span></div>` : ''}
     ${tk.length ? `<div class="gl-k">${tk.map(t => `<span class="${t.done ? 'done' : ''}">${t.done ? '✓' : '○'} ${esc(t.title)}</span>`).join('')}</div>` : ''}
     ${g.href ? `<button class="link sm" data-a="open" data-h="${esc(g.href)}">${esc(g.hrefL || 'öffnen')} ›</button>` : ''}</div>`;
@@ -3243,9 +3244,10 @@ function viewZiele(parts) {
   const lr = lastReview(), cnt = k => all.filter(g => g.pulse === k).length;
   h += `<div class="card kompass"><div class="km-h"><div class="grow"><b>Kompass</b><small>${lr ? `zuletzt durchgegangen ${relDay(lr)}` : 'noch nie durchgegangen'}</small></div>
       <button class="btn primary sm" data-a="zReview">Durchgehen</button></div>
-    <div class="km-p">${Object.entries(ZPULSE).map(([k, p]) => `<span style="--gc:${p.c}"><b>${cnt(k)}</b>${esc(p.l)}</span>`).join('')}<span style="--gc:var(--mute)"><b>${all.filter(g => !ZPULSE[g.pulse]).length}</b>offen</span></div></div>`;
+    ${area === 'alle' ? '' : `<div class="km-p">${Object.entries(ZPULSE).map(([k, p]) => `<span style="--gc:${p.c}"><b>${cnt(k)}</b>${esc(p.l)}</span>`).join('')}<span style="--gc:var(--mute)"><b>${all.filter(g => !ZPULSE[g.pulse]).length}</b>offen</span></div>`}</div>`;
   h += `<div class="tiny mute" style="margin:2px 4px 10px">${esc(A0.d)}</div>`;
   if (area === 'alle') {
+    h += zkKarte();
     for (const a of ZAREAS.filter(x => x.k !== 'ideen')) { const list = goals(a.k); if (!list.length) continue; h += sec(a.l, `<button class="link" data-a="open" data-h="#/mehr/ziele/${a.k}">öffnen</button>`) + list.map(goalCard).join(''); }
     return { title: 'Ziele', back: true, html: h, fab: 'newGoal' };
   }
@@ -3750,7 +3752,7 @@ function tbSize() {
 }
 function tbOpen(b) {
   Object.assign(TB, { shapes: b ? JSON.parse(JSON.stringify(b.shapes || [])) : [], field: (b && b.field) || 'full', title: (b && b.title) || '', id: (b && b.id) || null, game: null, tool: 'pen', color: '#ffffff', cur: null, drag: null });
-  TB.num = { r: TB.shapes.filter(s => s.k === 'r').length, b: TB.shapes.filter(s => s.k === 'b').length };
+  tfAuf(b); TB.num = { r: TB.shapes.filter(s => s.k === 'r').length, b: TB.shapes.filter(s => s.k === 'b').length };
   let el = $('#tboard'); if (!el) { el = document.createElement('div'); el.id = 'tboard'; document.body.appendChild(el); }
   el.hidden = false; document.body.classList.add('noscroll'); history.pushState({ tboard: 1 }, ''); tbUi();
 }
@@ -3760,7 +3762,7 @@ function tbUi() {
   el.innerHTML = `<div class="tb-top"><button class="link" data-a="tbClose">Schließen</button><input id="tbtitle" placeholder="Titel, z. B. Pressing 4-4-2" value="${esc(TB.title)}"><button class="btn primary sm" data-a="tbSave">Speichern</button></div>
     <div class="tb-tools">${tools.map(([k, s, l]) => `<button class="tbt ${TB.tool === k ? 'on' : ''} t-${k}" data-a="tbTool" data-v="${k}" title="${l}"><b>${s}</b><small>${l}</small></button>`).join('')}
       <span class="tb-sep"></span>${TB_COL.map(c => `<button class="tbc ${TB.color === c ? 'on' : ''}" style="--c:${c}" data-a="tbColor" data-v="${c}" aria-label="Farbe"></button>`).join('')}</div>
-    <div id="tbwrap"><canvas id="tbcv"></canvas></div>
+    <div id="tbwrap"><canvas id="tbcv"></canvas></div>${tfLeiste()}
     <div class="tb-foot"><button class="btn sm" data-a="tbUndo">↶ Zurück</button><button class="btn sm" data-a="tbClear">Leeren</button><button class="btn sm" data-a="tbField">${TB.field === 'half' ? 'Ganzes Feld' : 'Halbes Feld'}</button>${TB.game ? '<button class="btn sm" data-a="tbToGame">In Startelf übernehmen</button>' : ''}
       <span class="grow"></span>${TB.id ? `<button class="btn sm danger" data-a="tbDelete">${icon('trash')}</button>` : ''}<button class="btn sm primary" data-a="tbShare">Teilen / Bild</button></div>`;
   tbSize();
@@ -3779,7 +3781,7 @@ const tbNear = ([x, y]) => { const r = $('#tbcv').getBoundingClientRect(), d = (
     if (s.t === 'arrow') { for (let k = 0; k <= 10; k++) { const p = [s.a[0] + (s.b[0] - s.a[0]) * k / 10, s.a[1] + (s.b[1] - s.a[1]) * k / 10]; if (d(p, [x, y]) < 14) return i; } } }
   return -1; };
 document.addEventListener('pointerdown', e => {
-  if (e.target.id !== 'tbcv') return; e.preventDefault(); e.target.setPointerCapture(e.pointerId);
+  if (e.target.id !== 'tbcv') return; e.preventDefault(); if (TF.raf) return tfStop(); e.target.setPointerCapture(e.pointerId);
   const p = tbPos(e), hit = tbHit(p);
   if (TB.tool === 'erase') { const i = tbNear(p); if (i >= 0) { TB.shapes.splice(i, 1); tbDraw(); } return; }
   if (hit >= 0) { TB.drag = { i: hit, moved: false }; return; }
@@ -3812,7 +3814,9 @@ function viewMehr(parts) {
   if (sub === 'material') return viewMaterial();
   if (sub === 'team') return viewTeam(parts[1]);
   if (sub === 'erinnerungen') return viewReminders();
-  if (sub === 'notizen') return viewNotizen();
+  if (sub === 'notizen') return viewNotizen(parts);
+  if (sub === 'ich') return viewIch(parts[1]);
+  if (sub === 'mitreden') return viewMitreden(parts[1]);
   if (sub === 'archiv') return viewArchiv();
   if (sub === 'neu') return viewNeu();
   if (sub === 'prinzipien') return viewPrinzipien();
@@ -4009,13 +4013,13 @@ function migrateMaterial() {
 }
 const PRIOS = ['hoch', 'mittel', 'niedrig', 'unauffällig'];
 function viewScouting() {
-  const f = UI.scout;
+  const f = UI.scout, sT = UI.scT || 'liste'; if (sT !== 'liste') return { title: 'Scouting', back: true, html: scTab() + (sT === 'board' ? scBoard() : scPosView()), fab: 'newScout' };
   let ss = Store.all('scout');
   if (f.prio) ss = ss.filter(s => s.prio === f.prio);
   if (f.q) ss = ss.filter(s => [s.name, s.club, s.pos].join(' ').toLowerCase().includes(f.q));
   ss.sort((a, b) => (PRIOS.indexOf(a.prio) + 1 || 9) - (PRIOS.indexOf(b.prio) + 1 || 9) || byName(a, b));
   const pc = { hoch: '#15803d', mittel: '#ca8a04', niedrig: '#64748b', unauffällig: '#94a3b8' };
-  let h = `<input class="search" type="search" placeholder="Name, Verein, Position…" value="${esc(f.q)}" data-a="sQ"><div id="results">`;
+  let h = scTab() + `<input class="search" type="search" placeholder="Name, Verein, Position…" value="${esc(f.q)}" data-a="sQ"><div id="results">`;
   h += chips([['', 'Alle'], ...PRIOS.map(p => [p, p])], f.prio, 'sPrio');
   h += `<div class="card list">${ss.map(s => `<div class="li" data-a="editScout" data-id="${esc(s.id)}"><div class="grow"><div class="t">${esc(s.name)}</div><div class="s">${esc([s.club, s.pos].filter(Boolean).join(' · '))}${s.requested ? ' · angefragt' : ''}</div></div>${s.prio ? badge(s.prio, pc[s.prio]) : ''}</div>`).join('') || '<div class="empty">Keine Einträge.</div>'}</div></div>`;
   return { title: 'Scouting', back: true, html: h, fab: 'newScout' };
@@ -4025,6 +4029,7 @@ function scoutForm(s = {}, isNew) {
     title: isNew ? 'Neuer Scouting-Eintrag' : s.name, value: s, top: isNew ? '' : `<button class="btn sm" style="margin-bottom:12px" data-a="akWieder" data-id="${esc(s.id)}">${s.wieder ? 'Wird in einem halben Jahr wieder gezeigt' : 'In einem halben Jahr neu ansehen'}</button>`,
     fields: [{ k: 'name', l: 'Name', auto: isNew }, [{ k: 'club', l: 'Verein' }, { k: 'pos', l: 'Position(en)' }],
       { k: 'prio', l: 'Priorität', t: 'seg', opts: [...PRIOS.map(p => [p, p]), ['', 'offen']] },
+      { k: 'st', l: 'Stand', t: 'select', opts: [['', 'Beobachten'], ...Object.entries(SCB).filter(([k]) => k !== 'beob').map(([k, x]) => [k, x[0]])] },
       { k: 'requested', l: 'Angefragt', t: 'toggle' }, { k: 'answered', l: 'Antwort erhalten', t: 'toggle' },
       { k: 'strengths', l: 'Stärken', t: 'textarea' }, { k: 'weaknesses', l: 'Schwächen', t: 'textarea' }, { k: 'note', l: 'Bericht / Notiz', t: 'textarea' }],
     onSave: async v => { if (!v.name) return toast('Bitte einen Namen eingeben'); Store.put(s.id || uid('scout'), 'scout', { ...(s.id ? Store.data(s.id) : {}), ...v }); await Sheet.close(); render(); },
@@ -4129,7 +4134,7 @@ function viewSettings() {
   h += sec('Daten') + `<div class="card"><div class="small mute" style="margin-bottom:10px">Import: deine Excel-Daten (Datei <b>coaching-daten.json</b>) einmalig hochladen. Sicherung: alle Daten dieses Teams samt Taktiktafeln, aber ohne die Bilddateien der Übungen. Beim Import siehst du erst, was sich ändern würde.</div>
     <label class="btn" style="margin-right:6px">Daten importieren<input type="file" accept=".json,application/json" data-a="importFile" hidden></label>
     <button class="btn" data-a="export">Sicherung herunterladen</button>
-    <div class="tiny mute" style="margin-top:10px">${Store.items.size} Einträge gespeichert${REMOTE ? '' : ' (lokaler Testmodus)'}.</div>${ROLE === 'viewer' ? '' : Sicher.html()}</div>`;
+    <div class="tiny mute" style="margin-top:10px">${Store.items.size} Einträge gespeichert${REMOTE ? '' : ' (lokaler Testmodus)'}.</div>${ROLE === 'viewer' ? '' : Sicher.html()}</div>${liKarte()}`;
   return { title: 'Einstellungen', back: true, html: h };
 }
 // Farbcode 3.0 – jede Ebene hat ihre eigene Farbfamilie
@@ -4305,7 +4310,7 @@ const A = {
   attMark: el => { UI.att.mark = el.dataset.v; attSheet(UI.att.key, UI.att.wd); },
   attPick: el => { const T = UI.att, k = T.mark, o = k === 'best' ? 'push' : 'best', id = el.dataset.id; if (T[k].includes(id)) T[k] = T[k].filter(x => x !== id); else if (T[k].length >= 3) return toast('Höchstens drei – erst einen abwählen'); else { T[k].push(id); T[o] = T[o].filter(x => x !== id); } attSheet(T.key, T.wd); },
   attSave: async () => { const A = UI.att; if (!A || !A.step) return; const ps = players(), absent = [...A.absent].filter(id => ps.some(p => p.id === id));
-    setDay(A.key, A.wd, { att: true, absent, late: [...A.late].filter(id => ps.some(p => p.id === id) && !absent.includes(id)), guests: A.guests, guestNames: A.guests ? A.gn.trim() : '', players: ps.length - absent.length + A.guests, rating: A.rating || 0, best: A.best.filter(id => !absent.includes(id)), push: A.push.filter(id => !absent.includes(id)) });
+    setDay(A.key, A.wd, { att: true, absent, late: [...A.late].filter(id => ps.some(p => p.id === id) && !absent.includes(id)), guests: A.guests, guestNames: A.guests ? A.gn.trim() : '', players: ps.length - absent.length + A.guests, rating: A.rating || 0, best: A.best.filter(id => !absent.includes(id)), push: A.push.filter(id => !absent.includes(id)), ...tcAttTeil(A) });
     const neu = A.guests && ROLE !== 'viewer' ? gastScout(A.gn, D.add(D.fromKey(A.key), A.wd - 1)) : 0;
     UI.att = null; await Sheet.close(); toast(neu ? `Training gespeichert · ${cap(neu, 'Gast', 'Gäste')} im Scouting` : 'Training gespeichert'); render(); attNext(); },
   attLater: async () => { UI.attLater = true; UI.att = null; await Sheet.close(); toast('Bleibt unter „Zu erledigen“'); render(); },
@@ -4439,7 +4444,7 @@ const A = {
     TB.title = ($('#tbtitle')?.value || '').trim();
     if (!TB.id && (Boards.list || []).length >= BOARD_MAX) return toast(`Limit erreicht: höchstens ${BOARD_MAX} Bilder – erst ein altes löschen`);
     const id = TB.id || uid('board'), now = new Date().toISOString(), old = (Boards.list || []).find(b => b.id === id);
-    const data = { title: TB.title || 'Taktiktafel ' + D.short(D.today()), field: TB.field, shapes: TB.shapes, img: tbImage(900).toDataURL('image/jpeg', 0.78), created: (old && old.created) || now, updated: now };
+    const data = { title: TB.title || 'Taktiktafel ' + D.short(D.today()), field: TB.field, ...tfDaten(),  created: (old && old.created) || now, updated: now };
     el.disabled = true; el.textContent = 'Speichert…';
     try { await Boards.save(id, data); TB.id = id; TB.title = data.title; toast('Gespeichert ✓'); tbUi(); }
     catch (e) { toast('Speichern fehlgeschlagen: ' + (e.message || e)); el.disabled = false; el.textContent = 'Speichern'; }

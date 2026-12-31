@@ -107,7 +107,7 @@ function planView(key, only) {
   if (!/^\d{4}-W\d\d$/.test(key || '')) key = plNext(); only = +only || 0;
   if (!UI.pl || UI.pl.key !== key || UI.pl.only !== only || UI.pl.sig !== plSig(key)) UI.pl = plBuild(key, only, UI.pl && UI.pl.key === key && UI.pl.team === TEAM && UI.pl.F.mein ? UI.pl.F.ph : '');
   const P = UI.pl, F = P.F, G0 = GP[F.ph], on = P.days.filter(x => x.on && x.blocks.length), kw = D.week(D.fromKey(key)).week;
-  let h = `<div class="plh" style="--c:${G0.c}"><small>${only ? WD[only] : 'KW ' + kw} · Vorschlag</small><b><span class="phcode">${esc(G0.s)}</span> ${esc(G0.l)}</b><p>${esc(F.why)}</p>${mnKarte(key)}
+  let h = `<div class="plh" style="--c:${G0.c}"><small>${only ? WD[only] : 'KW ' + kw} · Vorschlag</small><b><span class="phcode">${esc(G0.s)}</span> ${esc(G0.l)}</b><p>${esc(F.why)}${F.fix || F.mein ? '' : ' ' + wmBtn('phase', key)}</p>${mnKarte(key)}
     <div class="fgrp">${[...new Set([...GP_MAIN, 'STD', F.ph])].map(k => `<button class="chip ${k === F.ph ? 'on' : ''}" data-a="plPh" data-v="${k}">${esc(GP[k].s)}</button>`).join('')}<span class="grow"></span><button class="chip" data-a="plBau" title="Reihenfolge der Blöcke">${PL_BAUL[P.bau]} ⇄</button></div></div>`;
   if (!P.days.length) return { title: 'Wochenplaner', back: true, html: h + '<div class="empty">In dieser Woche ist nichts mehr zu planen.<br>Vergangene, bewertete und abgesagte Trainings bleiben, wie sie sind.</div>' };
   h += '<div class="plw">'; P.days.forEach((x, i) => {

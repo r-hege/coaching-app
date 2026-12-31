@@ -24,6 +24,8 @@ function jetztListe() {
   taJetzt(add);
   gsJetzt(add);
   akJetzt(add);
+  tcJetzt(add);
+  uebJetzt(add);
   return L.sort((a, b) => a.p - b.p);
 }
 function jetztKarte() {

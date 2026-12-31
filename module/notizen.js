@@ -4,11 +4,14 @@
    Fahrten: game.cars [{ id, who, seats, ids: [playerIds] }] */
 const notesOpen = () => Store.all('note').filter(n => !n.done).sort((a, b) => (b.created || '').localeCompare(a.created || '') || byOrder(b, a));
 const notesAt = (k, id) => Store.all('note').filter(n => n[k] === id).sort((a, b) => (b.created || '').localeCompare(a.created || ''));
-function viewNotizen() {
+function viewNotizen(parts = []) {
+  // Kurzbefehl auf dem iPhone: …#/mehr/notizen/neu/<Text>. Der Text steht nur im Feld, gespeichert wird erst mit dem Knopf
+  if (parts[1] === 'neu') { UI.noteVor = parts.slice(2).join('/').slice(0, 2000); setTimeout(() => { if (/notizen\/neu/.test(decodeURIComponent(location.hash))) history.replaceState(history.state, '', '#/mehr/notizen'); }, 0); }
   const o = notesOpen(), z = Store.all('note').filter(n => n.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '')).slice(0, 12);
-  let h = `<div class="card"><div class="f" style="margin:0"><textarea id="note-t" placeholder="Gedanke festhalten – zuordnen kannst du später" aria-label="Neue Notiz" style="min-height:74px"></textarea></div><button class="btn primary" style="width:100%;justify-content:center;margin-top:9px" data-a="noteSave">Notiz speichern</button></div>`;
+  let h = `<div class="card"><div class="f" style="margin:0"><textarea id="note-t" placeholder="Gedanke festhalten – zuordnen kannst du später" aria-label="Neue Notiz" style="min-height:74px">${esc(UI.noteVor || '')}</textarea></div><button class="btn primary" style="width:100%;justify-content:center;margin-top:9px" data-a="noteSave">Notiz speichern</button></div>`;
   h += sec(`Eingang · ${o.length}`) + (o.length ? o.map(n => `<div class="card noc"><div class="prewrap">${esc(n.text)}</div><div class="row"><span class="tiny mute grow">${esc(relDay(n.created))}</span><button class="iconbtn" data-a="noteDel" data-id="${esc(n.id)}" aria-label="Notiz löschen">${icon('trash')}</button><button class="btn sm primary" data-a="noteTo" data-id="${esc(n.id)}">Zuordnen</button></div></div>`).join('') : '<div class="empty">Alles zugeordnet.</div>');
   if (z.length) h += sec('Zuletzt zugeordnet') + `<div class="card list">${z.map(n => `<div class="li"><div class="grow"><div class="t">${esc(n.text)}</div><div class="s">${esc(n.to || '')}${n.pid ? ' · ' + esc(playerName(n.pid)) : ''}</div></div><button class="link sm" data-a="noteBack" data-id="${esc(n.id)}">zurück</button></div>`).join('')}</div>`;
+  h += mehr('nzsiri', 'Notiz per Siri', `<p class="small" style="margin:0 0 8px">Einmal einrichten, danach nur noch sprechen. In der App „Kurzbefehle“ auf dem iPhone:</p><ol class="exul"><li>Neuer Kurzbefehl, Name „Coaching-Notiz“</li><li>Aktion „Text diktieren“</li><li>Aktion „URL codieren“</li><li>Aktion „URL öffnen“: diese Adresse einfügen und direkt dahinter den codierten Text</li></ol><p class="small mute" style="margin:8px 0">Meist geht dabei Safari auf, nicht das Symbol vom Startbildschirm. Melde dich dort einmal an. Der Text steht dann schon im Feld, du tippst nur auf „Notiz speichern“.</p><button class="btn sm" data-a="nzAdr">Adresse kopieren</button>`, 'Kurzbefehl für das iPhone');
   return { title: 'Notizen', back: true, html: h };
 }
 const NOTE_TO = [['player', 'kader', 'Spieler', 'steht dann in seinem Profil'], ['game', 'spiele', 'Spiel', 'letztes oder nächstes Spiel'], ['topic', 'users', 'Thema fürs Trainerteam', 'kommt auf die Meeting-Agenda'], ['mat', 'box', 'Material', 'kommt auf die Einkaufsliste'], ['rem', 'bell', 'Erinnerung', 'morgen in „Zu erledigen“'], ['task', 'saison', 'Zyklusaufgabe', 'für den aktuellen Zyklus']];
@@ -52,8 +55,9 @@ function carSheet() {
 }
 
 window.AX = Object.assign(window.AX || {}, {
+  nzAdr: async () => { const u = location.href.split('#')[0].split('?')[0] + '#/mehr/notizen/neu/'; try { await navigator.clipboard.writeText(u); toast('Adresse kopiert'); } catch (_) { prompt('Adresse kopieren', u); } },
   noteNew: async () => { if (!$('#sheet').hidden) await Sheet.close(); openForm({ title: 'Schnelle Notiz', value: {}, fields: [{ k: 'text', l: 'Gedanke festhalten', t: 'textarea', auto: true, ph: 'zuordnen kannst du später' }], onSave: async v => { if (!v.text) return toast('Bitte etwas eingeben'); Store.put(uid('note'), 'note', { text: v.text, created: D.today(), order: Date.now() % 1e10 }); await Sheet.close(); toast('Liegt im Notiz-Eingang'); render(); } }); },
-  noteSave: () => { const v = $('#note-t').value.trim(); if (!v) return toast('Bitte etwas eingeben'); Store.put(uid('note'), 'note', { text: v, created: D.today(), order: Date.now() % 1e10 }); toast('Gespeichert'); render(); },
+  noteSave: () => { const v = $('#note-t').value.trim(); if (!v) return toast('Bitte etwas eingeben'); Store.put(uid('note'), 'note', { text: v, created: D.today(), order: Date.now() % 1e10 }); UI.noteVor = ''; toast('Gespeichert'); render(); },
   noteDel: async el => { if (!confirmDel('Notiz')) return; Store.remove(el.dataset.id); if (!$('#sheet').hidden) await Sheet.close(); render(); },
   noteBack: el => { const n = Store.data(el.dataset.id); Store.put(el.dataset.id, 'note', { text: n.text, created: n.created, order: n.order }); toast('Wieder im Eingang'); render(); },
   noteTo: el => noteToSheet(el.dataset.id),
