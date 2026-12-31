@@ -1,5 +1,5 @@
 """Test zu „Weniger ist mehr“ (module/weniger.js). Nur erfundene Daten.
-Prüft: höchstens drei Bitten in der Kabine, „Heute nicht“, Nachfragen nur einmal, Pause nachtragen oder überspringen, fünf Aufgaben je Spiel ab Werk,
+Prüft: höchstens drei Bitten in der Kabine, „Heute nicht“, Nachfragen nur einmal, Pause nachtragen oder überspringen, alle Spieltags-Aufgaben ab Werk und je Zeitpunkt im Spiel,
 neue Fenster zugeklappt mit Tippflächen ab 44 und Schrift ab 13, Matchplan mit nur einem Satz.
 Aufruf: python3 tests/weniger.py [Ordner für Bilder] [--dunkel] [--kontrast]"""
 from pathlib import Path
@@ -49,10 +49,10 @@ with sync_playwright() as p:
 
     # ── Aufgaben je Spiel ──
     S('Aufgaben'); pg.context.close(); eig = [dict(id='setting:gtasks', kind='setting', data=dict(custom=[dict(k='c:musik', t='pre', l='Musikbox mitnehmen', s='', types=[], only='', who='', since='2026-01-01')], off={'Liga': ['zusagen']}))]
-    pg = neu(fertig + eig, at(2, 12)); zu(); g = "Store.get('game:sa')"; ks = lambda q=g: J(f'gtAll({q}).map(x => x.k)')
-    ok(ks() == ['teampunkt', 'gegner', 'kader', 'ergebnis', 'c:musik'], f'{ks()}'); ok(ks("{ type: 'Test', ha: 'H', date: '2027-03-20' }") == ['teampunkt', 'zusagen', 'gegner', 'kader', 'ergebnis', 'c:musik'], 'Testspiel'); ok('video' in ks("{ type: 'Liga', ha: 'H', date: '2027-03-20', checks: { video: true } }"), 'Abgehaktes verschwindet')
-    J("UI.gtT = 'Liga'; go('#/mehr/spieltag')"); ruhe(); click('.ksw:has([data-k=verpfl])'); ok('verpfl' in ks(), 'Einschalten'); click('.ksw:has([data-k=zusagen])'); ok('zusagen' in ks(), 'früher Ausgeschaltetes einschalten'); click('.ksw:has([data-k=verpfl])'); ok('verpfl' not in ks() and 'c:musik' in ks(), 'Ausschalten'); bild('w-aufgaben')
-    J("go('#/spiele/game%3Asa')"); ruhe(); ok(pg.locator('.gtcard .gtrow:visible').count() == 6, f"{pg.locator('.gtcard .gtrow:visible').count()} Aufgaben sichtbar"); ok(not pg.locator('[data-a=editPrep]').first.is_visible(), '„Mehr zum Spiel“ steht offen'); click('[data-mehr=gt] > summary'); ok(pg.locator('.gtcard [data-a=gSnacks]:visible').count() == 1, 'Verpflegung nicht erreichbar'); click('.gtcard label.check:has([data-k=video])'); ok(J("(Store.data('game:sa').checks || {}).video") is True, 'Haken im Rest'); ok(pg.locator('[data-mehr=gt]').get_attribute('open') is not None, '„Mehr“ klappt beim Tippen zu'); click('[data-mehr=spiel] > summary'); ok(pg.locator('[data-a=editPrep]').first.is_visible() and pg.locator('[data-a=zvOpen]').is_visible(), 'Rest der Seite fehlt'); gross('w-spiel')
+    pg = neu(fertig + eig, at(2, 12)); zu(); g = "Store.get('game:sa')"; ks = lambda q=g: J(f'gtAll({q}).map(x => x.k)'); fest = J("GT.filter(x => x.only !== 'A' && (!x.cond || x.cond(Store.get('game:sa')))).map(x => x.k)")
+    ok(ks() == [k for k in fest if k != 'zusagen'] + ['c:musik'], f'{ks()}'); ok(len(ks("{ type: 'Test', ha: 'H', date: '2027-03-20' }")) >= 15, 'Testspiel')
+    J("UI.gtT = 'Liga'; go('#/mehr/spieltag')"); ruhe(); click('.ksw:has([data-k=verpfl])'); ok('verpfl' not in ks(), 'Ausschalten'); click('.ksw:has([data-k=verpfl])'); ok('verpfl' in ks(), 'Einschalten'); click('.ksw:has([data-k=zusagen])'); ok('zusagen' in ks(), 'früher Ausgeschaltetes einschalten'); bild('w-aufgaben')
+    J("go('#/spiele/game%3Asa')"); ruhe(); ok(pg.locator('.gtcard details.gtd').count() == 5, 'fünf Zeitpunkte'); ok(pg.locator('.gtcard .gtrow').count() == len(ks()), f"{pg.locator('.gtcard .gtrow').count()} von {len(ks())} aufgelistet"); ok(pg.locator('.gtcard details.gtd[open]').count() == 1, 'genau ein Abschnitt offen'); click('.gtcard details[data-gto$=post] > summary'); click('.gtcard label.check:has([data-k=reflex])'); ok(J("(Store.data('game:sa').checks || {}).reflex") is True, 'Haken'); ok(pg.locator('.gtcard details[data-gto$=post]').get_attribute('open') is not None, 'Abschnitt klappt beim Tippen zu'); click('[data-mehr=spiel] > summary'); ok(pg.locator('[data-a=editPrep]').first.is_visible() and pg.locator('[data-a=zvOpen]').is_visible(), 'Rest der Seite fehlt'); gross('w-spiel')
 
     # ── Neue Fenster: zugeklappt, groß genug, nichts rot ──
     S('Fenster'); w = wk(T + timedelta(days=3)); it = lambda *l: json.dumps([dict(k=k, items=[dict(id='exercise:t1', min=m)]) for k, m in l]); J(f"setDay('{w}', 2, {{ blocks: {it(('akt', 15), ('spiel', 30), ('abschluss', 25))}, vorab: ['{pid(4)}'] }})")

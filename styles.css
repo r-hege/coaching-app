@@ -2280,7 +2280,7 @@ main>.seg:first-child,main>.seg.stick{box-shadow:0 0 0 1px color-mix(in srgb,var
 .gtd{border-top:1px solid var(--line)}.gtd:first-of-type{border-top:0}
 .gtd summary{display:flex;align-items:center;gap:11px;padding:10px 0;cursor:pointer;list-style:none}
 .gtd summary::-webkit-details-marker{display:none}
-.gtd .grow{flex:1;min-width:0}.gtd summary b{font-size:15px;font-weight:800;display:block}.gtd summary small{font-size:12px;color:var(--mute)}
+.gtd .grow{flex:1;min-width:0}.gtd summary b{font-size:15px;font-weight:800;display:block}.gtd summary small{font-size:13px;color:var(--mute)}
 .gtd .chev{transition:transform .2s;transform:rotate(90deg)}.gtd[open] .chev{transform:rotate(-90deg)}
 .ring{--p:0;width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:13px;font-weight:900;background:radial-gradient(closest-side,var(--card) 74%,transparent 76%),conic-gradient(from 0deg,var(--g3),var(--g2) calc(var(--p)*1%),color-mix(in srgb,var(--g3) 20%,var(--card)) 0)}
 .ring.full{background:linear-gradient(150deg,#5fd68f,#149150);color:#fff}

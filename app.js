@@ -4,7 +4,7 @@
 
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const VERSION = '5.10';
+const VERSION = '5.11';
 // Vereinsheim-Modus (Laptop): eingebettet als Fenster (?embed=1) oder Weiterleitung, wenn auf diesem Gerät gewählt
 const EMBED = new URLSearchParams(location.search).has('embed');
 const WIDE = () => matchMedia('(min-width: 900px)').matches;
@@ -1837,16 +1837,24 @@ const gtRow = (g, x, opts = {}) => { const done = gtDone(g, x), skip = (g.gskip 
     ${x.skip && !done ? `<button class="link sm mute" data-a="gSkip" data-id="${id}" data-k="${x.k}">${esc(x.skip)}</button>` : ''}
     ${x.k.startsWith('x:') && !opts.snz ? `<button class="iconbtn" data-a="gtXDel" data-id="${id}" data-k="${esc(x.k)}" aria-label="Aufgabe löschen">${icon('trash')}</button>` : ''}${coaches().length && !opts.noWho ? whoChip(gtWho(g, x.k), `data-a="gtWho" data-id="${id}" data-k="${x.k}"`) : ''}${opts.snz ? snzBtn(opts.snz) : ''}</div></div>`; };
 function gameTasks(g) {
-  const list = gtList(g), done = list.filter(x => gtDone(g, x)).length, id = esc(g.id), opp = g.opp || {}, rest = gtRest(g), zeit = Object.keys(GT_T);
-  const box = l => l.length ? `<div class="oppinfo">${l.map(([a, b]) => `<span><small>${esc(a)}</small>${esc(b)}</span>`).join('')}</div>` : '';
-  let h = sec(`Spieltag · ${done}/${list.length}`, `<button class="link" data-a="gtX" data-id="${id}">+ Aufgabe</button>`);
-  h += `<div class="card gtcard"><div class="list checks">${list.slice().sort((a, b) => zeit.indexOf(a.t) - zeit.indexOf(b.t)).map(x => gtRow(g, x)).join('')}</div>`;
-  h += box([['kit', 'Trikots Gegner'], ['pitch', 'Platz'], ['half', 'Aufwärmen'], ['cabin', 'Kabine']].filter(([k]) => opp[k]).map(([k, l]) => [l, opp[k]]));
-  h += box([...((g.snacks || []).length ? [['Verpflegung', g.snacks.map(playerName).join(', ')]] : []), ...Object.entries(g.matBy || {}).filter(([, v]) => v).map(([k, v]) => [GMAT.find(m => m[0] === k)?.[1] || k, playerName(v)])]);
-  // Alles Weitere ist da, bittet aber um nichts
-  h += mehr('gt', 'Mehr Aufgaben', `${rest.length ? `<div class="list checks">${rest.map(x => gtRow(g, x)).join('')}</div>` : ''}<div class="gt-h"><span class="grow">Im Spiel · wer macht was?</span></div><div class="rolegrid">${GROLES.map(([k, l]) => `<div class="rolec"><small>${esc(l)}</small>${coaches().length ? whoChip(roleWho(g, k), `data-a="roleWho" data-id="${id}" data-k="${k}"`, 'offen') : '<span class="tiny mute">Trainerteam anlegen</span>'}</div>`).join('')}</div><button class="link gtimmer" data-a="open" data-h="#/mehr/spieltag">Festlegen, was immer dasteht</button>`, 'Und wer was macht. Fest nach vorn: Wappen → Spieltags-Aufgaben');
+  const list = gtList(g), done = list.filter(x => gtDone(g, x)).length, lt = lastTrainBefore(g), id = esc(g.id), opp = g.opp || {};
+  let h = sec(`Spieltag · ${done}/${list.length}`, `${g.date >= GT_START ? '' : '<span class="tiny">ältere Spiele: ohne Erinnerung</span>'}<button class="link" data-a="gtX" data-id="${id}">+ Aufgabe</button>`);
+  h += `<div class="card gtcard">`; let first = 0;
+  for (const t of ['set', 'pre', 'eve', 'meet', 'post']) {
+    const xs = list.filter(x => x.t === t); if (!xs.length && t !== 'meet') continue;
+    const when = t === 'pre' ? ` · ${D.long(lt)}` : t === 'eve' ? ` · ${D.long(lt)}` : t === 'meet' ? ` · ${D.long(g.date)}${g.meet && !g.meetU ? ' ' + esc(g.meet) : ''}` : '';
+const dn = xs.filter(x => gtDone(g, x)).length, all = xs.length && dn === xs.length, key = g.id + t, op = UI.gto && UI.gto.has(key) ? true : UI.gto && UI.gto.has('-' + key) ? false : !all && !first; if (op) first = 1;
+    h += `<details class="gtd" data-gto="${esc(key)}" ${op ? 'open' : ''}><summary><span class="ring ${all ? 'full' : ''}" style="--p:${xs.length ? dn / xs.length * 100 : 0}">${all ? '✓' : xs.length - dn}</span><span class="grow"><b>${GT_T[t]}</b><small>${when.replace(/^ · /, '') || (xs.length ? `${dn} von ${xs.length}` : '')}</small></span>${icon('chev', 'chev')}</summary><div class="list checks">${xs.map(x => gtRow(g, x)).join('')}</div>`;
+    if (t === 'pre') {
+      if (Object.values(opp).some(Boolean)) h += `<div class="oppinfo">${[['kit', 'Trikots Gegner'], ['pitch', 'Platz'], ['half', 'Aufwärmen'], ['cabin', 'Kabine']].filter(([k]) => opp[k]).map(([k, l]) => `<span><small>${l}</small>${esc(opp[k])}</span>`).join('')}</div>`;
+      if ((g.matBy && Object.values(g.matBy).some(Boolean)) || (g.snacks || []).length) h += `<div class="oppinfo">${(g.snacks || []).length ? `<span><small>Verpflegung</small>${esc(g.snacks.map(playerName).join(', '))}</span>` : ''}${Object.entries(g.matBy || {}).filter(([, v]) => v).map(([k, v]) => `<span><small>${esc(GMAT.find(m => m[0] === k)?.[1] || k)}</small>${esc(playerName(v))}</span>`).join('')}</div>`;
+    }
+    if (t === 'meet') h += `<div class="gt-h"><span class="grow">Im Spiel · wer macht was?</span></div><div class="rolegrid">${GROLES.map(([k, l]) => `<div class="rolec"><small>${esc(l)}</small>${coaches().length ? whoChip(roleWho(g, k), `data-a="roleWho" data-id="${id}" data-k="${k}"`, 'offen') : '<span class="tiny mute">Trainerteam anlegen</span>'}</div>`).join('')}</div>`;
+    h += '</details>';
+  }
   return h + `</div>`;
 }
+document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.gto; if (!k) return; const S = UI.gto || (UI.gto = new Set()); S.delete(k); S.delete('-' + k); S.add(e.target.open ? k : '-' + k); }, true);
 // Material fürs Spiel: wer nimmt was mit
 const GMAT = [['baelle', 'Ballsack'], ['leibchen', 'Leibchen'], ['huetchen', 'Hütchen'], ['tafel', 'Taktiktafel'], ['wasser', 'Trinkflaschen / Kiste'], ['erstehilfe', 'Erste-Hilfe-Tasche']];
 function gMatSheet(gid) {

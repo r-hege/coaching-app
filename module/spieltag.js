@@ -1,27 +1,23 @@
 'use strict';
 /* Spieltag (Version 3.3): eigene Spieltags-Aufgaben + Vorlagen je Spielart, Gegner-Karte, Startelf ↔ Taktiktafel.
      setting:gtasks { custom: [{ k: 'c:…', t, l, s, types: [], only: '' | 'H' | 'A', who, since }], off: { Liga: ['verpfl', …], … } }
-                    an: { Liga: ['verpfl', …] } = dazugeschaltet, ab Werk sind nur fünf an (GT5)
      game.xtra      [{ k: 'x:…', t, l }]  – Aufgabe nur für dieses Spiel
      club.teams[jg].scout bzw. game.scout { sys, str, weak, plan, note } – Beobachtungen zum Gegner */
 window.AX = window.AX || {};
-const gtSet = () => ({ custom: [], off: {}, an: {}, ...(Store.data('setting:gtasks') || {}) });
-// Fünf Aufgaben ab Werk. Die übrigen festen Aufgaben schaltet der Trainer je Spielart dazu (setting:gtasks.an), eigene gelten immer
-const GT5 = new Set(['teampunkt', 'zusagen', 'gegner', 'kader', 'ergebnis']);
-const gtAn = (S, ty, k) => !(S.off[ty] || []).includes(k) && (GT5.has(k) || !GT.some(x => x.k === k) || (S.an[ty] || []).includes(k));
+const gtSet = () => ({ custom: [], off: {}, ...(Store.data('setting:gtasks') || {}) });
+// Ab Werk sind alle festen Aufgaben an. Der Trainer schaltet je Spielart aus, was er nicht braucht
+const gtAn = (S, ty, k) => !(S.off[ty] || []).includes(k);
 // Aufgaben eines Spiels: die eingeschalteten festen + eigene + einmalige. Schon Abgehaktes bleibt immer stehen
 function gtAll(g) {
   const ty = g.type || '', S = gtSet(), off = new Set(S.off[ty] || []);
   return [...GT.filter(x => gtAn(S, ty, x.k) || (g.checks || {})[x.k] || (g.gskip || {})[x.k]), ...S.custom.filter(x => (!(x.types || []).length || x.types.includes(g.type || '')) && !off.has(x.k) && (!x.since || g.date >= x.since)), ...(g.xtra || [])].filter(x => (!x.only || x.only === g.ha) && (!x.cond || x.cond(g)));
 }
-// Der Rest der festen Liste: ausgeblendet, aber einen Tipp entfernt
-const gtRest = g => { const da = new Set(gtAll(g).map(x => x.k)); return GT.filter(x => !da.has(x.k) && (!x.only || x.only === g.ha) && (!x.cond || x.cond(g))); };
 const GT_IDEAS = { Turnier: [['set', 'Startgeld überweisen'], ['set', 'Spielplan und Gruppen besorgen'], ['pre', 'Pavillon, Decken und Kühltasche einpacken'], ['pre', 'Verpflegung für den ganzen Tag planen'], ['meet', 'Bei der Turnierleitung anmelden']], LV: [['set', 'Spielplan und Spielzeiten klären'], ['pre', 'Einsatzplan: jeder spielt in jedem Block'], ['meet', 'Kabine und Aufwärmfläche klären']],
   Test: [['set', 'Schiedsrichter organisieren'], ['pre', 'Was wollen wir ausprobieren? (Formation, Positionen)'], ['post', 'Feedback vom Gegnertrainer holen']], Liga: [['pre', 'Spielberichtsbogen / Pässe prüfen'], ['post', 'Tabelle und nächsten Gegner anschauen']], Pokal: [['pre', 'Elfmeterschützen festlegen'], ['pre', 'Verlängerung: Regeln und Wechsel klären']] };
 function viewSpieltag() {
   const ty = GTYPES.includes(UI.gtT) ? UI.gtT : (UI.gtT = 'Liga'), S = gtSet(), an = x => gtAn(S, ty, x.k), all = [...GT, ...S.custom.filter(x => !(x.types || []).length || x.types.includes(ty))].filter(x => !x.cond || x.cond({ type: ty }));
   const have = new Set(S.custom.map(x => x.l.toLowerCase())), ideas = (GT_IDEAS[ty] || []).filter(([, l]) => !have.has(l.toLowerCase()));
-  let h = `<div class="infr">${inf(`Jede Spielart hat ihre eigene Liste. Ab Werk sind höchstens fünf an. Schalte dazu, was dir hilft.`)}</div>${chips(GTYPES.map(x => [x, x === 'Test' ? 'Testspiel' : x === 'LV' ? 'Leistungsvergleich' : x]), ty, 'gtType')}`;
+  let h = `<div class="infr">${inf(`Jede Spielart hat ihre eigene Liste. Ab Werk ist alles an. Schalte aus, was du nicht brauchst.`)}</div>${chips(GTYPES.map(x => [x, x === 'Test' ? 'Testspiel' : x === 'LV' ? 'Leistungsvergleich' : x]), ty, 'gtType')}`;
   h += `<div class="gtsum"><b>${all.filter(an).length}</b> Aufgaben bei jedem ${esc({ Test: 'Testspiel', LV: 'Leistungsvergleich', Liga: 'Ligaspiel', Pokal: 'Pokalspiel' }[ty] || ty)}</div>`;
   for (const [t, l] of Object.entries(GT_T)) { const xs = all.filter(x => x.t === t); h += sec(l, `<button class="link" data-a="gtNew" data-t="${t}">+ Aufgabe</button>`) + `<div class="card klist">${xs.map(x => { const own = x.k.startsWith('c:'), sub = [x.only === 'H' ? 'nur Heimspiele' : x.only === 'A' ? 'nur auswärts' : '', x.s].filter(Boolean).join(' · '); return `<div class="gtl"><label class="ksw"><span class="grow"><b>${esc(x.l)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${own ? '<span class="owntag">eigene</span>' : ''}<input type="checkbox" data-a="gtOff" data-k="${esc(x.k)}" ${an(x) ? 'checked' : ''}><i></i></label>${own ? `<button class="iconbtn" data-a="gtEdit" data-k="${esc(x.k)}" aria-label="Bearbeiten">${icon('edit')}</button>` : ''}</div>`; }).join('') || '<div class="tiny mute" style="padding:8px 0">Nichts zu diesem Zeitpunkt.</div>'}</div>`; }
   if (ideas.length) h += sec('Vorschläge für ' + (ty === 'LV' ? 'den Leistungsvergleich' : ty === 'Test' ? 'Testspiele' : ty)) + `<div class="att-chips">${ideas.map(([t, l]) => `<button class="attc pk" data-a="gtIdea" data-t="${t}" data-l="${esc(l)}">+ ${esc(l)}</button>`).join('')}</div>`;
@@ -78,7 +74,7 @@ function boardToLineup() {
 }
 Object.assign(window.AX, {
   gtType: el => { UI.gtT = el.dataset.v; render(); },
-  gtOff: el => { const S = gtSet(), ty = UI.gtT, k = el.dataset.k, war = gtAn(S, ty, k), off = new Set(S.off[ty] || []), an = new Set(S.an[ty] || []); war ? off.add(k) : off.delete(k); war ? an.delete(k) : an.add(k); Store.put('setting:gtasks', 'setting', { ...S, off: { ...S.off, [ty]: [...off] }, an: { ...S.an, [ty]: [...an] } }); render(); },
+  gtOff: el => { const S = gtSet(), ty = UI.gtT, l = new Set(S.off[ty] || []), k = el.dataset.k; l.has(k) ? l.delete(k) : l.add(k); Store.put('setting:gtasks', 'setting', { ...S, off: { ...S.off, [ty]: [...l] } }); render(); },
   gtNew: el => gtForm({ t: el.dataset.t, types: [UI.gtT] }, true), gtEdit: el => { const x = gtSet().custom.find(y => y.k === el.dataset.k); if (x) gtForm(x); },
   gtIdea: el => { const S = gtSet(); if (Store.put('setting:gtasks', 'setting', { ...S, custom: [...S.custom, { k: uid('c'), t: el.dataset.t, l: el.dataset.l, s: '', types: [UI.gtT], only: '', who: '', since: D.today() }] })) toast('Hinzugefügt'); render(); },
   gtX: el => { const g = Store.get(el.dataset.id); openForm({ title: 'Aufgabe nur für dieses Spiel', value: { t: 'pre' }, fields: [{ k: 'l', l: 'Aufgabe', auto: true }, { k: 't', l: 'Wann?', t: 'seg', opts: Object.entries(GT_T) }, { t: 'html', html: '<div class="tiny mute">Kommt sie öfter vor? Dann unter Wappen → Spieltags-Aufgaben für eine ganze Spielart anlegen.</div>' }], onSave: async v => { if (!v.l) return toast('Bitte die Aufgabe eingeben'); Store.patch(g.id, 'game', { allDone: false, xtra: [...(g.xtra || []), { k: uid('x'), t: v.t || 'pre', l: v.l }] }); (UI.gto || (UI.gto = new Set())).add(g.id + (v.t || 'pre')); await Sheet.close(); render(); } }); },
